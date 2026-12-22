@@ -1,0 +1,7 @@
+streamlit
+requests
+python-docx
+fpdf2
+folium
+streamlit-folium
+pytz
