@@ -94,3 +94,14 @@ def preload_all_aemet_xmls() -> tuple[int, int, list[str]]:
         else:
             failed.append(xml_name)
     return ok_count, len(ALL_AEMET_XMLS), failed
+
+def check_active_warnings(xml_files: list[str]) -> bool:
+    for xml_name in xml_files:
+        bloques = fetch_xml_texts(xml_name)
+        for _, txt in bloques:
+            t_low = txt.lower()
+            if "no hay aviso" in t_low or "no se esperan condiciones de aviso" in t_low:
+                continue
+            if any(k in t_low for k in ("fuerza 7", "fuerza 8", "7 a 8", "7 u 8", "se esperan condiciones de aviso en", "vientos del", "oleaje de")):
+                return True
+    return False
