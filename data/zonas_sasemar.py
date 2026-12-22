@@ -13,7 +13,7 @@ ZONAS_CCS = {
         "horarios_utc_invierno": ["04:33", "08:33", "10:33", "18:33", "20:33"],
         "horarios_utc_verano": ["04:33", "08:33", "10:33", "18:33", "20:33"],
         "xml_costeros": ["FQXX41MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
-        "filtro_am": ["CANTABRICO", "CANTÁBRICO"], "filtro_ac": ["GUIPUZCOA", "GUIPÚZCOA", "VIZCAYA"],
+        "filtro_am": ["CANTABRICO", "CANTÁBRICO"], "filtro_ac": ["GIPUZKOA", "BIZKAIA", "GUIPUZCOA", "VIZCAYA"],
         "tarifas": TARIFAS_STD,
     },
     "CCS_SANTANDER": {
@@ -47,7 +47,7 @@ ZONAS_CCS = {
         "lat": 42.9242, "lon": -9.2619,
         "horarios_utc_invierno": H2_33, "horarios_utc_verano": H2_33,
         "xml_costeros": ["FQXX40MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
-        "filtro_am": ["PAZENN", "FINISTERRE", "CANTABRICO", "CANTÁBRICO", "PORTO"], "filtro_ac": ["FINISTERRE", "FISTERRA", "MORTE"],
+        "filtro_am": ["PAZENN", "FINISTERRE", "CANTABRICO", "CANTÁBRICO", "PORTO"], "filtro_ac": ["CORUÑA", "CORUNA"],
         "tarifas": TARIFAS_STD,
     },
     "CCS_VIGO": {
@@ -79,7 +79,7 @@ ZONAS_CCS = {
         "nombre": "CCS Tarifa", "zona": "Sur y Estrecho", "vhf": "Ch. 10",
         "lat": 36.0127, "lon": -5.6056,
         "horarios_utc_invierno": H2_15, "horarios_utc_verano": H2_15,
-        "xml_costeros": ["FQXX42MM.xml", "FQXX47MM.xml"], "xml_altamar": ["FQNT42MM.xml", "FQMQ42MM.xml"], "xml_avisos": ["WONT40MM.xml", "WOMQ40MM.xml"],
+        "xml_costeros": ["FQXX42MM.xml", "FQXX47MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml", "WOMQ40MM.xml"],
         "filtro_am": ["ESTRECHO"], "filtro_ac": ["ESTRECHO", "TARIFA", "CEUTA"],
         "tarifas": TARIFAS_STD,
     },
@@ -87,8 +87,8 @@ ZONAS_CCS = {
         "nombre": "CCS Algeciras", "zona": "Sur y Estrecho", "vhf": "Ch. 74",
         "lat": 36.1285, "lon": -5.4412,
         "horarios_utc_invierno": ["05:15", "15:15", "23:15"], "horarios_utc_verano": ["05:15", "15:15", "23:15"],
-        "xml_costeros": ["FQXX47MM.xml"], "xml_altamar": ["FQMQ42MM.xml"], "xml_avisos": ["WOMQ40MM.xml"],
-        "filtro_am": ["ESTRECHO"], "filtro_ac": ["ESTRECHO", "ALGECIRAS", "CEUTA"],
+        "xml_costeros": ["FQXX42MM.xml"], "xml_altamar": ["FQMQ42MM.xml"], "xml_avisos": ["WOMQ40MM.xml"],
+        "filtro_am": ["ESTRECHO"], "filtro_ac": ["ALGECIRAS", "CEUTA"],
         "tarifas": TARIFAS_STD,
     },
 }
@@ -109,7 +109,7 @@ ZONAS_CCS.update({
         "horarios_utc_invierno": ["01:15", "05:15", "09:15", "13:15", "17:15", "21:15"],
         "horarios_utc_verano": ["01:15", "05:15", "09:15", "13:15", "17:15", "21:15"],
         "xml_costeros": ["FQXX46MM.xml"], "xml_altamar": ["FQMQ42MM.xml"], "xml_avisos": ["WOMQ40MM.xml"],
-        "filtro_am": ["PALOS", "CABRERA"], "filtro_ac": ["MURCIA", "CARTAGENA", "PALOS", "SUR DE ALICANTE"],
+        "filtro_am": ["PALOS", "CABRERA"], "filtro_ac": ["MURCIA", "MAR MENOR", "ALICANTE"],
         "tarifas": TARIFAS_STD,
     },
     "CCS_VALENCIA": {
@@ -117,7 +117,7 @@ ZONAS_CCS.update({
         "lat": 39.4468, "lon": -0.3208,
         "horarios_utc_invierno": ["04:15", "12:15", "20:15"], "horarios_utc_verano": ["03:15", "12:15", "20:15"],
         "xml_costeros": ["FQXX46MM.xml"], "xml_altamar": ["FQMQ42MM.xml"], "xml_avisos": ["WOMQ40MM.xml"],
-        "filtro_am": ["PALOS", "CABRERA", "BALEARES"], "filtro_ac": ["VALENCIA", "NORTE DE ALICANTE", "NAO"],
+        "filtro_am": ["PALOS", "CABRERA", "BALEARES"], "filtro_ac": ["VALENCIA", "ALICANTE"],
         "tarifas": TARIFAS_STD,
     },
     "CCS_CASTELLON": {
@@ -157,7 +157,7 @@ ZONAS_CCS.update({
         "lat": 28.4682, "lon": -16.2546,
         "horarios_utc_invierno": H2_15, "horarios_utc_verano": H2_15,
         "xml_costeros": ["FQXX43MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
-        "filtro_am": ["MADEIRA", "CASABLANCA"], "filtro_ac": ["TENERIFE", "PALMA", "GOMERA", "HIERRO"],
+        "filtro_am": ["MADEIRA", "CASABLANCA"], "filtro_ac": ["TENERIFE", "PALMA", "GOMERA", "HIERRO", "ANAGA"],
         "tarifas": TARIFAS_STD,
     },
     "CCS_LAS_PALMAS": {
@@ -165,7 +165,7 @@ ZONAS_CCS.update({
         "lat": 28.1411, "lon": -15.4244,
         "horarios_utc_invierno": H2_15, "horarios_utc_verano": H2_15,
         "xml_costeros": ["FQXX43MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
-        "filtro_am": ["MADEIRA", "CASABLANCA", "AGADIR"], "filtro_ac": ["GRAN CANARIA", "FUERTEVENTURA", "LANZAROTE"],
+        "filtro_am": ["MADEIRA", "CASABLANCA", "AGADIR"], "filtro_ac": ["GRAN CANARIA", "FUERTEVENTURA", "LANZAROTE", "JANDÍA", "JANDIA"],
         "tarifas": TARIFAS_STD,
     },
 })

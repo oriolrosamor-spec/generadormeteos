@@ -33,8 +33,9 @@
       "CANTÁBRICO"
     ],
     "filtro_ac": [
+      "GIPUZKOA",
+      "BIZKAIA",
       "GUIPUZCOA",
-      "GUIPÚZCOA",
       "VIZCAYA"
     ],
     "tarifas": [
@@ -214,9 +215,8 @@
       "PORTO"
     ],
     "filtro_ac": [
-      "FINISTERRE",
-      "FISTERRA",
-      "MORTE"
+      "CORUÑA",
+      "CORUNA"
     ],
     "tarifas": [
       "Tarifa 2 (Avisos + Alta Mar + Costero)",
@@ -409,8 +409,7 @@
       "FQXX47MM.xml"
     ],
     "xml_altamar": [
-      "FQNT42MM.xml",
-      "FQMQ42MM.xml"
+      "FQNT42MM.xml"
     ],
     "xml_avisos": [
       "WONT40MM.xml",
@@ -446,7 +445,7 @@
       "23:15"
     ],
     "xml_costeros": [
-      "FQXX47MM.xml"
+      "FQXX42MM.xml"
     ],
     "xml_altamar": [
       "FQMQ42MM.xml"
@@ -458,7 +457,6 @@
       "ESTRECHO"
     ],
     "filtro_ac": [
-      "ESTRECHO",
       "ALGECIRAS",
       "CEUTA"
     ],
@@ -548,9 +546,8 @@
     ],
     "filtro_ac": [
       "MURCIA",
-      "CARTAGENA",
-      "PALOS",
-      "SUR DE ALICANTE"
+      "MAR MENOR",
+      "ALICANTE"
     ],
     "tarifas": [
       "Tarifa 2 (Avisos + Alta Mar + Costero)",
@@ -589,8 +586,7 @@
     ],
     "filtro_ac": [
       "VALENCIA",
-      "NORTE DE ALICANTE",
-      "NAO"
+      "ALICANTE"
     ],
     "tarifas": [
       "Tarifa 2 (Avisos + Alta Mar + Costero)",
@@ -806,7 +802,8 @@
       "TENERIFE",
       "PALMA",
       "GOMERA",
-      "HIERRO"
+      "HIERRO",
+      "ANAGA"
     ],
     "tarifas": [
       "Tarifa 2 (Avisos + Alta Mar + Costero)",
@@ -864,7 +861,9 @@
     "filtro_ac": [
       "GRAN CANARIA",
       "FUERTEVENTURA",
-      "LANZAROTE"
+      "LANZAROTE",
+      "JANDÍA",
+      "JANDIA"
     ],
     "tarifas": [
       "Tarifa 2 (Avisos + Alta Mar + Costero)",
