@@ -11,7 +11,7 @@ from services.motor_palma import (
     limpiar_texto,
 )
 
-BASE_URL = "https://aemet.es"
+BASE_URL = "https://www.aemet.es/xml/maritima/"
 
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_parsed_xml(filename: str):
