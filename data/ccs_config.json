@@ -1,0 +1,761 @@
+{
+  "CCS_BILBAO": {
+    "nombre": "CCS Bilbao",
+    "vhf": "Ch. 16 - 10",
+    "lat": 43.3389,
+    "lon": -3.0169,
+    "horarios_utc_invierno": [
+      "00:33",
+      "02:33",
+      "04:33",
+      "06:33",
+      "08:33",
+      "10:33",
+      "12:33",
+      "14:33",
+      "16:33",
+      "18:33",
+      "20:33",
+      "22:33"
+    ],
+    "horarios_utc_verano": [
+      "00:33",
+      "02:33",
+      "04:33",
+      "06:33",
+      "08:33",
+      "10:33",
+      "12:33",
+      "14:33",
+      "16:33",
+      "18:33",
+      "20:33",
+      "22:33"
+    ],
+    "xml_costeros": [
+      "FQXX41MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_SANTANDER": {
+    "nombre": "CCS Santander",
+    "vhf": "Ch. 16 - 11 / 74",
+    "lat": 43.4623,
+    "lon": -3.8099,
+    "horarios_utc_invierno": [
+      "02:45",
+      "04:45",
+      "06:45",
+      "08:45",
+      "10:45",
+      "14:45",
+      "18:45",
+      "22:45"
+    ],
+    "horarios_utc_verano": [
+      "02:45",
+      "04:45",
+      "06:45",
+      "08:45",
+      "10:45",
+      "14:45",
+      "18:45",
+      "22:45"
+    ],
+    "xml_costeros": [
+      "FQXX41MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_GIJON": {
+    "nombre": "CCS Gijón",
+    "vhf": "Ch. 16 - 10",
+    "lat": 43.5453,
+    "lon": -5.6619,
+    "horarios_utc_invierno": [
+      "00:15",
+      "02:15",
+      "04:15",
+      "06:15",
+      "08:15",
+      "10:15",
+      "12:15",
+      "14:15",
+      "16:15",
+      "18:15",
+      "20:15",
+      "22:15"
+    ],
+    "horarios_utc_verano": [
+      "00:15",
+      "02:15",
+      "04:15",
+      "06:15",
+      "08:15",
+      "10:15",
+      "12:15",
+      "14:15",
+      "16:15",
+      "18:15",
+      "20:15",
+      "22:15"
+    ],
+    "xml_costeros": [
+      "FQXX41MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_CORUNA": {
+    "nombre": "CCS A Coruña",
+    "vhf": "Ch. 16 - 13 / 10",
+    "lat": 43.3665,
+    "lon": -8.396,
+    "horarios_utc_invierno": [
+      "00:05",
+      "04:05",
+      "08:05",
+      "12:05",
+      "16:05",
+      "20:05"
+    ],
+    "horarios_utc_verano": [
+      "00:05",
+      "04:05",
+      "08:05",
+      "12:05",
+      "16:05",
+      "20:05"
+    ],
+    "xml_costeros": [
+      "FQXX40MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_FINISTERRE": {
+    "nombre": "CCS Finisterre",
+    "vhf": "Ch. 16 - 11",
+    "lat": 42.9242,
+    "lon": -9.2619,
+    "horarios_utc_invierno": [
+      "00:33",
+      "02:33",
+      "04:33",
+      "06:33",
+      "08:33",
+      "10:33",
+      "12:33",
+      "14:33",
+      "16:33",
+      "18:33",
+      "20:33",
+      "22:33"
+    ],
+    "horarios_utc_verano": [
+      "00:33",
+      "02:33",
+      "04:33",
+      "06:33",
+      "08:33",
+      "10:33",
+      "12:33",
+      "14:33",
+      "16:33",
+      "18:33",
+      "20:33",
+      "22:33"
+    ],
+    "xml_costeros": [
+      "FQXX40MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_VIGO": {
+    "nombre": "CCS Vigo",
+    "vhf": "Ch. 16 - 10",
+    "lat": 42.2406,
+    "lon": -8.7267,
+    "horarios_utc_invierno": [
+      "00:15",
+      "04:15",
+      "08:15",
+      "12:15",
+      "16:15",
+      "20:15"
+    ],
+    "horarios_utc_verano": [
+      "00:15",
+      "04:15",
+      "08:15",
+      "12:15",
+      "16:15",
+      "20:15"
+    ],
+    "xml_costeros": [
+      "FQXX40MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_HUELVA": {
+    "nombre": "CCS Huelva",
+    "vhf": "Ch. 16 - 11 / 10",
+    "lat": 37.2571,
+    "lon": -6.9504,
+    "horarios_utc_invierno": [
+      "04:15",
+      "08:15",
+      "12:15",
+      "16:15",
+      "20:15"
+    ],
+    "horarios_utc_verano": [
+      "04:15",
+      "08:15",
+      "12:15",
+      "16:15",
+      "20:15"
+    ],
+    "xml_costeros": [
+      "FQXX42MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_CADIZ": {
+    "nombre": "CCS Cádiz",
+    "vhf": "Ch. 16 - 74",
+    "lat": 36.5297,
+    "lon": -6.2925,
+    "horarios_utc_invierno": [
+      "03:15",
+      "07:15",
+      "11:15",
+      "15:15",
+      "19:15",
+      "23:15"
+    ],
+    "horarios_utc_verano": [
+      "03:15",
+      "07:15",
+      "11:15",
+      "15:15",
+      "19:15",
+      "23:15"
+    ],
+    "xml_costeros": [
+      "FQXX42MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_TARIFA": {
+    "nombre": "CCS Tarifa",
+    "vhf": "Ch. 16 - 10 / 67",
+    "lat": 36.0127,
+    "lon": -5.6056,
+    "horarios_utc_invierno": [
+      "00:15",
+      "02:15",
+      "04:15",
+      "06:15",
+      "08:15",
+      "10:15",
+      "12:15",
+      "14:15",
+      "16:15",
+      "18:15",
+      "20:15",
+      "22:15"
+    ],
+    "horarios_utc_verano": [
+      "00:15",
+      "02:15",
+      "04:15",
+      "06:15",
+      "08:15",
+      "10:15",
+      "12:15",
+      "14:15",
+      "16:15",
+      "18:15",
+      "20:15",
+      "22:15"
+    ],
+    "xml_costeros": [
+      "FQXX42MM.xml",
+      "FQXX47MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml",
+      "FQMQ42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml",
+      "WOMQ40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_ALGECIRAS": {
+    "nombre": "CCS Algeciras",
+    "vhf": "Ch. 16 - 74",
+    "lat": 36.1285,
+    "lon": -5.4412,
+    "horarios_utc_invierno": [
+      "03:15",
+      "05:15",
+      "07:15",
+      "11:15",
+      "15:15",
+      "19:15",
+      "23:15"
+    ],
+    "horarios_utc_verano": [
+      "03:15",
+      "05:15",
+      "07:15",
+      "11:15",
+      "15:15",
+      "19:15",
+      "23:15"
+    ],
+    "xml_costeros": [
+      "FQXX47MM.xml"
+    ],
+    "xml_altamar": [
+      "FQMQ42MM.xml"
+    ],
+    "xml_avisos": [
+      "WOMQ40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_ALMERIA": {
+    "nombre": "CCS Almería",
+    "vhf": "Ch. 16 - 74 / 10",
+    "lat": 36.834,
+    "lon": -2.4637,
+    "horarios_utc_invierno": [
+      "01:15",
+      "03:15",
+      "05:15",
+      "07:15",
+      "09:15",
+      "11:15",
+      "13:15",
+      "15:15",
+      "17:15",
+      "19:15",
+      "21:15",
+      "23:15"
+    ],
+    "horarios_utc_verano": [
+      "01:15",
+      "03:15",
+      "05:15",
+      "07:15",
+      "09:15",
+      "11:15",
+      "13:15",
+      "15:15",
+      "17:15",
+      "19:15",
+      "21:15",
+      "23:15"
+    ],
+    "xml_costeros": [
+      "FQXX47MM.xml"
+    ],
+    "xml_altamar": [
+      "FQMQ42MM.xml"
+    ],
+    "xml_avisos": [
+      "WOMQ40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_CARTAGENA": {
+    "nombre": "CCS Cartagena",
+    "vhf": "Ch. 16 - 10",
+    "lat": 37.596,
+    "lon": -0.985,
+    "horarios_utc_invierno": [
+      "01:15",
+      "05:15",
+      "09:15",
+      "13:15",
+      "17:15",
+      "21:15"
+    ],
+    "horarios_utc_verano": [
+      "01:15",
+      "05:15",
+      "09:15",
+      "13:15",
+      "17:15",
+      "21:15"
+    ],
+    "xml_costeros": [
+      "FQXX46MM.xml"
+    ],
+    "xml_altamar": [
+      "FQMQ42MM.xml"
+    ],
+    "xml_avisos": [
+      "WOMQ40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_VALENCIA": {
+    "nombre": "CCS Valencia",
+    "vhf": "Ch. 16 - 10 / 11",
+    "lat": 39.4468,
+    "lon": -0.3208,
+    "horarios_utc_invierno": [
+      "00:15",
+      "02:15",
+      "04:15",
+      "06:15",
+      "08:15",
+      "10:15",
+      "12:15",
+      "14:15",
+      "16:15",
+      "18:15",
+      "20:15",
+      "22:15"
+    ],
+    "horarios_utc_verano": [
+      "00:15",
+      "02:15",
+      "04:15",
+      "06:15",
+      "08:15",
+      "10:15",
+      "12:15",
+      "14:15",
+      "16:15",
+      "18:15",
+      "20:15",
+      "22:15"
+    ],
+    "xml_costeros": [
+      "FQXX46MM.xml"
+    ],
+    "xml_altamar": [
+      "FQMQ42MM.xml"
+    ],
+    "xml_avisos": [
+      "WOMQ40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_CASTELLON": {
+    "nombre": "CCS Castellón",
+    "vhf": "Ch. 16 - 74",
+    "lat": 39.969,
+    "lon": 0.015,
+    "horarios_utc_invierno": [
+      "06:03",
+      "10:03",
+      "16:03",
+      "20:03"
+    ],
+    "horarios_utc_verano": [
+      "05:03",
+      "09:03",
+      "15:03",
+      "19:03"
+    ],
+    "xml_costeros": [
+      "FQXX46MM.xml"
+    ],
+    "xml_altamar": [
+      "FQMQ42MM.xml"
+    ],
+    "xml_avisos": [
+      "WOMQ40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_TARRAGONA": {
+    "nombre": "CCS Tarragona",
+    "vhf": "Ch. 16 - 13 / 74",
+    "lat": 41.107,
+    "lon": 1.248,
+    "horarios_utc_invierno": [
+      "05:33",
+      "09:33",
+      "15:33",
+      "20:33"
+    ],
+    "horarios_utc_verano": [
+      "04:33",
+      "08:33",
+      "14:33",
+      "19:33"
+    ],
+    "xml_costeros": [
+      "FQXX45MM.xml"
+    ],
+    "xml_altamar": [
+      "FQMQ42MM.xml"
+    ],
+    "xml_avisos": [
+      "WOMQ40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_BARCELONA": {
+    "nombre": "CCS Barcelona",
+    "vhf": "Ch. 16 - 10",
+    "lat": 41.3642,
+    "lon": 2.1725,
+    "horarios_utc_invierno": [
+      "06:00",
+      "10:00",
+      "15:00",
+      "20:00"
+    ],
+    "horarios_utc_verano": [
+      "05:00",
+      "09:00",
+      "14:00",
+      "19:00"
+    ],
+    "xml_costeros": [
+      "FQXX45MM.xml"
+    ],
+    "xml_altamar": [
+      "FQMQ42MM.xml"
+    ],
+    "xml_avisos": [
+      "WOMQ40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_PALAMOS": {
+    "nombre": "CCS Palamós",
+    "vhf": "Ch. 16 - 13 / 74",
+    "lat": 41.844,
+    "lon": 3.128,
+    "horarios_utc_invierno": [
+      "06:00",
+      "10:00",
+      "15:00",
+      "20:00"
+    ],
+    "horarios_utc_verano": [
+      "05:00",
+      "09:00",
+      "14:00",
+      "19:00"
+    ],
+    "xml_costeros": [
+      "FQXX45MM.xml"
+    ],
+    "xml_altamar": [
+      "FQMQ42MM.xml"
+    ],
+    "xml_avisos": [
+      "WOMQ40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_PALMA": {
+    "nombre": "CCS Palma",
+    "vhf": "Ch. 16 - 10",
+    "lat": 39.5517,
+    "lon": 2.6258,
+    "horarios_utc_invierno": [
+      "07:35",
+      "10:35",
+      "15:35",
+      "20:35"
+    ],
+    "horarios_utc_verano": [
+      "06:35",
+      "09:35",
+      "14:35",
+      "19:35"
+    ],
+    "xml_costeros": [
+      "FQXX44MM.xml"
+    ],
+    "xml_altamar": [
+      "FQMQ42MM.xml"
+    ],
+    "xml_avisos": [
+      "WOMQ40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_TENERIFE": {
+    "nombre": "CCS Tenerife",
+    "vhf": "Ch. 16 - 11 / 74",
+    "lat": 28.4682,
+    "lon": -16.2546,
+    "horarios_utc_invierno": [
+      "00:15",
+      "04:15",
+      "08:15",
+      "12:15",
+      "16:15",
+      "20:15"
+    ],
+    "horarios_utc_verano": [
+      "00:15",
+      "04:15",
+      "08:15",
+      "12:15",
+      "16:15",
+      "20:15"
+    ],
+    "xml_costeros": [
+      "FQXX43MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  },
+  "CCS_LAS_PALMAS": {
+    "nombre": "CCS Las Palmas",
+    "vhf": "Ch. 16 - 10 / 67",
+    "lat": 28.1411,
+    "lon": -15.4244,
+    "horarios_utc_invierno": [
+      "00:15",
+      "04:15",
+      "08:15",
+      "12:15",
+      "16:15",
+      "20:15"
+    ],
+    "horarios_utc_verano": [
+      "00:15",
+      "04:15",
+      "08:15",
+      "12:15",
+      "16:15",
+      "20:15"
+    ],
+    "xml_costeros": [
+      "FQXX43MM.xml"
+    ],
+    "xml_altamar": [
+      "FQNT42MM.xml"
+    ],
+    "xml_avisos": [
+      "WONT40MM.xml"
+    ],
+    "tarifas": [
+      "Tarifa 1 (Costero + Avisos)",
+      "Tarifa 2 (Alta Mar + Costero)"
+    ]
+  }
+}
