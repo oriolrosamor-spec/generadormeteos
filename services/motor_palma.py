@@ -24,8 +24,8 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from email.message import EmailMessage
 
-#
-# import AudioSegment
+# import edge_tts
+# from pydub import AudioSegment
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
@@ -158,6 +158,17 @@ def traducir_en(txt):
 
     t = proteger_toponimos(t)
     t = aplicar_giros_viento(t)
+    # Nuevas expresiones 261223 (METEO1)
+    t = re.sub(r"\bSISTEMA\s+DE\s+BAJAS\s+PRESIONES\s+ENTRE\s+TERRANOVA\s+Y\s+ESCANDINAVIA,\s*CON\s+DOS\s+CENTROS\s+PRINCIPALES,\s*UNO\s+AL\s+S\s+DE\s+GROENLANDIA,\s*(\d+),\s*Y\s+OTRO\s+AL\s+SE\s+DE\s+ISLANDIA,\s*(\d+)\b", r"LOW PRESSURE SYSTEM BETWEEN NEWFOUNDLAND & SCANDINAVIA, WITH TWO MAIN CENTRES, ONE SOUTH OF GREENLAND, \1, & ANOTHER SE OF ICELAND, \2", t)
+    t = re.sub(r"\bEXTENSO\s+ANTICICL[OÓ]N\s+CENTRADO\s+AL\s+SE\s+DE\s+AZORES,\s*(\d+),\s*EXTENDI[EÉ]NDOSE\s+AL\s+W\s+DE\s+LA\s+PEN[IÍ]NSULA\s+IB[EÉ]RICA,\s*N\s+DE\s+[AÁ]FRICA\s+Y\s+ATL[AÁ]NTICO\s+SUBTROPICAL\b", r"EXTENSIVE HIGH CENTRED SE OF THE AZORES, \1, EXTENDING TO THE WEST OF THE IBERIAN PENINSULA, NORTHERN AFRICA & SUBTROPICAL ATLANTIC", t)
+    t = re.sub(r"\bPREDOMINIO\s+DE\s+LA\s+COMPONENTE\s+([NSEW]{1,2})\b", r"PREVAILING \1'LY", t)
+    t = re.sub(r"\bAL\s+PRINCIPIO\s+DE\s+LA\s+MADRUGADA\b", "EARLY IN THE MORNING", t)
+    t = re.sub(r"\bSIN\s+DESCARTAR\s+OCASIONALMENTE\b", "WITH OCCASIONAL", t)
+    t = re.sub(r"\bSIN\s+DESCARTAR\b", "WITH POSSIBLE", t)
+    t = re.sub(r"\bLAS\s+COMUNIDADES\s+DE\s+VALENCIA\s+Y\s+MURCIA\b", "VALENCIA & MURCIA", t)
+    t = re.sub(r"\bISLA\s+DE\s+ALBOR[AÁ]N\b", "ALBORÁN ISLAND", t)
+    t = re.sub(r"\bGIRANDO\s+A\s+([NSEW]{1,2})\s+DE\s+(\d+)\s*M\b", r"TURNING TO \1 SWELL OF \2 M", t)
+
     # Nuevas expresiones 261222 (METEO3)
     t = re.sub(r"\bSISTEMA\s+DE\s+BAJAS\s+PRESIONES\s+ENTRE\s+TERRANOVA\s+Y\s+ESCANDINAVIA,\s*CON\s+DOS\s+CENTROS\s+PRINCIPALES,\s*UNO\s+AL\s+E\s+DE\s+TERRANOVA,\s*(\d+),\s*Y\s+OTRO\s+AL\s+SE\s+DE\s+ISLANDIA,\s*(\d+),\s*ESTE\s+[UÚ]LTIMO\s+CON\s+FRENTE\s+FR[IÍ]O\s+ASOCIADO\s+AL\s+N\s+DE\s+LA\s+PEN[IÍ]NSULA\s+IB[EÉ]RICA\b", r"LOW PRESSURE SYSTEM BETWEEN NEWFOUNDLAND & SCANDINAVIA, WITH TWO MAIN CENTRES, ONE EAST OF NEWFOUNDLAND, \1, & ANOTHER SE OF ICELAND, \2, THE LATTER WITH AN ASSOCIATED COLD FRONT NORTH OF THE IBERIAN PENINSULA", t)
     t = re.sub(r"\bEXTENSO\s+ANTICICL[OÓ]N\s+AL\s+SW\s+DE\s+AZORES,\s*(\d+),\s*EXTENDI[EÉ]NDOSE\s+AL\s+SW\s+DE\s+LA\s+PEN[IÍ]NSULA\s+IB[EÉ]RICA,\s*N\s+DE\s+[AÁ]FRICA\s+Y\s+ATL[AÁ]NTICO\s+SUBTROPICAL\b", r"EXTENSIVE HIGH SW OF THE AZORES, \1, EXTENDING TO THE SW OF THE IBERIAN PENINSULA, NORTHERN AFRICA & SUBTROPICAL ATLANTIC", t)
