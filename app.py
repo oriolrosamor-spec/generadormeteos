@@ -5,12 +5,11 @@ import folium
 import streamlit as st
 import streamlit.components.v1 as components
 from streamlit_folium import st_folium
-from services.aemet_engine import fetch_xml_texts, translate_meteo_es_to_en, preload_all_aemet_xmls
-from services.doc_generator import generate_docx_bytes, generate_pdf_bytes
+from services.aemet_engine import preload_all_aemet_xmls, check_active_warnings
+from services.boletin_nacional import generar_docx_oficial_bytes, generar_pdf_oficial_bytes
 
 st.set_page_config(page_title="SASEMAR · Control de Meteos CCS", page_icon="⚓", layout="wide")
 
-# Comprobación de librerías críticas
 LIBS_OK = all([json, pytz, folium, st_folium])
 
 st.markdown("""
@@ -48,20 +47,24 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-# Precarga automática de todos los XML en el primer arranque
 with st.spinner("Sincronizando boletines oficiales AEMET (Costeros, Alta Mar y Avisos)..."):
     ok_xmls, total_xmls, failed_xmls = preload_all_aemet_xmls()
 
-# Barra de estado del sistema + Relojes en vivo
-col_status, col_clocks = st.columns([1.2, 1.8])
+utc_now = datetime.now(pytz.utc)
+madrid_now = utc_now.astimezone(pytz.timezone("Europe/Madrid"))
+es_verano = bool(madrid_now.dst())
+campo_horario = "horarios_utc_verano" if es_verano else "horarios_utc_invierno"
+temporada_txt = "VERANO (CEST)" if es_verano else "INVIERNO (CET)"
+
+col_status, col_clocks = st.columns([1.25, 1.75])
 
 with col_status:
     if LIBS_OK and ok_xmls == total_xmls:
-        st.success(f"✅ **SISTEMA OK** · Librerías cargadas y **{ok_xmls}/{total_xmls} XML AEMET** en línea")
+        st.success(f"✅ **SISTEMA OK** · **{ok_xmls}/{total_xmls} XML AEMET** · Régimen: **{temporada_txt}**")
     elif LIBS_OK and ok_xmls > 0:
-        st.warning(f"⚠️ **PARCIAL** · Librerías OK | XML AEMET: **{ok_xmls}/{total_xmls}** (Fallo: {', '.join(failed_xmls)})")
+        st.warning(f"⚠️ **PARCIAL** · XML AEMET: **{ok_xmls}/{total_xmls}** (Fallo: {', '.join(failed_xmls)})")
     else:
-        st.error("❌ **ERROR DE CONEXIÓN AEMET** · Verifica red o disponibilidad de servidores")
+        st.error("❌ **ERROR DE CONEXIÓN AEMET** · Verifica red o disponibilidad")
 
 with col_clocks:
     components.html(
@@ -90,30 +93,29 @@ def load_ccs_config():
 
 ccs_data = load_ccs_config()
 
-col_left, col_center, col_right = st.columns([0.9, 2.1, 1.0])
+col_left, col_center, col_right = st.columns([0.95, 2.05, 1.0])
 
 with col_left:
     st.subheader("⏱️ Próximos Meteos")
-    utc_now = datetime.now(pytz.utc)
     proximos = []
     for cid, info in ccs_data.items():
-        for h_str in info["horarios_utc"]:
+        for h_str in info[campo_horario]:
             h, m = map(int, h_str.split(":"))
             dt_emision = utc_now.replace(hour=h, minute=m, second=0, microsecond=0)
             if dt_emision < utc_now:
                 dt_emision += timedelta(days=1)
             mins = int((dt_emision - utc_now).total_seconds() // 60)
-            proximos.append((dt_emision, info["nombre"], h_str, mins))
+            proximos.append((dt_emision, info["nombre"], h_str, mins, info["vhf"]))
     proximos.sort(key=lambda x: x[0])
 
-    for _, nombre, hora_utc, mins in proximos[:10]:
+    for _, nombre, hora_utc, mins, vhf in proximos[:10]:
         if mins <= 15:
-            st.error(f"🔴 **{hora_utc} UTC** — {nombre} (en {mins} min)")
+            st.error(f"🔴 **{hora_utc}Z** · {nombre} ({vhf}) · en {mins}m")
         else:
-            st.info(f"🕒 **{hora_utc} UTC** — {nombre} (en {mins} min)")
+            st.info(f"🕒 **{hora_utc}Z** · {nombre} ({vhf}) · en {mins}m")
 
 with col_center:
-    st.subheader("🗺️ Red Nacional CCS · Carta Náutica")
+    st.subheader("🗺️ Red Nacional CCS (20 Centros) · Carta Náutica")
     m = folium.Map(location=[36.0, -5.5], zoom_start=5, tiles="OpenStreetMap")
     folium.TileLayer(
         tiles="https://openseamap.org{z}/{x}/{y}.png",
@@ -124,18 +126,25 @@ with col_center:
     ).add_to(m)
 
     for cid, info in ccs_data.items():
+        horarios_str = ", ".join(info[campo_horario])
+        en_alerta = check_active_warnings(info.get("xml_avisos", []) + info.get("xml_costeros", []))
+        pin_color = "red" if en_alerta else "orange"
+        pin_icon = "exclamation-triangle" if en_alerta else "anchor"
+        estado_txt = "⚠️ AVISO ACTIVO" if en_alerta else "✅ SIN AVISOS"
+
         popup_html = (
             f"<div style='font-family:Arial; color:#003366;'>"
-            f"<b style='color:#FF6B00;'>{info['nombre']}</b><br>"
-            f"<b>UTC:</b> {', '.join(info['horarios_utc'])}<br>"
+            f"<b style='color:#FF6B00;'>{info['nombre']}</b> ({info['vhf']})<br>"
+            f"<b>Estado:</b> {estado_txt}<br>"
+            f"<b>UTC ({temporada_txt}):</b> {horarios_str}<br>"
             f"<b>Costeros:</b> {', '.join(info['xml_costeros'])}<br>"
             f"<b>Alta Mar:</b> {', '.join(info['xml_altamar'])}</div>"
         )
         folium.Marker(
             location=[info["lat"], info["lon"]],
-            popup=folium.Popup(popup_html, max_width=250),
-            tooltip=info["nombre"],
-            icon=folium.Icon(color="orange", icon="anchor", prefix="fa"),
+            popup=folium.Popup(popup_html, max_width=270),
+            tooltip=f"{info['nombre']} · {estado_txt}",
+            icon=folium.Icon(color=pin_color, icon=pin_icon, prefix="fa"),
         ).add_to(m)
 
     st_folium(m, use_container_width=True, height=620, returned_objects=[])
@@ -146,7 +155,9 @@ with col_right:
     selected_name = st.selectbox("Centro Coordinador (CCS):", list(ccs_options.keys()))
     selected_id = ccs_options[selected_name]
     selected_info = ccs_data[selected_id]
+    horarios_activos = selected_info[campo_horario]
 
+    st.caption(f"📡 Frecuencia: **{selected_info['vhf']}** | UTC: {', '.join(horarios_activos)}")
     tarifa = st.selectbox("Tarifa de Emisión:", selected_info["tarifas"])
 
     if st.button("🔄 Forzar recarga XML AEMET", use_container_width=True):
@@ -155,40 +166,13 @@ with col_right:
 
     st.markdown("---")
 
-    xmls_a_consultar = list(selected_info["xml_avisos"]) + list(selected_info["xml_costeros"])
-    if "Tarifa 2" in tarifa:
-        xmls_a_consultar += list(selected_info["xml_altamar"])
-
-    cuerpo_es, cuerpo_en = [], []
-    for xml_file in dict.fromkeys(xmls_a_consultar):
-        bloques = fetch_xml_texts(xml_file)
-        cuerpo_es.append(f"--- [{xml_file}] ---")
-        cuerpo_en.append(f"--- [{xml_file}] ---")
-        for zona, txt in bloques[:4]:
-            cuerpo_es.append(f"{zona}: {txt}")
-            cuerpo_en.append(f"{translate_meteo_es_to_en(zona)}: {translate_meteo_es_to_en(txt)}")
-
-    ahora_z = datetime.now(pytz.utc).strftime("%d%H%M")
-    texto_boletin = (
-        f"SÉCURITÉ - SÉCURITÉ - SÉCURITÉ\n"
-        f"AQUÍ {selected_name.upper()} / THIS IS {selected_name.upper()}\n"
-        f"BOLETÍN METEOROLÓGICO MARÍTIMO - {ahora_z} UTC\n"
-        f"MODALIDAD: {tarifa.upper()}\n"
-        f"{'='*55}\n\n"
-        f"[VERSIÓN EN ESPAÑOL]\n" + "\n".join(cuerpo_es) + "\n\n"
-        f"{'='*55}\n\n"
-        f"[ENGLISH VERSION]\n" + "\n".join(cuerpo_en) + "\n\n"
-        f"{'='*55}\n"
-        f"AQUÍ {selected_name.upper()} TERMINA SU BOLETÍN METEOROLÓGICO.\n"
-        f"THIS IS {selected_name.upper()} OUT."
-    )
-
-    timestamp_file = datetime.now(pytz.utc).strftime("%Y%m%d_%H%M")
+    docx_bytes, docx_filename = generar_docx_oficial_bytes(selected_id, selected_info, horarios_activos, tarifa)
+    pdf_bytes, pdf_filename = generar_pdf_oficial_bytes(selected_id, selected_info, horarios_activos, tarifa)
 
     st.download_button(
         label="📥 Generar Word (.docx)",
-        data=generate_docx_bytes(selected_name, tarifa, texto_boletin),
-        file_name=f"METEO_{selected_id}_{timestamp_file}Z.docx",
+        data=docx_bytes,
+        file_name=docx_filename,
         mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         use_container_width=True,
         type="primary",
@@ -196,8 +180,8 @@ with col_right:
 
     st.download_button(
         label="📥 Generar PDF (.pdf)",
-        data=generate_pdf_bytes(selected_name, tarifa, texto_boletin),
-        file_name=f"METEO_{selected_id}_{timestamp_file}Z.pdf",
+        data=pdf_bytes,
+        file_name=pdf_filename,
         mime="application/pdf",
         use_container_width=True,
     )
