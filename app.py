@@ -83,7 +83,7 @@ with col_clocks:
             updateClocks();
         </script>
         """,
-        height=54,
+        height=76,
     )
 
 @st.cache_data
