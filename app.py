@@ -5,10 +5,13 @@ import folium
 import streamlit as st
 import streamlit.components.v1 as components
 from streamlit_folium import st_folium
-from services.aemet_engine import fetch_xml_texts, translate_meteo_es_to_en
+from services.aemet_engine import fetch_xml_texts, translate_meteo_es_to_en, preload_all_aemet_xmls
 from services.doc_generator import generate_docx_bytes, generate_pdf_bytes
 
 st.set_page_config(page_title="SASEMAR · Control de Meteos CCS", page_icon="⚓", layout="wide")
+
+# Comprobación de librerías críticas
+LIBS_OK = all([json, pytz, folium, st_folium])
 
 st.markdown("""
 <style>
@@ -45,31 +48,47 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+# Precarga automática de todos los XML en el primer arranque
+with st.spinner("Sincronizando boletines oficiales AEMET (Costeros, Alta Mar y Avisos)..."):
+    ok_xmls, total_xmls, failed_xmls = preload_all_aemet_xmls()
+
+# Barra de estado del sistema + Relojes en vivo
+col_status, col_clocks = st.columns([1.2, 1.8])
+
+with col_status:
+    if LIBS_OK and ok_xmls == total_xmls:
+        st.success(f"✅ **SISTEMA OK** · Librerías cargadas y **{ok_xmls}/{total_xmls} XML AEMET** en línea")
+    elif LIBS_OK and ok_xmls > 0:
+        st.warning(f"⚠️ **PARCIAL** · Librerías OK | XML AEMET: **{ok_xmls}/{total_xmls}** (Fallo: {', '.join(failed_xmls)})")
+    else:
+        st.error("❌ **ERROR DE CONEXIÓN AEMET** · Verifica red o disponibilidad de servidores")
+
+with col_clocks:
+    components.html(
+        """
+        <div style="display:flex; justify-content:space-around; align-items:center; font-family:'Helvetica Neue',Arial,sans-serif; background:#ffffff; color:#003366; padding:9px 16px; border-radius:6px; border:1px solid #d0d7de; border-left:6px solid #FF6B00;">
+            <div><strong>🕒 UTC (Z):</strong> <span id="utc_clock" style="font-size:1.25em; font-weight:800; color:#FF6B00;"></span></div>
+            <div><strong>🇪🇸 LOCAL:</strong> <span id="local_clock" style="font-size:1.25em; font-weight:800; color:#003366;"></span></div>
+        </div>
+        <script>
+            function updateClocks() {
+                const now = new Date();
+                document.getElementById('utc_clock').innerText = now.toUTCString().slice(17, 25) + ' UTC';
+                document.getElementById('local_clock').innerText = now.toLocaleTimeString('es-ES', {timeZone: 'Europe/Madrid'});
+            }
+            setInterval(updateClocks, 1000);
+            updateClocks();
+        </script>
+        """,
+        height=54,
+    )
+
 @st.cache_data
 def load_ccs_config():
     with open("data/ccs_config.json", "r", encoding="utf-8") as f:
         return json.load(f)
 
 ccs_data = load_ccs_config()
-
-components.html(
-    """
-    <div style="display:flex; justify-content:space-between; align-items:center; font-family:'Helvetica Neue',Arial,sans-serif; background:#ffffff; color:#003366; padding:10px 20px; border-radius:6px; border:1px solid #d0d7de; border-left:6px solid #FF6B00;">
-        <div><strong>🕒 HORA ZULÚ (UTC):</strong> <span id="utc_clock" style="font-size:1.35em; font-weight:800; color:#FF6B00;"></span></div>
-        <div><strong>🇪🇸 HORA OFICIAL ESPAÑA (CET/CEST):</strong> <span id="local_clock" style="font-size:1.35em; font-weight:800; color:#003366;"></span></div>
-    </div>
-    <script>
-        function updateClocks() {
-            const now = new Date();
-            document.getElementById('utc_clock').innerText = now.toUTCString().slice(17, 25) + ' UTC';
-            document.getElementById('local_clock').innerText = now.toLocaleTimeString('es-ES', {timeZone: 'Europe/Madrid'});
-        }
-        setInterval(updateClocks, 1000);
-        updateClocks();
-    </script>
-    """,
-    height=58,
-)
 
 col_left, col_center, col_right = st.columns([0.9, 2.1, 1.0])
 
@@ -130,9 +149,9 @@ with col_right:
 
     tarifa = st.selectbox("Tarifa de Emisión:", selected_info["tarifas"])
 
-    if st.button("🔄 Sincronizar AEMET", use_container_width=True):
+    if st.button("🔄 Forzar recarga XML AEMET", use_container_width=True):
         st.cache_data.clear()
-        st.toast("XML de AEMET actualizados.")
+        st.rerun()
 
     st.markdown("---")
 
