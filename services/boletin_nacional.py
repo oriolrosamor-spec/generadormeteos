@@ -1,8 +1,4 @@
 import io
-import re
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
-import streamlit as st
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
@@ -13,142 +9,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from services.motor_palma import (
-    traducir_en,
-    partir_vto_mar,
-    normalizar_estilo_omm_es,
-    expandir_fechas_aviso,
-    descargar_bytes,
-    parsear_xml,
-    limpiar_texto,
-    DIAS_ES,
-    DIAS_EN,
-    ordinal_en,
-)
-
-BASE_URL = "https://aemet.es"
-
-@st.cache_data(ttl=300, show_spinner=False)
-def fetch_parsed_xml(filename: str):
-    raw = descargar_bytes(f"{BASE_URL}{filename}", intentos=2)
-    return parsear_xml(raw)
-
-def calcular_turno_ccs(horarios_utc: list[str]):
-    ahora_utc = datetime.now(ZoneInfo("UTC"))
-    f_str = ahora_utc.strftime("%y%m%d")
-    hm_now = ahora_utc.hour * 60 + ahora_utc.minute
-
-    horarios_ord = sorted(horarios_utc)
-    idx_actual = 0
-    for i, h_str in enumerate(horarios_ord):
-        hh, mm = map(int, h_str.split(":"))
-        if hm_now <= hh * 60 + mm + 20:
-            idx_actual = i
-            break
-    else:
-        idx_actual = 0
-
-    m_num = f"METEO{idx_actual + 1}"
-    cab_utc = horarios_ord[idx_actual]
-
-    idx_sig = (idx_actual + 1) % len(horarios_ord)
-    hora_sig = horarios_ord[idx_sig]
-    es_manana = idx_sig == 0 and idx_actual == len(horarios_ord) - 1
-
-    if es_manana:
-        prox_es = f"MAÑANA A LAS {hora_sig} HORAS UTC"
-        prox_en = f"TOMORROW AT {hora_sig} HOURS UTC"
-    else:
-        prox_es = f"HOY A LAS {hora_sig} HORAS UTC"
-        prox_en = f"TODAY AT {hora_sig} HOURS UTC"
-
-    return f_str, m_num, cab_utc, prox_en, prox_es
-
-def extraer_boletin_ccs(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str):
-    f_str, m_num, cab_utc, prox_en, prox_es = calcular_turno_ccs(horarios_activos)
-    ahora_utc = datetime.now(ZoneInfo("UTC"))
-
-    # Caso especial CCS PALMA: usa su estructura exacta de zonas y subzonas
-    if ccs_id == "CCS_PALMA":
-        from services.motor_palma import obtener_datos
-        av_en, av_es, _, am, cos = obtener_datos(f_str, cab_utc)
-        zonas_am = [("9204", "CABRERA HSA", "AM CABRERA:"), ("9205", "BALEARES HSA", "AM BALEARES:"), ("9206", "MENORCA HSA", "AM MENORCA:")]
-        bloques_cos = [
-            ("MENORCA COASTAL WATERS:", "AGUAS COSTERAS DE MENORCA:", [
-                ("8040731", "N COAST", "COSTA N"),
-                ("8040732", "S COAST", "COSTA S"),
-                ("8040740", "MENORCA CHANNEL", "CANAL DE MENORCA"),
-            ]),
-            ("MALLORCA COASTAL WATERS:", "AGUAS COSTERAS DE MALLORCA:", [
-                ("8040711", "NW COAST (FROM DRAGONERA TO FORMENTOR):", "COSTA NW (DE DRAGONERA A FORMENTOR):"),
-                ("8040712", "NE COAST (FROM FORMENTOR TO CAPDEPERA):", "COSTA NE (DE FORMENTOR A CAPDEPERA):"),
-                ("8040713", "E COAST (FROM CAPDEPERA TO SALINAS):", "COSTA E (DE CAPDEPERA A SALINAS):"),
-                ("8040714", "S COAST (FROM SALINAS TO DRAGONERA):", "COSTA S (DE SALINAS A DRAGONERA):"),
-                ("8040760", "CABRERA COASTAL WATERS", "AGUAS COSTERAS DE CABRERA"),
-                ("8040720", "MALLORCA CHANNEL", "CANAL DE MALLORCA"),
-                ("8040770", "IBIZA COASTAL WATERS", "AGUAS COSTERAS DE IBIZA"),
-                ("8040780", "FORMENTERA COASTAL WATERS", "AGUAS COSTERAS DE FORMENTERA"),
-            ])
-        ]
-        return f_str, m_num, cab_utc, prox_en, prox_es, av_en, av_es, zonas_am, am, bloques_cos, cos
-
-    # Resto de los 19 CCS: extracción automática de sus XML asignados
-    av_en, av_es, zonas_am, am, bloques_cos, cos = [], [], [], {}, [], {}
-
-    # 1. Avisos de Alta Mar
-    for xml_av in ccs_info.get("xml_avisos", []):
-        try:
-            root_av = fetch_parsed_xml(xml_av)
-            for az in root_av.findall(".//zona"):
-                txt_node = az.find(".//texto")
-                if txt_node is not None and limpiar_texto(txt_node.text):
-                    nom_z = limpiar_texto(az.get("nombre") or az.get("id") or "AREA").upper()
-                    raw_av = limpiar_texto(txt_node.text).upper()
-                    te = expandir_fechas_aviso(raw_av, ahora_utc)
-                    tn = traducir_en(te)
-                    av_en.append(f"{traducir_en(nom_z)}: {tn}")
-                    av_es.append(f"{nom_z}: {te}")
-        except Exception:
-            pass
-
-    # 2. Alta Mar (si aplica Tarifa 2)
-    if "Tarifa 2" in tarifa:
-        for xml_am in ccs_info.get("xml_altamar", []):
-            try:
-                root_am = fetch_parsed_xml(xml_am)
-                for z in root_am.findall(".//zona"):
-                    zid = z.get("id") or z.get("nombre")
-                    nom_es = limpiar_texto(z.get("nombre") or zid).upper()
-                    txt_node = z.find(".//texto")
-                    if txt_node is not None and limpiar_texto(txt_node.text):
-                        v, m = partir_vto_mar(txt_node.text)
-                        v_o, m_o = normalizar_estilo_omm_es(v), normalizar_estilo_omm_es(m)
-                        am[zid] = {"vto_es": v_o, "vto_en": traducir_en(v), "mar_es": m_o, "mar_en": traducir_en(m)}
-                        zonas_am.append((zid, f"{traducir_en(nom_es)} HSA", f"AM {nom_es}:"))
-            except Exception:
-                pass
-
-    # 3. Aguas Costeras
-    for xml_cos in ccs_info.get("xml_costeros", []):
-        try:
-            root_cos = fetch_parsed_xml(xml_cos)
-            lista_sub = []
-            for s in root_cos.findall(".//subzona"):
-                sid = s.get("id") or s.get("nombre")
-                nom_es = limpiar_texto(s.get("nombre") or sid).upper()
-                txt_node = s.find(".//texto")
-                if txt_node is not None and limpiar_texto(txt_node.text):
-                    v, m = partir_vto_mar(txt_node.text)
-                    v_o, m_o = normalizar_estilo_omm_es(v), normalizar_estilo_omm_es(m)
-                    cos[sid] = {"vto_es": v_o, "vto_en": traducir_en(v), "mar_es": m_o, "mar_en": traducir_en(m)}
-                    lista_sub.append((sid, traducir_en(nom_es), nom_es))
-            if lista_sub:
-                titulo_xml = xml_cos.replace(".xml", "")
-                bloques_cos.append((f"COASTAL AREAS ({titulo_xml}):", f"ZONAS COSTERAS ({titulo_xml}):", lista_sub))
-        except Exception:
-            pass
-
-    return f_str, m_num, cab_utc, prox_en, prox_es, av_en, av_es, zonas_am, am, bloques_cos, cos
+from services.extractor_ccs import extraer_boletin_ccs
 
 def _construir_filas_comunes(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str):
     f_str, m_num, cab_utc, prox_en, prox_es, av_en, av_es, zonas_am, am, bloques_cos, cos = extraer_boletin_ccs(
@@ -160,17 +21,17 @@ def _construir_filas_comunes(ccs_id: str, ccs_info: dict, horarios_activos: list
     horarios_str = " – ".join(horarios_activos)
 
     if ccs_id == "CCS_PALMA":
-        ch16_en = "X3 ALL STATIONS\nX3 THIS IS PALMA MARITIME RESCUE COORDINATION CENTRE\nWEATHER INFORMATION IN FOLLOWING CHANNELS:\nVESSELS IN MALLORCA & MENORCA AREA CHANGE TO CH10, ONE-ZERO.\nVESSELS IN IBIZA & FORMENTERA AREA CHANGE TO CH11, ONE-ONE."
-        ch16_es = "X3 LLAMADA GENERAL\nX3 AQUÍ SALVAMENTO MARÍTIMO PALMA\nBOLETÍN DE PREVISIÓN METEOROLÓGICA EN LOS SIGUIENTES CANALES:\nBUQUES EN LAS ZONAS DE MALLORCA Y MENORCA CANAL 10, UNO-CERO.\nBUQUES EN LAS ZONAS DE IBIZA Y FORMENTERA CANAL 11, UNO-UNO."
+        ch16_en = "SECURITÉ X 3\nX3 ALL STATIONS\nX3 THIS IS PALMA MARITIME RESCUE COORDINATION CENTRE\nWEATHER INFORMATION IN FOLLOWING CHANNELS:\nVESSELS IN MALLORCA & MENORCA AREA CHANGE TO CH10, ONE-ZERO.\nVESSELS IN IBIZA & FORMENTERA AREA CHANGE TO CH11, ONE-ONE."
+        ch16_es = "SECURITÉ X 3\nX3 LLAMADA GENERAL\nX3 AQUÍ SALVAMENTO MARÍTIMO PALMA\nBOLETÍN DE PREVISIÓN METEOROLÓGICA EN LOS SIGUIENTES CANALES:\nBUQUES EN LAS ZONAS DE MALLORCA Y MENORCA CANAL 10, UNO-CERO.\nBUQUES EN LAS ZONAS DE IBIZA Y FORMENTERA CANAL 11, UNO-UNO."
         canal_trabajo = "CANAL 10 + 11"
-        intro_en = "X3 ALL STATIONS\nX3 THIS IS PALMA MARITIME RESCUE COORDINATION CENTRE\nWEATHER FORECAST FOR BALEARIC WATERS PROVIDED BY THE SPANISH METEOROLOGICAL AGENCY AND VALID FOR THE NEXT 24 HRS."
-        intro_es = "X3 LLAMADA GENERAL\nX3 AQUÍ SALVAMENTO MARÍTIMO PALMA\nBOLETÍN DE PREVISIÓN METEOROLÓGICA PARA LA ZONA DE BALEARES FACILITADO POR LA AEMET Y VÁLIDO PARA LAS PRÓXIMAS 24 HORAS"
+        intro_en = "SECURITÉ X 3\nX3 ALL STATIONS\nX3 THIS IS PALMA MARITIME RESCUE COORDINATION CENTRE\nWEATHER FORECAST FOR BALEARIC WATERS PROVIDED BY THE SPANISH METEOROLOGICAL AGENCY AND VALID FOR THE NEXT 24 HRS."
+        intro_es = "SECURITÉ X 3\nX3 LLAMADA GENERAL\nX3 AQUÍ SALVAMENTO MARÍTIMO PALMA\nBOLETÍN DE PREVISIÓN METEOROLÓGICA PARA LA ZONA DE BALEARES FACILITADO POR LA AEMET Y VÁLIDO PARA LAS PRÓXIMAS 24 HORAS"
     else:
         canal_trabajo = vhf_txt.replace("CH. 16 - ", "CANAL ").replace("CH. ", "CANAL ")
-        ch16_en = f"X3 ALL STATIONS\nX3 THIS IS {ciudad_en} MARITIME RESCUE COORDINATION CENTRE\nWEATHER INFORMATION IN WORKING CHANNEL ({vhf_txt})."
-        ch16_es = f"X3 LLAMADA GENERAL\nX3 AQUÍ SALVAMENTO MARÍTIMO {ciudad_en}\nBOLETÍN DE PREVISIÓN METEOROLÓGICA EN CANAL DE TRABAJO ({vhf_txt})."
-        intro_en = f"X3 ALL STATIONS\nX3 THIS IS {ciudad_en} MARITIME RESCUE COORDINATION CENTRE\nWEATHER FORECAST FOR {ciudad_en} AREA PROVIDED BY THE SPANISH METEOROLOGICAL AGENCY AND VALID FOR THE NEXT 24 HRS."
-        intro_es = f"X3 LLAMADA GENERAL\nX3 AQUÍ SALVAMENTO MARÍTIMO {ciudad_en}\nBOLETÍN DE PREVISIÓN METEOROLÓGICA PARA LA ZONA DE {ciudad_en} FACILITADO POR LA AEMET Y VÁLIDO PARA LAS PRÓXIMAS 24 HORAS."
+        ch16_en = f"SECURITÉ X 3\nX3 ALL STATIONS\nX3 THIS IS {ciudad_en} MARITIME RESCUE COORDINATION CENTRE\nWEATHER INFORMATION IN WORKING CHANNEL ({vhf_txt})."
+        ch16_es = f"SECURITÉ X 3\nX3 LLAMADA GENERAL\nX3 AQUÍ SALVAMENTO MARÍTIMO {ciudad_en}\nBOLETÍN DE PREVISIÓN METEOROLÓGICA EN CANAL DE TRABAJO ({vhf_txt})."
+        intro_en = f"SECURITÉ X 3\nX3 ALL STATIONS\nX3 THIS IS {ciudad_en} MARITIME RESCUE COORDINATION CENTRE\nWEATHER FORECAST FOR {ciudad_en} AREA PROVIDED BY THE SPANISH METEOROLOGICAL AGENCY AND VALID FOR THE NEXT 24 HRS."
+        intro_es = f"SECURITÉ X 3\nX3 LLAMADA GENERAL\nX3 AQUÍ SALVAMENTO MARÍTIMO {ciudad_en}\nBOLETÍN DE PREVISIÓN METEOROLÓGICA PARA LA ZONA DE {ciudad_en} FACILITADO POR LA AEMET Y VÁLIDO PARA LAS PRÓXIMAS 24 HORAS."
 
     filas_data = [
         ("HEADER", nom_ccs, f"{f_str} – {m_num}", 9.0),

@@ -3,7 +3,7 @@ import requests
 import xml.etree.ElementTree as ET
 import streamlit as st
 
-BASE_URL = "https://aemet.es"
+BASE_URL = "https://www.aemet.es/xml/maritima/"
 
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_xml_texts(filename: str) -> list[tuple[str, str]]:
