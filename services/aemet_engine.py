@@ -68,6 +68,8 @@ def translate_meteo_es_to_en(text: str) -> str:
         (r"\bpor la tarde\b", "IN THE AFTERNOON"),
         (r"\bpor la noche\b", "IN THE NIGHT"),
         (r"\blocalmente\b", "LOCALLY"),
+        (r"\bsin descartar ocasionalmente\b", "WITH OCCASIONAL"),
+        (r"\bsin descartar\b", "WITH POSSIBLE"),
         (r"\bocasionalmente\b", "OCCASIONALLY"),
         (r"\ben torno a\b", "AROUND"),
         (r"\b(\d+)\s+a\s+(\d+)\b", r"\1 TO \2"),
