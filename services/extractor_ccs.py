@@ -130,8 +130,7 @@ def extraer_boletin_ccs(ccs_id: str, ccs_info: dict, horarios_activos: list[str]
                         cos[sid] = {"vto_es": normalizar_estilo_omm_es(v), "vto_en": traducir_en(v), "mar_es": normalizar_estilo_omm_es(m), "mar_en": traducir_en(m)}
                         lista_sub.append((sid, traducir_en(nom_es), nom_es))
             if lista_sub:
-                titulo_xml = xml_cos.replace(".xml", "")
-                bloques_cos.append((f"COASTAL AREAS ({titulo_xml}):", f"ZONAS COSTERAS ({titulo_xml}):", lista_sub))
+                bloques_cos.append(("", "", lista_sub))
         except Exception:
             pass
 

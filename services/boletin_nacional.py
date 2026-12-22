@@ -56,7 +56,8 @@ def _construir_filas_comunes(ccs_id: str, ccs_info: dict, horarios_activos: list
     if bloques_cos:
         filas_data.append(("SUBHEAD", "COASTAL WATERS:", "AGUAS COSTERAS:", 7.5))
         for cab_en, cab_es, lista in bloques_cos:
-            filas_data.append(("GRAY", cab_en, cab_es, 7.5))
+            if cab_en or cab_es:
+                filas_data.append(("GRAY", cab_en, cab_es, 7.5))
             prev_sig = None
             for sid, nom_en, nom_es in lista:
                 filas_data.append(("GRAY", nom_en, nom_es, 7.5))
