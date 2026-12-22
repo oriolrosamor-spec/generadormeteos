@@ -2,7 +2,7 @@
   "CCS_BILBAO": {
     "nombre": "CCS Bilbao",
     "zona": "Norte y Noroeste",
-    "vhf": "Ch. 16 - 10",
+    "vhf": "Ch. 10",
     "lat": 43.3389,
     "lon": -3.0169,
     "horarios_utc_invierno": [
@@ -59,7 +59,7 @@
   "CCS_SANTANDER": {
     "nombre": "CCS Santander",
     "zona": "Norte y Noroeste",
-    "vhf": "Ch. 16 - 11 / 74",
+    "vhf": "Ch. 11 / 74",
     "lat": 43.4623,
     "lon": -3.8099,
     "horarios_utc_invierno": [
@@ -102,7 +102,7 @@
   "CCS_GIJON": {
     "nombre": "CCS Gijón",
     "zona": "Norte y Noroeste",
-    "vhf": "Ch. 16 - 10",
+    "vhf": "Ch. 10",
     "lat": 43.5453,
     "lon": -5.6619,
     "horarios_utc_invierno": [
@@ -157,7 +157,7 @@
   "CCS_CORUNA": {
     "nombre": "CCS A Coruña",
     "zona": "Norte y Noroeste",
-    "vhf": "Ch. 16 - 13 / 10",
+    "vhf": "Ch. 13 / 10",
     "lat": 43.3665,
     "lon": -8.396,
     "horarios_utc_invierno": [
@@ -218,7 +218,7 @@
   "CCS_FINISTERRE": {
     "nombre": "CCS Finisterre",
     "zona": "Norte y Noroeste",
-    "vhf": "Ch. 16 - 11",
+    "vhf": "Ch. 11",
     "lat": 42.9242,
     "lon": -9.2619,
     "horarios_utc_invierno": [
@@ -275,7 +275,7 @@
   "CCS_VIGO": {
     "nombre": "CCS Vigo",
     "zona": "Norte y Noroeste",
-    "vhf": "Ch. 16 - 10",
+    "vhf": "Ch. 10",
     "lat": 42.2406,
     "lon": -8.7267,
     "horarios_utc_invierno": [
@@ -334,7 +334,7 @@
   "CCS_HUELVA": {
     "nombre": "CCS Huelva",
     "zona": "Sur y Estrecho",
-    "vhf": "Ch. 16 - 11 / 10",
+    "vhf": "Ch. 11 / 10",
     "lat": 37.2571,
     "lon": -6.9504,
     "horarios_utc_invierno": [
@@ -376,7 +376,7 @@
   "CCS_CADIZ": {
     "nombre": "CCS Cádiz",
     "zona": "Sur y Estrecho",
-    "vhf": "Ch. 16 - 74",
+    "vhf": "Ch. 74",
     "lat": 36.5297,
     "lon": -6.2925,
     "horarios_utc_invierno": [
@@ -421,7 +421,7 @@
   "CCS_TARIFA": {
     "nombre": "CCS Tarifa",
     "zona": "Sur y Estrecho",
-    "vhf": "Ch. 16 - 10 / 67",
+    "vhf": "Ch. 10 / 67",
     "lat": 36.0127,
     "lon": -5.6056,
     "horarios_utc_invierno": [
@@ -482,7 +482,7 @@
   "CCS_ALGECIRAS": {
     "nombre": "CCS Algeciras",
     "zona": "Sur y Estrecho",
-    "vhf": "Ch. 16 - 74",
+    "vhf": "Ch. 74",
     "lat": 36.1285,
     "lon": -5.4412,
     "horarios_utc_invierno": [
@@ -528,7 +528,7 @@
   "CCS_ALMERIA": {
     "nombre": "CCS Almería",
     "zona": "Sur y Estrecho",
-    "vhf": "Ch. 16 - 74 / 10",
+    "vhf": "Ch. 74 / 10",
     "lat": 36.834,
     "lon": -2.4637,
     "horarios_utc_invierno": [
@@ -592,7 +592,7 @@
   "CCS_CARTAGENA": {
     "nombre": "CCS Cartagena",
     "zona": "Mediterránea y Baleares",
-    "vhf": "Ch. 16 - 10",
+    "vhf": "Ch. 10",
     "lat": 37.596,
     "lon": -0.985,
     "horarios_utc_invierno": [
@@ -638,7 +638,7 @@
   "CCS_VALENCIA": {
     "nombre": "CCS Valencia",
     "zona": "Mediterránea y Baleares",
-    "vhf": "Ch. 16 - 74 / 10",
+    "vhf": "Ch. 74 / 10",
     "lat": 39.4468,
     "lon": -0.3208,
     "horarios_utc_invierno": [
@@ -694,7 +694,7 @@
   "CCS_CASTELLON": {
     "nombre": "CCS Castellón",
     "zona": "Mediterránea y Baleares",
-    "vhf": "Ch. 16 - 74",
+    "vhf": "Ch. 74",
     "lat": 39.969,
     "lon": 0.015,
     "horarios_utc_invierno": [
@@ -734,7 +734,7 @@
   "CCS_TARRAGONA": {
     "nombre": "CCS Tarragona",
     "zona": "Mediterránea y Baleares",
-    "vhf": "Ch. 16 - 13 / 74",
+    "vhf": "Ch. 13 / 74",
     "lat": 41.107,
     "lon": 1.248,
     "horarios_utc_invierno": [
@@ -775,7 +775,7 @@
   "CCS_BARCELONA": {
     "nombre": "CCS Barcelona",
     "zona": "Mediterránea y Baleares",
-    "vhf": "Ch. 16 - 10",
+    "vhf": "Ch. 10",
     "lat": 41.3642,
     "lon": 2.1725,
     "horarios_utc_invierno": [
@@ -820,7 +820,7 @@
   "CCS_PALMA": {
     "nombre": "CCS Palma",
     "zona": "Mediterránea y Baleares",
-    "vhf": "Ch. 16 - 10",
+    "vhf": "Ch. 10",
     "lat": 39.5517,
     "lon": 2.6258,
     "horarios_utc_invierno": [
@@ -864,7 +864,7 @@
   "CCS_TENERIFE": {
     "nombre": "CCS Tenerife",
     "zona": "Canarias",
-    "vhf": "Ch. 16 - 11 / 74",
+    "vhf": "Ch. 11 / 74",
     "lat": 28.4682,
     "lon": -16.2546,
     "horarios_utc_invierno": [
@@ -922,7 +922,7 @@
   "CCS_LAS_PALMAS": {
     "nombre": "CCS Las Palmas",
     "zona": "Canarias",
-    "vhf": "Ch. 16 - 10 / 67",
+    "vhf": "Ch. 10 / 67",
     "lat": 28.1411,
     "lon": -15.4244,
     "horarios_utc_invierno": [

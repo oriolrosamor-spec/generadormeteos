@@ -9,7 +9,7 @@ TARIFAS_STD = [
 
 ZONAS_CCS = {
     "CCS_BILBAO": {
-        "nombre": "CCS Bilbao", "zona": "Norte y Noroeste", "vhf": "Ch. 16 - 10",
+        "nombre": "CCS Bilbao", "zona": "Norte y Noroeste", "vhf": "Ch. 10",
         "lat": 43.3389, "lon": -3.0169,
         "horarios_utc_invierno": H2_33, "horarios_utc_verano": H2_33,
         "xml_costeros": ["FQXX41MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
@@ -17,7 +17,7 @@ ZONAS_CCS = {
         "tarifas": TARIFAS_STD,
     },
     "CCS_SANTANDER": {
-        "nombre": "CCS Santander", "zona": "Norte y Noroeste", "vhf": "Ch. 16 - 11 / 74",
+        "nombre": "CCS Santander", "zona": "Norte y Noroeste", "vhf": "Ch. 11 / 74",
         "lat": 43.4623, "lon": -3.8099,
         "horarios_utc_invierno": ["02:45", "06:45", "10:45", "14:45", "18:45", "22:45"],
         "horarios_utc_verano": ["02:45", "06:45", "10:45", "14:45", "18:45", "22:45"],
@@ -26,7 +26,7 @@ ZONAS_CCS = {
         "tarifas": TARIFAS_STD,
     },
     "CCS_GIJON": {
-        "nombre": "CCS Gijón", "zona": "Norte y Noroeste", "vhf": "Ch. 16 - 10",
+        "nombre": "CCS Gijón", "zona": "Norte y Noroeste", "vhf": "Ch. 10",
         "lat": 43.5453, "lon": -5.6619,
         "horarios_utc_invierno": H2_15, "horarios_utc_verano": H2_15,
         "xml_costeros": ["FQXX41MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
@@ -34,7 +34,7 @@ ZONAS_CCS = {
         "tarifas": TARIFAS_STD,
     },
     "CCS_CORUNA": {
-        "nombre": "CCS A Coruña", "zona": "Norte y Noroeste", "vhf": "Ch. 16 - 13 / 10",
+        "nombre": "CCS A Coruña", "zona": "Norte y Noroeste", "vhf": "Ch. 13 / 10",
         "lat": 43.3665, "lon": -8.3960,
         "horarios_utc_invierno": H2_15, "horarios_utc_verano": H2_15,
         "xml_costeros": ["FQXX40MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
@@ -42,7 +42,7 @@ ZONAS_CCS = {
         "tarifas": TARIFAS_STD,
     },
     "CCS_FINISTERRE": {
-        "nombre": "CCS Finisterre", "zona": "Norte y Noroeste", "vhf": "Ch. 16 - 11",
+        "nombre": "CCS Finisterre", "zona": "Norte y Noroeste", "vhf": "Ch. 11",
         "lat": 42.9242, "lon": -9.2619,
         "horarios_utc_invierno": H2_33, "horarios_utc_verano": H2_33,
         "xml_costeros": ["FQXX40MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
@@ -50,7 +50,7 @@ ZONAS_CCS = {
         "tarifas": TARIFAS_STD,
     },
     "CCS_VIGO": {
-        "nombre": "CCS Vigo", "zona": "Norte y Noroeste", "vhf": "Ch. 16 - 10",
+        "nombre": "CCS Vigo", "zona": "Norte y Noroeste", "vhf": "Ch. 10",
         "lat": 42.2406, "lon": -8.7267,
         "horarios_utc_invierno": H2_15, "horarios_utc_verano": H2_15,
         "xml_costeros": ["FQXX40MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
@@ -62,7 +62,7 @@ ZONAS_CCS = {
 ZONAS_CCS.update({
     # --- ZONA SUR Y ESTRECHO (Opción B: Almería absorbe todo Alborán; Tarifa/Algeciras Estrecho + Ceuta) ---
     "CCS_HUELVA": {
-        "nombre": "CCS Huelva", "zona": "Sur y Estrecho", "vhf": "Ch. 16 - 11 / 10",
+        "nombre": "CCS Huelva", "zona": "Sur y Estrecho", "vhf": "Ch. 11 / 10",
         "lat": 37.2571, "lon": -6.9504,
         "horarios_utc_invierno": ["04:15", "08:15", "12:15", "16:15", "20:15"],
         "horarios_utc_verano": ["04:15", "08:15", "12:15", "16:15", "20:15"],
@@ -71,7 +71,7 @@ ZONAS_CCS.update({
         "tarifas": TARIFAS_STD,
     },
     "CCS_CADIZ": {
-        "nombre": "CCS Cádiz", "zona": "Sur y Estrecho", "vhf": "Ch. 16 - 74",
+        "nombre": "CCS Cádiz", "zona": "Sur y Estrecho", "vhf": "Ch. 74",
         "lat": 36.5297, "lon": -6.2925,
         "horarios_utc_invierno": ["03:15", "07:15", "11:15", "15:15", "19:15", "23:15"],
         "horarios_utc_verano": ["03:15", "07:15", "11:15", "15:15", "19:15", "23:15"],
@@ -80,7 +80,7 @@ ZONAS_CCS.update({
         "tarifas": TARIFAS_STD,
     },
     "CCS_TARIFA": {
-        "nombre": "CCS Tarifa", "zona": "Sur y Estrecho", "vhf": "Ch. 16 - 10 / 67",
+        "nombre": "CCS Tarifa", "zona": "Sur y Estrecho", "vhf": "Ch. 10 / 67",
         "lat": 36.0127, "lon": -5.6056,
         "horarios_utc_invierno": H2_15, "horarios_utc_verano": H2_15,
         "xml_costeros": ["FQXX42MM.xml", "FQXX47MM.xml"], "xml_altamar": ["FQNT42MM.xml", "FQMQ42MM.xml"], "xml_avisos": ["WONT40MM.xml", "WOMQ40MM.xml"],
@@ -88,7 +88,7 @@ ZONAS_CCS.update({
         "tarifas": TARIFAS_STD,
     },
     "CCS_ALGECIRAS": {
-        "nombre": "CCS Algeciras", "zona": "Sur y Estrecho", "vhf": "Ch. 16 - 74",
+        "nombre": "CCS Algeciras", "zona": "Sur y Estrecho", "vhf": "Ch. 74",
         "lat": 36.1285, "lon": -5.4412,
         "horarios_utc_invierno": ["03:15", "05:15", "07:15", "11:15", "15:15", "19:15", "23:15"],
         "horarios_utc_verano": ["03:15", "05:15", "07:15", "11:15", "15:15", "19:15", "23:15"],
@@ -97,7 +97,7 @@ ZONAS_CCS.update({
         "tarifas": TARIFAS_STD,
     },
     "CCS_ALMERIA": {
-        "nombre": "CCS Almería", "zona": "Sur y Estrecho", "vhf": "Ch. 16 - 74 / 10",
+        "nombre": "CCS Almería", "zona": "Sur y Estrecho", "vhf": "Ch. 74 / 10",
         "lat": 36.8340, "lon": -2.4637,
         "horarios_utc_invierno": H1_15, "horarios_utc_verano": H1_15,
         "xml_costeros": ["FQXX47MM.xml"], "xml_altamar": ["FQMQ42MM.xml"], "xml_avisos": ["WOMQ40MM.xml"],
@@ -107,7 +107,7 @@ ZONAS_CCS.update({
     },
     # --- ZONA MEDITERRÁNEA Y BALEARES ---
     "CCS_CARTAGENA": {
-        "nombre": "CCS Cartagena", "zona": "Mediterránea y Baleares", "vhf": "Ch. 16 - 10",
+        "nombre": "CCS Cartagena", "zona": "Mediterránea y Baleares", "vhf": "Ch. 10",
         "lat": 37.5960, "lon": -0.9850,
         "horarios_utc_invierno": ["01:15", "05:15", "09:15", "13:15", "17:15", "21:15"],
         "horarios_utc_verano": ["01:15", "05:15", "09:15", "13:15", "17:15", "21:15"],
@@ -116,7 +116,7 @@ ZONAS_CCS.update({
         "tarifas": TARIFAS_STD,
     },
     "CCS_VALENCIA": {
-        "nombre": "CCS Valencia", "zona": "Mediterránea y Baleares", "vhf": "Ch. 16 - 74 / 10",
+        "nombre": "CCS Valencia", "zona": "Mediterránea y Baleares", "vhf": "Ch. 74 / 10",
         "lat": 39.4468, "lon": -0.3208,
         "horarios_utc_invierno": H2_15, "horarios_utc_verano": H2_15,
         "xml_costeros": ["FQXX46MM.xml"], "xml_altamar": ["FQMQ42MM.xml"], "xml_avisos": ["WOMQ40MM.xml"],
@@ -124,7 +124,7 @@ ZONAS_CCS.update({
         "tarifas": TARIFAS_STD,
     },
     "CCS_CASTELLON": {
-        "nombre": "CCS Castellón", "zona": "Mediterránea y Baleares", "vhf": "Ch. 16 - 74",
+        "nombre": "CCS Castellón", "zona": "Mediterránea y Baleares", "vhf": "Ch. 74",
         "lat": 39.9690, "lon": 0.0150,
         "horarios_utc_invierno": ["06:03", "10:03", "16:03", "20:03"],
         "horarios_utc_verano": ["05:03", "09:03", "15:03", "19:03"],
@@ -133,7 +133,7 @@ ZONAS_CCS.update({
         "tarifas": TARIFAS_STD,
     },
     "CCS_TARRAGONA": {
-        "nombre": "CCS Tarragona", "zona": "Mediterránea y Baleares", "vhf": "Ch. 16 - 13 / 74",
+        "nombre": "CCS Tarragona", "zona": "Mediterránea y Baleares", "vhf": "Ch. 13 / 74",
         "lat": 41.1070, "lon": 1.2480,
         "horarios_utc_invierno": ["05:33", "09:33", "15:33", "20:33"],
         "horarios_utc_verano": ["04:33", "08:33", "14:33", "19:33"],
@@ -142,7 +142,7 @@ ZONAS_CCS.update({
         "tarifas": TARIFAS_STD,
     },
     "CCS_BARCELONA": {
-        "nombre": "CCS Barcelona", "zona": "Mediterránea y Baleares", "vhf": "Ch. 16 - 10",
+        "nombre": "CCS Barcelona", "zona": "Mediterránea y Baleares", "vhf": "Ch. 10",
         "lat": 41.3642, "lon": 2.1725,
         "horarios_utc_invierno": ["06:00", "10:00", "15:00", "20:00"],
         "horarios_utc_verano": ["05:00", "09:00", "14:00", "19:00"],
@@ -151,7 +151,7 @@ ZONAS_CCS.update({
         "tarifas": TARIFAS_STD,
     },
     "CCS_PALMA": {
-        "nombre": "CCS Palma", "zona": "Mediterránea y Baleares", "vhf": "Ch. 16 - 10",
+        "nombre": "CCS Palma", "zona": "Mediterránea y Baleares", "vhf": "Ch. 10",
         "lat": 39.5517, "lon": 2.6258,
         "horarios_utc_invierno": ["07:35", "10:35", "15:35", "20:35"],
         "horarios_utc_verano": ["06:35", "09:35", "14:35", "19:35"],
@@ -161,7 +161,7 @@ ZONAS_CCS.update({
     },
     # --- ZONA CANARIAS ---
     "CCS_TENERIFE": {
-        "nombre": "CCS Tenerife", "zona": "Canarias", "vhf": "Ch. 16 - 11 / 74",
+        "nombre": "CCS Tenerife", "zona": "Canarias", "vhf": "Ch. 11 / 74",
         "lat": 28.4682, "lon": -16.2546,
         "horarios_utc_invierno": H2_15, "horarios_utc_verano": H2_15,
         "xml_costeros": ["FQXX43MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
@@ -169,7 +169,7 @@ ZONAS_CCS.update({
         "tarifas": TARIFAS_STD,
     },
     "CCS_LAS_PALMAS": {
-        "nombre": "CCS Las Palmas", "zona": "Canarias", "vhf": "Ch. 16 - 10 / 67",
+        "nombre": "CCS Las Palmas", "zona": "Canarias", "vhf": "Ch. 10 / 67",
         "lat": 28.1411, "lon": -15.4244,
         "horarios_utc_invierno": H2_15, "horarios_utc_verano": H2_15,
         "xml_costeros": ["FQXX43MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
