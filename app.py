@@ -115,7 +115,7 @@ with col_left:
             st.info(f"🕒 **{hora_utc}Z** · {nombre} ({vhf}) · en {mins}m")
 
 with col_center:
-    st.subheader("🗺️ Red Nacional CCS (20 Centros) · Carta Náutica")
+    st.subheader("🗺️ Red Nacional CCS ({len(ccs_data)} Centros) · Carta Náutica")
     m = folium.Map(location=[36.0, -5.5], zoom_start=5, tiles="OpenStreetMap")
     folium.TileLayer(
         tiles="https://openseamap.org{z}/{x}/{y}.png",
