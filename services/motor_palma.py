@@ -62,12 +62,13 @@ def limpiar_texto(txt):
 def determinar_turno():
     ahora_utc = datetime.now(ZoneInfo("UTC"))
     f_str = ahora_utc.strftime("%y%m%d")
+    f_man = (ahora_utc + timedelta(days=1)).strftime("%y%m%d")
     hm = ahora_utc.hour * 60 + ahora_utc.minute
-    if hm <= 7 * 60 + 35: return f_str, "METEO1", "07:35", "TODAY AT 10:35 HOURS UTC", "HOY A LAS 10:35 HORAS UTC"
-    elif hm <= 10 * 60 + 35: return f_str, "METEO2", "10:35", "TODAY AT 15:35 HOURS UTC", "HOY A LAS 15:35 HORAS UTC"
-    elif hm <= 15 * 60 + 35: return f_str, "METEO3", "15:35", "TODAY AT 20:35 HOURS UTC", "HOY A LAS 20:35 HORAS UTC"
-    elif hm <= 20 * 60 + 35: return f_str, "METEO4", "20:35", "TOMORROW AT 07:35 HOURS UTC", "MAÑANA A LAS 07:35 HORAS UTC"
-    else: return (ahora_utc + timedelta(days=1)).strftime("%y%m%d"), "METEO1", "07:35", "TODAY AT 10:35 HOURS UTC", "HOY A LAS 10:35 HORAS UTC"
+    if hm <= 7 * 60 + 40: return f_str, "METEO1", "07:35", "TODAY AT 10:35 HOURS UTC", "HOY A LAS 10:35 HORAS UTC"
+    elif hm <= 10 * 60 + 40: return f_str, "METEO2", "10:35", "TODAY AT 15:35 HOURS UTC", "HOY A LAS 15:35 HORAS UTC"
+    elif hm <= 15 * 60 + 40: return f_str, "METEO3", "15:35", "TODAY AT 20:35 HOURS UTC", "HOY A LAS 20:35 HORAS UTC"
+    elif hm <= 20 * 60 + 40: return f_str, "METEO4", "20:35", "TOMORROW AT 07:35 HOURS UTC", "MAÑANA A LAS 07:35 HORAS UTC"
+    else: return f_man, "METEO1", "07:35", "TOMORROW AT 10:35 HOURS UTC", "MAÑANA A LAS 10:35 HORAS UTC"
 
 ANGULOS_RUMBO = {
     "N": 0.0, "NNE": 22.5, "NE": 45.0, "ENE": 67.5,

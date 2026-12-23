@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import streamlit as st
 from services.motor_palma import (
@@ -26,25 +26,37 @@ def _coincide(nombre: str, filtros: list[str]) -> bool:
 
 def calcular_turno_ccs(horarios_utc: list[str]):
     ahora_utc = datetime.now(ZoneInfo("UTC"))
-    f_str = ahora_utc.strftime("%y%m%d")
     hm_now = ahora_utc.hour * 60 + ahora_utc.minute
-
     horarios_ord = sorted(horarios_utc)
-    idx_actual = 0
+
+    idx_actual = None
     for i, h_str in enumerate(horarios_ord):
         hh, mm = map(int, h_str.split(":"))
-        if hm_now <= hh * 60 + mm + 20:
+        if hm_now <= hh * 60 + mm + 5:
             idx_actual = i
             break
 
+    if idx_actual is None:
+        # Ya pasó el último turno de hoy: preparamos el METEO1 de mañana
+        dt_emision = ahora_utc + timedelta(days=1)
+        idx_actual = 0
+    else:
+        dt_emision = ahora_utc
+
+    f_str = dt_emision.strftime("%y%m%d")
     m_num = f"METEO{idx_actual + 1}"
     cab_utc = horarios_ord[idx_actual]
+
     idx_sig = (idx_actual + 1) % len(horarios_ord)
     hora_sig = horarios_ord[idx_sig]
-    es_manana = idx_sig == 0 and idx_actual == len(horarios_ord) - 1
+    # Si el siguiente turno da la vuelta al reloj o ya estamos en el día siguiente
+    if dt_emision.date() > ahora_utc.date() or (idx_sig == 0 and len(horarios_ord) > 1):
+        prox_es = f"MAÑANA A LAS {hora_sig} HORAS UTC"
+        prox_en = f"TOMORROW AT {hora_sig} HOURS UTC"
+    else:
+        prox_es = f"HOY A LAS {hora_sig} HORAS UTC"
+        prox_en = f"TODAY AT {hora_sig} HOURS UTC"
 
-    prox_es = f"{'MAÑANA' if es_manana else 'HOY'} A LAS {hora_sig} HORAS UTC"
-    prox_en = f"{'TOMORROW' if es_manana else 'TODAY'} AT {hora_sig} HOURS UTC"
     return f_str, m_num, cab_utc, prox_en, prox_es
 
 def extraer_boletin_ccs(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str):
