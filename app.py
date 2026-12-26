@@ -6,7 +6,13 @@ import streamlit as st
 import streamlit.components.v1 as components
 from streamlit_folium import st_folium
 from services.aemet_engine import preload_all_aemet_xmls, check_active_warnings
-from services.boletin_nacional import generar_docx_oficial_bytes, generar_pdf_oficial_bytes, revisar_traducciones
+from services.boletin_nacional import (
+    avisos_no_disponibles,
+    construir_boletin,
+    generar_docx_oficial_bytes,
+    generar_pdf_oficial_bytes,
+    revisar_traducciones,
+)
 
 st.set_page_config(page_title="SASEMAR · Control de Meteos CCS", page_icon="⚓", layout="wide")
 
@@ -128,9 +134,9 @@ with col_center:
     for cid, info in ccs_data.items():
         horarios_str = ", ".join(info[campo_horario])
         en_alerta = check_active_warnings(info.get("xml_avisos", []) + info.get("xml_costeros", []))
-        pin_color = "red" if en_alerta else "orange"
+        pin_color = "red" if en_alerta else ("gray" if en_alerta is None else "orange")
         pin_icon = "exclamation-triangle" if en_alerta else "anchor"
-        estado_txt = "⚠️ AVISO ACTIVO" if en_alerta else "✅ SIN AVISOS"
+        estado_txt = "⚠️ AVISO ACTIVO" if en_alerta else ("❔ AVISOS NO DISPONIBLES" if en_alerta is None else "✅ SIN AVISOS")
 
         popup_html = (
             f"<div style='font-family:Arial; color:#003366;'>"
@@ -166,10 +172,16 @@ with col_right:
 
     st.markdown("---")
 
-    docx_bytes, docx_filename = generar_docx_oficial_bytes(selected_id, selected_info, horarios_activos, tarifa)
-    pdf_bytes, pdf_filename = generar_pdf_oficial_bytes(selected_id, selected_info, horarios_activos, tarifa)
+    boletin = construir_boletin(selected_id, selected_info, horarios_activos, tarifa)
+    if avisos_no_disponibles(boletin):
+        st.error(
+            "🚨 **AVISOS DE TEMPORAL NO DISPONIBLES** · No se han podido descargar de AEMET. "
+            "Consúltalos en aemet.es antes de emitir y pulsa «Forzar recarga» para reintentar."
+        )
+    docx_bytes, docx_filename = generar_docx_oficial_bytes(selected_id, boletin)
+    pdf_bytes, pdf_filename = generar_pdf_oficial_bytes(selected_id, boletin)
 
-    dudas = revisar_traducciones(selected_id, selected_info, horarios_activos, tarifa)
+    dudas = revisar_traducciones(boletin)
     if dudas:
         with st.expander(f"⚠️ Revisar inglés antes de emitir ({len(dudas)})", expanded=True):
             for es, en, motivos in dudas:

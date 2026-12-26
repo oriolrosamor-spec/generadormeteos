@@ -966,16 +966,30 @@ def formatear_ddhhmm_es(ddhhmm, ahora_utc):
 def expandir_fechas_aviso(texto_es, ahora_utc):
     return re.sub(r"\b(\d{6})(?:\s*UTC)?\b", lambda m: formatear_ddhhmm_es(m.group(1), ahora_utc), texto_es)
 
+# Si AEMET no responde no se puede decir que no hay avisos.
+AVISOS_CAIDOS_EN = "GALE WARNINGS NOT AVAILABLE – CHECK WITH AEMET."
+AVISOS_CAIDOS_ES = "AVISOS NO DISPONIBLES – CONSULTAR AEMET."
+
+def parsear_avisos(raw):
+    """Como parsear_xml, pero rechaza lo que no sea un boletín de avisos (p. ej. una página de error)."""
+    root = parsear_xml(raw)
+    if not (root.get("id") or "").upper().startswith("WO"):
+        raise ValueError("la respuesta no es un boletín de avisos de AEMET")
+    return root
+
 def obtener_datos(f_str=None, cab_utc=None):
     dt_emision = datetime.strptime(f"{f_str} {cab_utc}", "%y%m%d %H:%M").replace(tzinfo=ZoneInfo("UTC")) if (f_str and cab_utc) else datetime.now(ZoneInfo("UTC"))
     root_am = parsear_xml(descargar_bytes(URLS_AEMET["altamar"]))
     root_cos = parsear_xml(descargar_bytes(URLS_AEMET["costera"]))
     try:
-        root_av = parsear_xml(descargar_bytes(URLS_AEMET["avisos_am"], intentos=2))
-    except Exception:
+        root_av = parsear_avisos(descargar_bytes(URLS_AEMET["avisos_am"], intentos=2))
+    except Exception as e:
+        print(f"AVISOS NO DISPONIBLES: {type(e).__name__}: {e}")
         root_av = None
 
     av_en, av_es, av_meta, am, cos = [], [], [], {}, {}
+    if root_av is None:
+        av_en, av_es, av_meta = [AVISOS_CAIDOS_EN], [AVISOS_CAIDOS_ES], [{"no_disponible": True}]
     ahora_utc = datetime.now(ZoneInfo("UTC"))
 
     for zid, nom_en, nom_es in [("9204", "CABRERA HSA", "AM CABRERA"), ("9205", "BALEARES HSA", "AM BALEARES"), ("9206", "MENORCA HSA", "AM MENORCA")]:
@@ -1350,6 +1364,9 @@ async def crear_audios(prox_en, prox_es, av_meta, am, cos):
     if not av_meta:
         pen.append("No gale warnings in force.")
     for av in av_meta:
+        if av.get("no_disponible"):
+            pen.append("Gale warning information is not available at this time. Check with the Spanish Meteorological Agency.")
+            continue
         tr = exp_en(re.sub(r"\b(\d+(?:\s+(?:TO|OR|&)\s+\d+)?)\s+WINDS\b", r"force \1 winds", av["txt_en"]))
         tr = re.sub(r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", lambda m: m.group(1).capitalize(), tr)
         tr = re.sub(r"\b(north|south|east|west|northeast|northwest|southeast|southwest|north-northeast|north-northwest|east-northeast|east-southeast|south-southeast|south-southwest|west-southwest|west-northwest)\b", lambda m: m.group(1).capitalize(), tr)
@@ -1375,6 +1392,9 @@ async def crear_audios(prox_en, prox_es, av_meta, am, cos):
     if not av_meta:
         pes.append("No hay avisos de temporal en vigor.")
     for av in av_meta:
+        if av.get("no_disponible"):
+            pes.append("La información de avisos de temporal no está disponible en este momento. Consulte con la Aemet.")
+            continue
         tr = exp_es(re.sub(r"\b(\d+(?:\s+[AOUY]\s+\d+)?)\s+(EN CURSO|HASTA|DESDE)\b", r"fuerza \1 \2", av["txt_es"])).lower().replace(" utc", " u-t-c")
         tr = re.sub(r"\b(?:se\s+)?esperan\s+vientos\b", "se esperan vientos", tr)
         pes.append(f"Aviso de temporal en curso para {zes[av['zid']]}: {tr}." if av["en_curso"] else f"Aviso de temporal para {zes[av['zid']]}: {tr}.")
@@ -1418,6 +1438,10 @@ async def main_async():
     msg["From"] = origen
     msg["To"] = ", ".join(destinos)
     msg.set_content(f"Adjunto boletín meteorológico en PDF, archivo editable Word (.docx) y los 3 audios listos para emitir de CCS Palma ({f_str} - {m_num}).\n\nPróxima emisión: {prox_es}.")
+
+    if any(av.get("no_disponible") for av in av_meta):
+        msg.replace_header("Subject", "⚠️ AVISOS NO DISPONIBLES - " + msg["Subject"])
+        msg.set_content("⚠️ No se han podido descargar los avisos de temporal de AEMET. Consúltalos en aemet.es antes de emitir.\n\n" + msg.get_content())
 
     with open(pdf_path, "rb") as f:
         msg.add_attachment(f.read(), maintype="application", subtype="pdf", filename=pdf_path)

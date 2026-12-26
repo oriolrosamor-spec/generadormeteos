@@ -3,6 +3,9 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from services.traductor import traducir_en
 from services.motor_palma import (
+    AVISOS_CAIDOS_EN,
+    AVISOS_CAIDOS_ES,
+    parsear_avisos,
     partir_vto_mar,
     normalizar_estilo_omm_es,
     expandir_fechas_aviso,
@@ -16,7 +19,7 @@ BASE_URL = "https://www.aemet.es/xml/maritima/"
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_parsed_xml(filename: str):
     raw = descargar_bytes(f"{BASE_URL}{filename}", intentos=2)
-    return parsear_xml(raw)
+    return parsear_avisos(raw) if filename.startswith("WO") else parsear_xml(raw)
 
 def _coincide(nombre: str, filtros: list[str]) -> bool:
     if not filtros:
@@ -104,8 +107,11 @@ def extraer_boletin_ccs(ccs_id: str, ccs_info: dict, horarios_activos: list[str]
                     te = expandir_fechas_aviso(raw_av, ahora_utc)
                     av_en.append(f"{traducir_en(nom_z)}: {traducir_en(te)}")
                     av_es.append(f"{nom_z}: {te}")
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"AVISOS NO DISPONIBLES: {xml_av}: {type(e).__name__}: {e}")
+            if AVISOS_CAIDOS_ES not in av_es:
+                av_en.append(AVISOS_CAIDOS_EN)
+                av_es.append(AVISOS_CAIDOS_ES)
 
     if "Tarifa 2" in tarifa:
         for xml_am in ccs_info.get("xml_altamar", []):

@@ -10,9 +10,10 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from services.extractor_ccs import extraer_boletin_ccs
+from services.motor_palma import AVISOS_CAIDOS_ES
 from services.traductor import problemas
 
-def _construir_filas_comunes(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str):
+def construir_boletin(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str):
     f_str, m_num, cab_utc, prox_en, prox_es, av_en, av_es, zonas_am, am, bloques_cos, cos = extraer_boletin_ccs(
         ccs_id, ccs_info, horarios_activos, tarifa
     )
@@ -80,9 +81,12 @@ def _construir_filas_comunes(ccs_id: str, ccs_info: dict, horarios_activos: list
     ))
     return filas_data, f_str, m_num
 
-def revisar_traducciones(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str) -> list[tuple[str, str, list[str]]]:
+def avisos_no_disponibles(boletin: tuple) -> bool:
+    return any(tipo == "WARN_BODY" and AVISOS_CAIDOS_ES in der for tipo, _, der, _ in boletin[0])
+
+def revisar_traducciones(boletin: tuple) -> list[tuple[str, str, list[str]]]:
     """Textos del boletín cuya traducción no supera el revisor: (español, inglés, motivos)."""
-    filas_data, _, _ = _construir_filas_comunes(ccs_id, ccs_info, horarios_activos, tarifa)
+    filas_data, _, _ = boletin
     pares = []
     for tipo, izq, der, _ in filas_data:
         if tipo == "SPLIT":
@@ -92,12 +96,12 @@ def revisar_traducciones(ccs_id: str, ccs_info: dict, horarios_activos: list[str
             pares.extend((e.split(": ", 1)[-1], i.split(": ", 1)[-1]) for e, i in zip(der.split("\n"), izq.split("\n")))
     dudas = {}
     for es, en in pares:
-        if es != "ID" and (motivos := problemas(es, en)):
+        if es not in ("ID", AVISOS_CAIDOS_ES) and (motivos := problemas(es, en)):
             dudas[es] = (es, en, motivos)
     return list(dudas.values())
 
-def generar_pdf_oficial_bytes(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str) -> tuple[bytes, str]:
-    filas_data, f_str, m_num = _construir_filas_comunes(ccs_id, ccs_info, horarios_activos, tarifa)
+def generar_pdf_oficial_bytes(ccs_id: str, boletin: tuple) -> tuple[bytes, str]:
+    filas_data, f_str, m_num = boletin
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18, rightMargin=18, topMargin=18, bottomMargin=18)
 
@@ -173,8 +177,8 @@ def _style_cell(cell, text, bold=False, size=7.5, fill_hex=None):
         shd.set(qn("w:fill"), fill_hex)
         tcPr.append(shd)
 
-def generar_docx_oficial_bytes(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str) -> tuple[bytes, str]:
-    filas_data, f_str, m_num = _construir_filas_comunes(ccs_id, ccs_info, horarios_activos, tarifa)
+def generar_docx_oficial_bytes(ccs_id: str, boletin: tuple) -> tuple[bytes, str]:
+    filas_data, f_str, m_num = boletin
     doc = Document()
     for sec in doc.sections:
         sec.top_margin = Cm(0.8); sec.bottom_margin = Cm(0.8); sec.left_margin = Cm(0.8); sec.right_margin = Cm(0.8)
