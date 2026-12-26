@@ -27,6 +27,16 @@ def _coincide(nombre: str, filtros: list[str]) -> bool:
     nom_up = nombre.upper()
     return any(f.upper() in nom_up for f in filtros)
 
+def avisos_alta_mar(root, ccs_info: dict) -> list[tuple[str, str]]:
+    """(zona, texto) de los avisos de un XML WO que caen en las zonas del centro."""
+    avisos = []
+    for az in root.findall(".//zona"):
+        nom_z = limpiar_texto(az.get("nombre") or az.get("id") or "").upper()
+        texto = limpiar_texto(az.findtext(".//texto")).upper()
+        if nom_z and texto and _coincide(nom_z, ccs_info.get("filtro_am", [])):
+            avisos.append((nom_z, texto))
+    return avisos
+
 def calcular_turno_ccs(horarios_utc: list[str]):
     ahora_utc = datetime.now(ZoneInfo("UTC"))
     hm_now = ahora_utc.hour * 60 + ahora_utc.minute
@@ -96,13 +106,8 @@ def extraer_boletin_ccs(ccs_id: str, ccs_info: dict, horarios_activos: list[str]
 
     for xml_av in ccs_info.get("xml_avisos", []):
         try:
-            for az in fetch_parsed_xml(xml_av).findall(".//zona"):
-                nom_z = limpiar_texto(az.get("nombre") or az.get("id") or "").upper()
-                txt_node = az.find(".//texto")
-                if not nom_z or not _coincide(nom_z, filtro_am) or txt_node is None:
-                    continue
-                raw_av = limpiar_texto(txt_node.text).upper()
-                if raw_av and (nom_z, raw_av) not in vistos_av:
+            for nom_z, raw_av in avisos_alta_mar(fetch_parsed_xml(xml_av), ccs_info):
+                if (nom_z, raw_av) not in vistos_av:
                     vistos_av.add((nom_z, raw_av))
                     te = expandir_fechas_aviso(raw_av, ahora_utc)
                     av_en.append(f"{traducir_en(nom_z)}: {traducir_en(te)}")

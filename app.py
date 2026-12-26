@@ -1,3 +1,4 @@
+import html
 import json
 from datetime import datetime, timedelta
 import pytz
@@ -5,7 +6,8 @@ import folium
 import streamlit as st
 import streamlit.components.v1 as components
 from streamlit_folium import st_folium
-from services.aemet_engine import preload_all_aemet_xmls, check_active_warnings
+from services.aemet_engine import preload_all_aemet_xmls
+from services.avisos_mapa import avisos_por_ccs
 from services.boletin_nacional import (
     avisos_no_disponibles,
     construir_boletin,
@@ -131,17 +133,21 @@ with col_center:
         control=True,
     ).add_to(m)
 
+    avisos_ccs = avisos_por_ccs(ccs_data)
     for cid, info in ccs_data.items():
         horarios_str = ", ".join(info[campo_horario])
-        en_alerta = check_active_warnings(info.get("xml_avisos", []) + info.get("xml_costeros", []))
-        pin_color = "red" if en_alerta else ("gray" if en_alerta is None else "orange")
-        pin_icon = "exclamation-triangle" if en_alerta else "anchor"
-        estado_txt = "⚠️ AVISO ACTIVO" if en_alerta else ("❔ AVISOS NO DISPONIBLES" if en_alerta is None else "✅ SIN AVISOS")
+        avisos, completo = avisos_ccs[cid]
+        pin_color = "red" if avisos else ("orange" if completo else "gray")
+        pin_icon = "exclamation-triangle" if avisos else "anchor"
+        estado_txt = "⚠️ AVISO ACTIVO" if avisos else ("✅ SIN AVISOS" if completo else "❔ AVISOS NO DISPONIBLES")
+        if avisos and not completo:
+            estado_txt += " (faltan datos de AEMET)"
+        avisos_html = "".join(f"• {html.escape(a)}<br>" for a in avisos)
 
         popup_html = (
             f"<div style='font-family:Arial; color:#003366;'>"
             f"<b style='color:#FF6B00;'>{info['nombre']}</b> ({info['vhf']})<br>"
-            f"<b>Estado:</b> {estado_txt}<br>"
+            f"<b>Estado:</b> {estado_txt}<br>{avisos_html}"
             f"<b>UTC ({temporada_txt}):</b> {horarios_str}<br>"
             f"<b>Costeros:</b> {', '.join(info['xml_costeros'])}<br>"
             f"<b>Alta Mar:</b> {', '.join(info['xml_altamar'])}</div>"
