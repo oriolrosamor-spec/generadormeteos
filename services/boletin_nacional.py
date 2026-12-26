@@ -10,6 +10,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from services.extractor_ccs import extraer_boletin_ccs
+from services.traductor import problemas
 
 def _construir_filas_comunes(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str):
     f_str, m_num, cab_utc, prox_en, prox_es, av_en, av_es, zonas_am, am, bloques_cos, cos = extraer_boletin_ccs(
@@ -78,6 +79,22 @@ def _construir_filas_comunes(ccs_id: str, ccs_info: dict, horarios_activos: list
         7.5,
     ))
     return filas_data, f_str, m_num
+
+def revisar_traducciones(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str) -> list[tuple[str, str, list[str]]]:
+    """Textos del boletín cuya traducción no supera el revisor: (español, inglés, motivos)."""
+    filas_data, _, _ = _construir_filas_comunes(ccs_id, ccs_info, horarios_activos, tarifa)
+    pares = []
+    for tipo, izq, der, _ in filas_data:
+        if tipo == "SPLIT":
+            pares.append((der[1], izq[1]))
+        elif tipo == "WARN_BODY" and "AVISOS: NIL" not in der:
+            # Sin el nombre de la zona («AM MENORCA: »), que no es texto que revisar.
+            pares.extend((e.split(": ", 1)[-1], i.split(": ", 1)[-1]) for e, i in zip(der.split("\n"), izq.split("\n")))
+    dudas = {}
+    for es, en in pares:
+        if es != "ID" and (motivos := problemas(es, en)):
+            dudas[es] = (es, en, motivos)
+    return list(dudas.values())
 
 def generar_pdf_oficial_bytes(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str) -> tuple[bytes, str]:
     filas_data, f_str, m_num = _construir_filas_comunes(ccs_id, ccs_info, horarios_activos, tarifa)

@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import streamlit as st
+from services.traductor import traducir_en
 from services.motor_palma import (
-    traducir_en,
     partir_vto_mar,
     normalizar_estilo_omm_es,
     expandir_fechas_aviso,

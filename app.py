@@ -6,7 +6,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from streamlit_folium import st_folium
 from services.aemet_engine import preload_all_aemet_xmls, check_active_warnings
-from services.boletin_nacional import generar_docx_oficial_bytes, generar_pdf_oficial_bytes
+from services.boletin_nacional import generar_docx_oficial_bytes, generar_pdf_oficial_bytes, revisar_traducciones
 
 st.set_page_config(page_title="SASEMAR · Control de Meteos CCS", page_icon="⚓", layout="wide")
 
@@ -168,6 +168,12 @@ with col_right:
 
     docx_bytes, docx_filename = generar_docx_oficial_bytes(selected_id, selected_info, horarios_activos, tarifa)
     pdf_bytes, pdf_filename = generar_pdf_oficial_bytes(selected_id, selected_info, horarios_activos, tarifa)
+
+    dudas = revisar_traducciones(selected_id, selected_info, horarios_activos, tarifa)
+    if dudas:
+        with st.expander(f"⚠️ Revisar inglés antes de emitir ({len(dudas)})", expanded=True):
+            for es, en, motivos in dudas:
+                st.markdown(f"**ES:** {es}  \n**EN:** {en}  \n*{'; '.join(motivos)}*")
 
     st.download_button(
         label="📥 Generar Word (.docx)",

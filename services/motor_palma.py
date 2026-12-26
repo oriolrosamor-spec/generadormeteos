@@ -62,13 +62,12 @@ def limpiar_texto(txt):
 def determinar_turno():
     ahora_utc = datetime.now(ZoneInfo("UTC"))
     f_str = ahora_utc.strftime("%y%m%d")
-    f_man = (ahora_utc + timedelta(days=1)).strftime("%y%m%d")
     hm = ahora_utc.hour * 60 + ahora_utc.minute
-    if hm <= 7 * 60 + 40: return f_str, "METEO1", "07:35", "TODAY AT 10:35 HOURS UTC", "HOY A LAS 10:35 HORAS UTC"
-    elif hm <= 10 * 60 + 40: return f_str, "METEO2", "10:35", "TODAY AT 15:35 HOURS UTC", "HOY A LAS 15:35 HORAS UTC"
-    elif hm <= 15 * 60 + 40: return f_str, "METEO3", "15:35", "TODAY AT 20:35 HOURS UTC", "HOY A LAS 20:35 HORAS UTC"
-    elif hm <= 20 * 60 + 40: return f_str, "METEO4", "20:35", "TOMORROW AT 07:35 HOURS UTC", "MAÑANA A LAS 07:35 HORAS UTC"
-    else: return f_man, "METEO1", "07:35", "TOMORROW AT 10:35 HOURS UTC", "MAÑANA A LAS 10:35 HORAS UTC"
+    if hm <= 7 * 60 + 35: return f_str, "METEO1", "07:35", "TODAY AT 10:35 HOURS UTC", "HOY A LAS 10:35 HORAS UTC"
+    elif hm <= 10 * 60 + 35: return f_str, "METEO2", "10:35", "TODAY AT 15:35 HOURS UTC", "HOY A LAS 15:35 HORAS UTC"
+    elif hm <= 15 * 60 + 35: return f_str, "METEO3", "15:35", "TODAY AT 20:35 HOURS UTC", "HOY A LAS 20:35 HORAS UTC"
+    elif hm <= 20 * 60 + 35: return f_str, "METEO4", "20:35", "TOMORROW AT 07:35 HOURS UTC", "MAÑANA A LAS 07:35 HORAS UTC"
+    else: return (ahora_utc + timedelta(days=1)).strftime("%y%m%d"), "METEO1", "07:35", "TODAY AT 10:35 HOURS UTC", "HOY A LAS 10:35 HORAS UTC"
 
 ANGULOS_RUMBO = {
     "N": 0.0, "NNE": 22.5, "NE": 45.0, "ENE": 67.5,
@@ -142,49 +141,12 @@ def aplicar_giros_viento(t):
     t = re.sub(r"\bROLANDO\b", "SHIFTING", t)
     return t
 
-# Auditoria nacional 261223: se aplican sobre el texto original en espanol
-REGLAS_AUDITORIA_ES = [
-    (r"\bhasta primeras horas de la madrugada\b", "UNTIL THE EARLY HOURS OF THE MORNING"),
-    (r"\bdespués del mediodía\b", "AFTER MIDDAY"),
-    (r"\bal atardecer\b", "AT DUSK"),
-    (r"\ben la mitad oeste\b", "IN THE WESTERN HALF"),
-    (r"\ben la mitad este\b", "IN THE EASTERN HALF"),
-    (r"\bviento del Levante de fuerza\b", "EASTERLY FORCE"),
-    (r"\bviento del Poniente de fuerza\b", "WESTERLY FORCE"),
-    (r"(?<!\bcosteras )\bdel sur de Girona\b", "OF SOUTHERN GIRONA"),
-    (r"(?<!\bcosteras )\bdel norte de Girona\b", "OF NORTHERN GIRONA"),
-    (r"\ben aguas de\b", "IN WATERS OF"),
-    (r"\btiende a\b", "BECOMES"),
-    (r"\bun centro principal al (N|NE|E|SE|S|SW|W|NW) de\b", r"A MAIN CENTRE \1 OF"),
-    (r"\bvarios frentes y bajas secundarias asociadas\b", "SEVERAL FRONTS & ASSOCIATED SECONDARY LOWS"),
-    (r"\bcentrado al (N|NE|E|SE|S|SW|W|NW) de Azores\b", r"CENTRED \1 OF THE AZORES"),
-    (r"\bextendándose a Europa occidental\b", "EXTENDING TO WESTERN EUROPE"),
-    (r"\bextendiéndose a Europa occidental\b", "EXTENDING TO WESTERN EUROPE"),
-    (r"\bextendiéndose al N de África\b", "EXTENDING TO NORTHERN AFRICA"),
-    (r"\bExtensa área de bajas presiones en el atlántico norte\b", "EXTENSIVE AREA OF LOW PRESSURE IN THE NORTH ATLANTIC"),
-    (r"\bhasta el norte de Europa\b", "TO NORTHERN EUROPE"),
-    (r"\bal oeste de Peñas\b", "WEST OF CAPE PEÑAS"),
-    (r"\b(aumentando|disminuyendo) de (\d+)\b", r"\1 TO \2"),
-]
-
-# Auditoria nacional 261223: se aplican sobre el texto ya traducido
-REGLAS_AUDITORIA_EN = [
-    (r"\bTO MAIN CENTRE\b", "A MAIN CENTRE"),
-    (r"\bCOASTAL WATERS OF NORTH DE GIRONA\b", "COASTAL WATERS OF NORTHERN GIRONA"),
-    (r"\bCOASTAL WATERS OF SOUTH DE GIRONA\b", "COASTAL WATERS OF SOUTHERN GIRONA"),
-    (r"\b(aumentando|disminuyendo) (at midnight|at dawn|from early morning|during the early morning) de (\d+)\b", r"\1 \2 TO \3"),
-    (r"\b(INCREASING|DECREASING) (AT MIDNIGHT|AT DAWN|FROM EARLY MORNING|DURING THE EARLY MORNING) DE (\d+)\b", r"\1 \2 TO \3"),
-]
-
 def traducir_en(txt):
     if not txt:
         return ""
     t = limpiar_texto(txt).upper()
     if t in ("ID", "ÍDEM", "ID."):
         return "ID"
-
-    for pat, rep in REGLAS_AUDITORIA_ES:
-        t = re.sub(pat, rep, t, flags=re.IGNORECASE)
 
     t = re.sub(r"\bMAÑANA\s+(LUNES|MARTES|MI[EÉ]RCOLES|JUEVES|VIERNES|S[AÁ]BADO|DOMINGO)\s+D[IÍ]A\s+(\d{1,2})\b",
                lambda m: f"TOMORROW, {DIAS_EN[DIAS_ES.index(m.group(1).replace('E','É').replace('A','Á') if m.group(1) in ['MIERCOLES','SABADO'] else m.group(1))]} THE {ordinal_en(int(m.group(2)))}", t)
@@ -196,6 +158,66 @@ def traducir_en(txt):
 
     t = proteger_toponimos(t)
     t = aplicar_giros_viento(t)
+    # Nuevas expresiones 261224 (METEO1)
+    t = re.sub(r"\bEN\s+TORNO\s+A\s+LA\s+PEN[IÍ]NSULA\s+IB[EÉ]RICA\b", "AROUND THE IBERIAN PENINSULA", t)
+    t = re.sub(r"\bSALVO\s+DE\s+A\s+(\d+)\s+A\s+(\d+)\s*M\b", r"EXCEPT \1 TO \2 M", t)
+    t = re.sub(r"\bCUARTO\s+CUADRANTE\b", "NW'LY QUADRANT", t)
+    t = re.sub(r"\bAL\s+AVANZAR\s+EL\s+D[IÍ]A\b", "DURING THE DAY", t)
+    t = re.sub(r"\bDISMINUYENDO\s+LOCALMENTE\s+HASTA\s+MAREJADA\b", "DECREASING LOCALLY TO SLIGHT", t)
+    t = re.sub(r"\bEN\s+EL\s+SUR\s+Y\s+LA\s+COSTA\b", "IN THE SOUTH & ON THE COAST", t)
+    t = re.sub(r"\bTERCIO\s+ESTE\b", "EASTERN THIRD", t)
+    t = re.sub(r"\bTERCIO\s+OESTE\b", "WESTERN THIRD", t)
+    t = re.sub(r"\b(\d+)\s+EL\s+ESTE\b", r"\1 IN THE EAST", t)
+    t = re.sub(r"\bESTE\s+DE\s+CABRERA\b", "EAST OF CABRERA", t)
+    t = re.sub(r"\bOESTE\s+DE\s+PROVENZA\b", "WEST OF PROVENCE", t)
+    t = re.sub(r"\bDEL\s+ESTRECHO\b", "OF THE STRAIT", t)
+    t = re.sub(r"\bNORDESTE\s+DE\s+MALLORCA\b", "NE MALLORCA", t)
+    t = re.sub(r"\bDEL\s+NORTE\s+DE\s+GIRONA\b", "OF NORTHERN GIRONA", t)
+    t = re.sub(r"\bFUERTES\s+EN\s+CREUS\b", "STRONG IN CREUS", t)
+
+    # Nuevas expresiones 261224 y 261225
+    t = re.sub(r"\bEN\s+TORNO\s+A\s+LA\s+PEN[IÍ]NSULA\s+IB[EÉ]RICA\b", "AROUND THE IBERIAN PENINSULA", t)
+    t = re.sub(r"\bSALVO\s+DE\s+A\s+(\d+)\s+A\s+(\d+)\s*M\b", r"EXCEPT \1 TO \2 M", t)
+    t = re.sub(r"\bCUARTO\s+CUADRANTE\b", "NW'LY QUADRANT", t)
+    t = re.sub(r"\bAL\s+AVANZAR\s+EL\s+D[IÍ]A\b", "DURING THE DAY", t)
+    t = re.sub(r"\bDISMINUYENDO\s+(?:LOCALMENTE\s+)?HASTA\s+(MAREJADILLA|MAREJADA|FUERTE\s+MAREJADA|GRUESA)\b", lambda m: "DECREASING " + ("LOCALLY " if "LOCALMENTE" in m.group(0) else "") + "TO " + {"MAREJADILLA":"SMOOTH","MAREJADA":"SLIGHT","FUERTE MAREJADA":"MODERATE","GRUESA":"ROUGH"}[m.group(1)], t)
+    t = re.sub(r"\bEN\s+EL\s+SUR\s+Y\s+LA\s+COSTA\b", "IN THE SOUTH & ON THE COAST", t)
+    t = re.sub(r"\b(?:EN\s+EL\s+)?TERCIO\s+(ESTE|OESTE|NORTE|SUR)\b", lambda m: ("IN THE " if "EN EL" in m.group(0) else "") + {"ESTE":"EASTERN","OESTE":"WESTERN","NORTE":"NORTHERN","SUR":"SOUTHERN"}[m.group(1)] + " THIRD", t)
+    t = re.sub(r"\b(\d+)\s+EL\s+ESTE\b", r"\1 IN THE EAST", t)
+    t = re.sub(r"\b(ESTE|OESTE|NORTE|SUR|NORDESTE|NOROESTE|SURESTE|SUROESTE)\s+DE\s+(CABRERA|PROVENZA|MALLORCA|MENORCA|IBIZA)\b", lambda m: {"ESTE":"EAST","OESTE":"WEST","NORTE":"NORTH","SUR":"SOUTH","NORDESTE":"NE","NOROESTE":"NW","SURESTE":"SE","SUROESTE":"SW"}[m.group(1)] + " OF " + ("PROVENCE" if m.group(2)=="PROVENZA" else m.group(2)), t)
+    t = re.sub(r"\bDEL\s+ESTRECHO\b", "OF THE STRAIT", t)
+    t = re.sub(r"\bDEL\s+NORTE\s+DE\s+GIRONA\b", "OF NORTHERN GIRONA", t)
+    t = re.sub(r"\bFUERTES\s+EN\s+CREUS\b", "STRONG IN CREUS", t)
+    t = re.sub(r"\bHACIA\s+EL\s+(SUR|NORTE|ESTE|OESTE)\b", lambda m: "TOWARDS THE " + {"SUR":"SOUTH","NORTE":"NORTH","ESTE":"EAST","OESTE":"WEST"}[m.group(1)], t)
+    t = re.sub(r"\bA\s+LO\s+LARGO\s+DEL\s+D[IÍ]A\b", "THROUGHOUT THE DAY", t)
+    t = re.sub(r"\bDESDE\s+EL\s+ATARDECER\b", "FROM DUSK", t)
+    t = re.sub(r"\bDESDE\s+LA\s+TARDE\s+A\s+LA\s+MADRUGADA\b", "FROM THE AFTERNOON TO EARLY MORNING", t)
+    t = re.sub(r"\bSALVO\s+EN\s+EL\s+TERCIO\s+(OESTE|ESTE|NORTE|SUR)\b", lambda m: "EXCEPT IN THE " + {"OESTE":"WESTERN","ESTE":"EASTERN","NORTE":"NORTHERN","SUR":"SOUTHERN"}[m.group(1)] + " THIRD", t)
+    t = re.sub(r"\bTODA\s+EL\s+[AÁ]REA\b", "THROUGHOUT THE AREA", t)
+    t = re.sub(r"\bBAJA\s+SOBRE\s+ISLANDIA\b", "LOW OVER ICELAND", t)
+    t = re.sub(r"\bMAR\s+DE\s+FONDO\s+DEL\s+([NSEW]{1,2})\s+EN\s+TORNO\s+A\s+LOS\s+(\d+)\s*M\b", r"\1 SWELL AROUND \2 M", t)
+    t = re.sub(r"\bEN\s+EL\s+CANAL\s+ENTRE\s+TENERIFE\s+Y\s+__TOP0__\b", "IN THE CHANNEL BETWEEN TENERIFE & LA GOMERA", t)
+    t = re.sub(r"\bEN\s+EL\s+MEDITERR[AÁ]NEO\s+ORIENTAL\b", "IN THE EASTERN MEDITERRANEAN", t)
+    t = re.sub(r"\bALG[UÚ]N\s+INTERVALO\s+DE\b", "OCCASIONAL SPELLS OF", t)
+
+    # Nuevas expresiones 261223 (METEO3)
+    t = re.sub(r"\bSISTEMA\s+DE\s+BAJAS\s+PRESIONES\s+ENTRE\s+TERRANOVA\s+Y\s+ESCANDINAVIA,\s*CON\s+UN\s+CENTRO\s+PRINCIPAL\s+AL\s+SW\s+DE\s+ISLANDIA,\s*(\d+),\s*Y\s+VARIOS\s+FRENTES\s+Y\s+BAJAS\s+SECUNDARIAS\s+ASOCIADAS\s+DESPLAZ[AÁ]NDOSE\s+AL\s+ESTE\b", r"LOW PRESSURE SYSTEM BETWEEN NEWFOUNDLAND & SCANDINAVIA, WITH A MAIN CENTRE SW OF ICELAND, \1, & SEVERAL FRONTS & ASSOCIATED SECONDARY LOWS MOVING TO THE EAST", t)
+    t = re.sub(r"\bANTICICL[OÓ]N\s+CENTRADO\s+AL\s+E\s+DE\s+AZORES,\s*(\d+),\s*EXTENDI[EÉ]NDOSE\s+A\s+EUROPA\s+OCCIDENTAL,\s*N\s+DE\s+[AÁ]FRICA\s+Y\s+ATL[AÁ]NTICO\s+SUBTROPICAL\b", r"HIGH CENTRED EAST OF THE AZORES, \1, EXTENDING TO WESTERN EUROPE, NORTHERN AFRICA & SUBTROPICAL ATLANTIC", t)
+    t = re.sub(r"\bEXTENSO\s+ANTICICL[OÓ]N\s+CENTRADO\s+AL\s+E\s+DE\s+AZORES,\s*(\d+),\s*EXTENDI[EÉ]NDOSE\s+AL\s+N\s+DE\s+[AÁ]FRICA\s+Y\s+ATL[AÁ]NTICO\s+SUBTROPICAL\b", r"EXTENSIVE HIGH CENTRED EAST OF THE AZORES, \1, EXTENDING TO NORTHERN AFRICA & SUBTROPICAL ATLANTIC", t)
+    t = re.sub(r"\bEXTENSA\s+[AÁ]REA\s+DE\s+BAJAS\s+PRESIONES\s+EN\s+EL\s+ATL[AÁ]NTICO\s+NORTE,\s*CON\s+CENTRO\s+PRINCIPAL\s+AL\s+SUR\s+DE\s+ISLANDIA,\s*(\d+)\s+Y\s+PROFUNDIZ[AÁ]NDOSE\s+A\s+(\d+),\s*EXTENDI[EÉ]NDOSE\s+HASTA\s+EL\s+NORTE\s+DE\s+EUROPA\b", r"EXTENSIVE AREA OF LOW PRESSURE IN THE NORTH ATLANTIC, WITH MAIN CENTRE SOUTH OF ICELAND, \1 & DEEPENING TO \2, EXTENDING TO NORTHERN EUROPE", t)
+    t = re.sub(r"\bEN\s+LA\s+MITAD\s+OESTE\b", "IN THE WESTERN HALF", t)
+    t = re.sub(r"\bEN\s+LA\s+MITAD\s+ESTE\b", "IN THE EASTERN HALF", t)
+    t = re.sub(r"\bHASTA\s+PRIMERAS\s+HORAS\s+DE\s+LA\s+MADRUGADA\b", "UNTIL THE EARLY HOURS OF THE MORNING", t)
+    t = re.sub(r"\bDESPU[EÉ]S\s+DEL\s+MEDIOD[IÍ]A\b", "AFTER MIDDAY", t)
+    t = re.sub(r"\bAL\s+ATARDECER\b", "AT DUSK", t)
+    t = re.sub(r"\bVIENTO\s+DEL\s+LEVANTE\s+DE\s+FUERZA\s+(\d+)\b", r"EASTERLY FORCE \1", t)
+    t = re.sub(r"\bEN\s+AGUAS\s+DE\b", "IN WATERS OF", t)
+    t = re.sub(r"\bAL\s+OESTE\s+DE\s+PEÑAS\b", "WEST OF CAPE PEÑAS", t)
+    t = re.sub(r"\bDEL\s+SUR\s+DE\s+GIRONA\b", "OF SOUTHERN GIRONA", t)
+    t = re.sub(r"\bTIENDE\s+A\s+VARIABLE\b", "BECOMES VRB", t)
+    t = re.sub(r"\b(AUMENTANDO|DISMINUYENDO)\s+(A\s+MEDIANOCHE|AL\s+AMANECER|AL\s+AVANZAR\s+LA\s+MADRUGADA|A\s+PARTIR\s+DE\s+LA\s+MADRUGADA)\s+DE\s+(\d+)\b", r"\1 \2 TO \3", t)
+    t = re.sub(r"\b(AUMENTANDO|DISMINUYENDO)\s+DE\s+(\d+)\b", r"\1 TO \2", t)
+
     # Nuevas expresiones 261223 (METEO1)
     t = re.sub(r"\bSISTEMA\s+DE\s+BAJAS\s+PRESIONES\s+ENTRE\s+TERRANOVA\s+Y\s+ESCANDINAVIA,\s*CON\s+DOS\s+CENTROS\s+PRINCIPALES,\s*UNO\s+AL\s+S\s+DE\s+GROENLANDIA,\s*(\d+),\s*Y\s+OTRO\s+AL\s+SE\s+DE\s+ISLANDIA,\s*(\d+)\b", r"LOW PRESSURE SYSTEM BETWEEN NEWFOUNDLAND & SCANDINAVIA, WITH TWO MAIN CENTRES, ONE SOUTH OF GREENLAND, \1, & ANOTHER SE OF ICELAND, \2", t)
     t = re.sub(r"\bEXTENSO\s+ANTICICL[OÓ]N\s+CENTRADO\s+AL\s+SE\s+DE\s+AZORES,\s*(\d+),\s*EXTENDI[EÉ]NDOSE\s+AL\s+W\s+DE\s+LA\s+PEN[IÍ]NSULA\s+IB[EÉ]RICA,\s*N\s+DE\s+[AÁ]FRICA\s+Y\s+ATL[AÁ]NTICO\s+SUBTROPICAL\b", r"EXTENSIVE HIGH CENTRED SE OF THE AZORES, \1, EXTENDING TO THE WEST OF THE IBERIAN PENINSULA, NORTHERN AFRICA & SUBTROPICAL ATLANTIC", t)
@@ -678,7 +700,7 @@ def traducir_en(txt):
     t = re.sub(r"\bEN\s+([A-ZÁÉÍÓÚÑ]+)\b", r"IN \1", t)
     t = restaurar_toponimos(t)
     t = re.sub(r"\bTO\s+FEW\s+SHOWERS\b", "SOME SHOWERS", t)
-    t = t.replace("CAPE CAPE ", "CAPE ").replace("FORMATION OF TO ", "FORMATION OF A ")
+    t = t.replace("CAPE CAPE ", "CAPE ").replace("EXCEPT IN EL ", "EXCEPT IN THE ").replace("WITH TO MAIN CENTRE", "WITH A MAIN CENTRE").replace("FORMATION OF TO ", "FORMATION OF A ")
     t = t.replace("OVER THE THE AZORES", "OVER THE AZORES").replace("TURNING TO THROUGHOUT THE AREA TO", "SHIFTING THROUGHOUT THE AREA TO").replace("IN ELSEWHERE", "ELSEWHERE")
     t = re.sub(r"\bBETWEEN\s+([A-Z]+)\s+&\s+AT\s+MIDDAY\b", r"BETWEEN \1 & MIDDAY", t)
     t = re.sub(r"\bIN\s+LAS\s+COSTAS\s+(EAST|WEST|NORTH|SOUTH)\b", r"ON THE \1 COASTS", t)
@@ -719,8 +741,6 @@ def traducir_en(txt):
     t = t.replace("THUNDERSTORMS AISLADAS", "ISOLATED THUNDERSTORMS").replace("ALGUNAS THUNDERSTORMS", "SOME THUNDERSTORMS")
     t = re.sub(r"\bARRECIENDO\b", "INCREASING", t)
     t = t.replace("TO THE SOUTH DE GREENLAND", "TO THE SOUTH OF GREENLAND").replace("MOVING UNTIL EL NORTH DE ESPAÑA", "MOVING TO NORTHERN SPAIN").replace("DISMINIYENDO", "DECREASING")
-    for pat, rep in REGLAS_AUDITORIA_EN:
-        t = re.sub(pat, rep, t, flags=re.IGNORECASE)
     t = normalizar_estilo_omm_en(t)
     return limpiar_texto(t)
 
