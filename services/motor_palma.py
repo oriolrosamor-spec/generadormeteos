@@ -587,8 +587,8 @@ def traducir_en(txt):
     t = re.sub(r"\bMAÑANA\b", "TOMORROW", t)
     t = re.sub(r"\bHOY\b", "TODAY", t)
 
-    t = re.sub(r"\bSE\s+ESPERAN\s+VIENTOS\s+DEL?\s+([A-Z\-]+(?:\s*[OY]\s*[A-Z\-]+)?)\s+(\d+(?:\s*[OY]\s*\d+)?)\b", r"\1 \2 WINDS EXPECTED", t)
-    t = re.sub(r"\bVIENTOS\s+DEL?\s+([A-Z\-]+(?:\s*[OY]\s*[A-Z\-]+)?)\s+(\d+(?:\s*[OY]\s*\d+)?)\s+EN\s+CURSO(?:\s+[OU]\s+(\d+))?\b", lambda m: f"{m.group(1)} {m.group(2)}" + (f" OR {m.group(3)}" if m.group(3) else "") + " WINDS IN PROGRESS", t)
+    t = re.sub(r"\bSE\s+ESPERAN\s+VIENTOS\s+DEL?\s+([A-Z\-]+(?:\s*[OY]\s*[A-Z\-]+)?)\s+(\d+(?:\s*[AOUY]\s*\d+)?)\b", r"\1 \2 WINDS EXPECTED", t)
+    t = re.sub(r"\bVIENTOS\s+DEL?\s+([A-Z\-]+(?:\s*[OY]\s*[A-Z\-]+)?)\s+(\d+(?:\s*[AOUY]\s*\d+)?)\s+EN\s+CURSO(?:\s+[OU]\s+(\d+))?\b", lambda m: f"{m.group(1)} {m.group(2)}" + (f" OR {m.group(3)}" if m.group(3) else "") + " WINDS IN PROGRESS", t)
     t = re.sub(r"\bEN\s+CURSO\b", "IN PROGRESS", t)
     t = re.sub(r"\bDE\s+OESTE\s+A\s+ESTE\b", "FROM WEST TO EAST", t)
     t = re.sub(r"\bDE\s+ESTE\s+A\s+OESTE\b", "FROM EAST TO WEST", t)
@@ -1002,10 +1002,10 @@ def obtener_datos(f_str=None, cab_utc=None):
                 if "EN CURSO" in raw_av:
                     en_curso = True
                 if en_curso and "EN CURSO" not in raw_av:
-                    te = re.sub(r"^((?:(?:EN\s+(?:EL\s+)?(?:EXTREMO\s+)?(?:NOROESTE|NORDESTE|SUROESTE|SURESTE|NORTE|SUR|ESTE|OESTE)|AL\s+(?:NORTE|SUR|ESTE|OESTE))[,:]?\s+)?)([NSEW]{1,3}(?:\s*[OY]\s*[NSEW]{1,3})?\s+\d+(?:\s*[OY]\s*\d+)?)", r"\1VIENTOS DEL \2 EN CURSO", raw_av)
+                    te = re.sub(r"^((?:(?:EN\s+(?:EL\s+)?(?:EXTREMO\s+)?(?:NOROESTE|NORDESTE|SUROESTE|SURESTE|NORTE|SUR|ESTE|OESTE)|AL\s+(?:NORTE|SUR|ESTE|OESTE))[,:]?\s+)?)([NSEW]{1,3}(?:\s*[OY]\s*[NSEW]{1,3})?\s+\d+(?:\s*[AOUY]\s*\d+)?)", r"\1VIENTOS DEL \2 EN CURSO", raw_av)
                     te = re.sub(r"\s+DESDE\s+\d{6}\s*UTC\s+(?=HASTA\b)", " ", te)
                 elif not en_curso and "ESPERAN" not in raw_av:
-                    te = re.sub(r"^((?:(?:EN\s+(?:EL\s+)?(?:EXTREMO\s+)?(?:NOROESTE|NORDESTE|SUROESTE|SURESTE|NORTE|SUR|ESTE|OESTE)|AL\s+(?:NORTE|SUR|ESTE|OESTE))[,:]?\s+)?)([NSEW]{1,3}(?:\s*[OY]\s*[NSEW]{1,3})?\s+\d+(?:\s*[OY]\s*\d+)?)", r"\1SE ESPERAN VIENTOS DEL \2", raw_av)
+                    te = re.sub(r"^((?:(?:EN\s+(?:EL\s+)?(?:EXTREMO\s+)?(?:NOROESTE|NORDESTE|SUROESTE|SURESTE|NORTE|SUR|ESTE|OESTE)|AL\s+(?:NORTE|SUR|ESTE|OESTE))[,:]?\s+)?)([NSEW]{1,3}(?:\s*[OY]\s*[NSEW]{1,3})?\s+\d+(?:\s*[AOUY]\s*\d+)?)", r"\1SE ESPERAN VIENTOS DEL \2", raw_av)
                 else:
                     te = raw_av
                 te = expandir_fechas_aviso(te, dt_emision)
@@ -1350,7 +1350,7 @@ async def crear_audios(prox_en, prox_es, av_meta, am, cos):
     if not av_meta:
         pen.append("No gale warnings in force.")
     for av in av_meta:
-        tr = exp_en(re.sub(r"\b(\d+(?:\s+(?:OR|&)\s+\d+)?)\s+WINDS\b", r"force \1 winds", av["txt_en"]))
+        tr = exp_en(re.sub(r"\b(\d+(?:\s+(?:TO|OR|&)\s+\d+)?)\s+WINDS\b", r"force \1 winds", av["txt_en"]))
         tr = re.sub(r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", lambda m: m.group(1).capitalize(), tr)
         tr = re.sub(r"\b(north|south|east|west|northeast|northwest|southeast|southwest|north-northeast|north-northwest|east-northeast|east-southeast|south-southeast|south-southwest|west-southwest|west-northwest)\b", lambda m: m.group(1).capitalize(), tr)
         tr = tr.replace(" utc", " u-t-c")
@@ -1375,7 +1375,7 @@ async def crear_audios(prox_en, prox_es, av_meta, am, cos):
     if not av_meta:
         pes.append("No hay avisos de temporal en vigor.")
     for av in av_meta:
-        tr = exp_es(re.sub(r"\b(\d+(?:\s+[OUY]\s+\d+)?)\s+(EN CURSO|HASTA|DESDE)\b", r"fuerza \1 \2", av["txt_es"])).lower().replace(" utc", " u-t-c")
+        tr = exp_es(re.sub(r"\b(\d+(?:\s+[AOUY]\s+\d+)?)\s+(EN CURSO|HASTA|DESDE)\b", r"fuerza \1 \2", av["txt_es"])).lower().replace(" utc", " u-t-c")
         tr = re.sub(r"\b(?:se\s+)?esperan\s+vientos\b", "se esperan vientos", tr)
         pes.append(f"Aviso de temporal en curso para {zes[av['zid']]}: {tr}." if av["en_curso"] else f"Aviso de temporal para {zes[av['zid']]}: {tr}.")
     pes.append("Zonas de altamar:")

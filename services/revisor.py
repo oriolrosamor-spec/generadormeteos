@@ -93,7 +93,7 @@ _CONSTRUCCIONES = [
     r"\b(?!THE THE THE)(THE|OF|TO|IN|FROM|CAPE|AND) \1\b",
     r"\bIN CHANNEL\b",
     r"\bBECOMING (?:IN|AT|FROM|DURING|LATER|SOON|BY)\b[^.,;&]*? TO (?=[NSEW]{1,3}\b|[NSEW]{1,2}'LY|VRB|\d)",
-    r"\bWINDS (?:EXPECTED|IN PROGRESS) OR \d+",
+    r"\bWINDS (?:EXPECTED|IN PROGRESS) (?:TO|OR) \d+",
 ]
 
 
