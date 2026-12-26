@@ -142,41 +142,49 @@ def aplicar_giros_viento(t):
     t = re.sub(r"\bROLANDO\b", "SHIFTING", t)
     return t
 
+# Auditoria nacional 261223: se aplican sobre el texto original en espanol
+REGLAS_AUDITORIA_ES = [
+    (r"\bhasta primeras horas de la madrugada\b", "UNTIL THE EARLY HOURS OF THE MORNING"),
+    (r"\bdespués del mediodía\b", "AFTER MIDDAY"),
+    (r"\bal atardecer\b", "AT DUSK"),
+    (r"\ben la mitad oeste\b", "IN THE WESTERN HALF"),
+    (r"\ben la mitad este\b", "IN THE EASTERN HALF"),
+    (r"\bviento del Levante de fuerza\b", "EASTERLY FORCE"),
+    (r"\bviento del Poniente de fuerza\b", "WESTERLY FORCE"),
+    (r"(?<!\bcosteras )\bdel sur de Girona\b", "OF SOUTHERN GIRONA"),
+    (r"(?<!\bcosteras )\bdel norte de Girona\b", "OF NORTHERN GIRONA"),
+    (r"\ben aguas de\b", "IN WATERS OF"),
+    (r"\btiende a\b", "BECOMES"),
+    (r"\bun centro principal al (N|NE|E|SE|S|SW|W|NW) de\b", r"A MAIN CENTRE \1 OF"),
+    (r"\bvarios frentes y bajas secundarias asociadas\b", "SEVERAL FRONTS & ASSOCIATED SECONDARY LOWS"),
+    (r"\bcentrado al (N|NE|E|SE|S|SW|W|NW) de Azores\b", r"CENTRED \1 OF THE AZORES"),
+    (r"\bextendándose a Europa occidental\b", "EXTENDING TO WESTERN EUROPE"),
+    (r"\bextendiéndose a Europa occidental\b", "EXTENDING TO WESTERN EUROPE"),
+    (r"\bextendiéndose al N de África\b", "EXTENDING TO NORTHERN AFRICA"),
+    (r"\bExtensa área de bajas presiones en el atlántico norte\b", "EXTENSIVE AREA OF LOW PRESSURE IN THE NORTH ATLANTIC"),
+    (r"\bhasta el norte de Europa\b", "TO NORTHERN EUROPE"),
+    (r"\bal oeste de Peñas\b", "WEST OF CAPE PEÑAS"),
+    (r"\b(aumentando|disminuyendo) de (\d+)\b", r"\1 TO \2"),
+]
+
+# Auditoria nacional 261223: se aplican sobre el texto ya traducido
+REGLAS_AUDITORIA_EN = [
+    (r"\bTO MAIN CENTRE\b", "A MAIN CENTRE"),
+    (r"\bCOASTAL WATERS OF NORTH DE GIRONA\b", "COASTAL WATERS OF NORTHERN GIRONA"),
+    (r"\bCOASTAL WATERS OF SOUTH DE GIRONA\b", "COASTAL WATERS OF SOUTHERN GIRONA"),
+    (r"\b(aumentando|disminuyendo) (at midnight|at dawn|from early morning|during the early morning) de (\d+)\b", r"\1 \2 TO \3"),
+    (r"\b(INCREASING|DECREASING) (AT MIDNIGHT|AT DAWN|FROM EARLY MORNING|DURING THE EARLY MORNING) DE (\d+)\b", r"\1 \2 TO \3"),
+]
+
 def traducir_en(txt):
     if not txt:
-
-        # --- REGLAS AUDITORIA NACIONAL 261223 ---
-        extra_auditoria = [
-        (r"\bhasta primeras horas de la madrugada\b", "UNTIL THE EARLY HOURS OF THE MORNING"),
-        (r"\bdespués del mediodía\b", "AFTER MIDDAY"),
-        (r"\bal atardecer\b", "AT DUSK"),
-        (r"\ben la mitad oeste\b", "IN THE WESTERN HALF"),
-        (r"\ben la mitad este\b", "IN THE EASTERN HALF"),
-        (r"\bviento del Levante de fuerza\b", "EASTERLY FORCE"),
-        (r"\bviento del Poniente de fuerza\b", "WESTERLY FORCE"),
-        (r"\bdel sur de Girona\b", "OF SOUTHERN GIRONA"),
-        (r"\bdel norte de Girona\b", "OF NORTHERN GIRONA"),
-        (r"\ben aguas de\b", "IN WATERS OF"),
-        (r"\btiende a\b", "BECOMES"),
-        (r"\bun centro principal al (N|NE|E|SE|S|SW|W|NW) de\b", r"A MAIN CENTRE \1 OF"),
-        (r"\bvarios frentes y bajas secundarias asociadas\b", "SEVERAL FRONTS & ASSOCIATED SECONDARY LOWS"),
-        (r"\bcentrado al (N|NE|E|SE|S|SW|W|NW) de Azores\b", r"CENTRED \1 OF THE AZORES"),
-        (r"\bextendándose a Europa occidental\b", "EXTENDING TO WESTERN EUROPE"),
-        (r"\bextendiéndose a Europa occidental\b", "EXTENDING TO WESTERN EUROPE"),
-        (r"\bextendiéndose al N de África\b", "EXTENDING TO NORTHERN AFRICA"),
-        (r"\bExtensa área de bajas presiones en el atlántico norte\b", "EXTENSIVE AREA OF LOW PRESSURE IN THE NORTH ATLANTIC"),
-        (r"\bhasta el norte de Europa\b", "TO NORTHERN EUROPE"),
-        (r"\bal oeste de Peñas\b", "WEST OF CAPE PEÑAS"),
-        (r"\b(aumentando|disminuyendo) (at midnight|at dawn|from early morning|during the early morning) de (\d+)\b", r"\1 \2 TO \3"),
-        (r"\b(aumentando|disminuyendo) de (\d+)\b", r"\1 TO \2"),
-        (r"\b(INCREASING|DECREASING) (AT MIDNIGHT|AT DAWN|FROM EARLY MORNING|DURING THE EARLY MORNING) DE (\d+)\b", r"\1 \2 TO \3"),
-        ]
-        for pat, rep in extra_auditoria:
-        t = re.sub(pat, rep, t, flags=re.IGNORECASE)
         return ""
     t = limpiar_texto(txt).upper()
     if t in ("ID", "ÍDEM", "ID."):
         return "ID"
+
+    for pat, rep in REGLAS_AUDITORIA_ES:
+        t = re.sub(pat, rep, t, flags=re.IGNORECASE)
 
     t = re.sub(r"\bMAÑANA\s+(LUNES|MARTES|MI[EÉ]RCOLES|JUEVES|VIERNES|S[AÁ]BADO|DOMINGO)\s+D[IÍ]A\s+(\d{1,2})\b",
                lambda m: f"TOMORROW, {DIAS_EN[DIAS_ES.index(m.group(1).replace('E','É').replace('A','Á') if m.group(1) in ['MIERCOLES','SABADO'] else m.group(1))]} THE {ordinal_en(int(m.group(2)))}", t)
@@ -711,6 +719,8 @@ def traducir_en(txt):
     t = t.replace("THUNDERSTORMS AISLADAS", "ISOLATED THUNDERSTORMS").replace("ALGUNAS THUNDERSTORMS", "SOME THUNDERSTORMS")
     t = re.sub(r"\bARRECIENDO\b", "INCREASING", t)
     t = t.replace("TO THE SOUTH DE GREENLAND", "TO THE SOUTH OF GREENLAND").replace("MOVING UNTIL EL NORTH DE ESPAÑA", "MOVING TO NORTHERN SPAIN").replace("DISMINIYENDO", "DECREASING")
+    for pat, rep in REGLAS_AUDITORIA_EN:
+        t = re.sub(pat, rep, t, flags=re.IGNORECASE)
     t = normalizar_estilo_omm_en(t)
     return limpiar_texto(t)
 
