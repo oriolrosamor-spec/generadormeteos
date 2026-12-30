@@ -19,6 +19,7 @@ from ..geo import leer_posicion, texto_posicion
 from ..gpx import gpx
 from ..motor import calcular, flechas
 from ..objetos import NOMBRES, tabla
+from .plan import ruta
 
 ESTATICO = Path(__file__).parent / "estatico"
 # OpenDrift usa el azar global de NumPy: los casos se calculan de uno en uno.
@@ -146,7 +147,13 @@ def calcular_caso(entrada: Entrada):
             "relieve": _relieve(h.relieve),
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None,
-            "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes()}
+            "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
+            "objetos": list(caso.objetos),
+            "caso": {"inicio": caso.t0.isoformat() + "Z", "abatimientos": caso.ajustes.abatimientos, **r.fuentes_sru(),
+                     "error_deriva": caso.ajustes.error_deriva, "fs": caso.ajustes.fs, "error_posicion": caso.ajustes.x_mn}}
+
+
+app.include_router(ruta)
 
 
 @app.get("/")

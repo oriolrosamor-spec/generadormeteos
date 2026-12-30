@@ -71,16 +71,29 @@ POC, con opacidad regulable. El botón 3D la levanta como relieve.
 Propios: `error_viento_kt`, `error_corriente_kt`, `error_medio_mn`, `prob_trasluchada_h`,
 `poc_prioritaria`, `poc_amplia`, `semilla`.
 
+### Unidades y despliegue
+
+- **Lista de unidades** editable en pantalla; se guarda solo en ese navegador. Los datos provisionales van marcados.
+  Los valores iniciales de la salvamar de 21 m, la guardamar y el AW139 parten de lo publicado por Salvamento Marítimo.
+- **Llegada**: alistamiento más tránsito. Los barcos rodean la costa por una malla de 0,01°. Es una estimación,
+  no una derrota: no conoce sondas ni tráfico.
+- **Teoría** (Manual SAR II, cap. 4): `W = Wu·fw·ff·fv`, `Z = V·T·W` con T = 85 % del tiempo en zona, `C = W/S`,
+  `POS = POC·POD`. Con buen tiempo la POD es la de condiciones ideales; si no, la normal (`1 − e^−C`).
+- **Ancho de barrido**: para persona en el agua sale de los ejemplos del manual (0,1 mn aéreo, 0,3 mn de superficie).
+  Para los demás objetos hay que escribirlo, del apéndice N del IAMSAR II. Es visual y de día.
+- **Reparto**: rectángulo central con la forma de la zona, en franjas según el esfuerzo de cada unidad. Evita el sol de cara.
+- **Simulación**: rojo lo que falta, verde lo barrido, alcance visual y sector con el sol de cara.
+- **SRUtxt**: misma estructura que el informe SRU de SARMAP.
+
+No tiene en cuenta que el objeto sigue derivando mientras se busca, ni la separación vertical entre aeronaves.
+
 ### Siguientes módulos
 
-1. Unidades SAR: alta, base, velocidad, autonomía y disponibilidad; cuál llega antes.
-2. Despliegue: hora de entrada y salida de zona, ruta en el mapa, altura y azimut del sol. Huella de cada
-   tipo de unidad según altura y visibilidad, y simulación en el tiempo: verde lo visto, rojo lo que falta.
-3. POC, POD, POS y esfuerzo de búsqueda con el Manual SAR; POC actualizada tras cada búsqueda.
-4. Salida SRUtxt y traza para el AW139 (el conversor, integrado).
-5. Ruta pedida frente a la hecha según AIS: separación, desvío, cobertura y POD reales.
-6. SAR REPORT: documento del caso con zonas, unidades y lo realizado.
-7. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
+1. Combinar varios vientos y corrientes en un cálculo; semáforo de calidad por fuente y sugerencia según objeto y duración.
+2. Traza para el AW139 (shapefile).
+3. Trazas AIS: ruta pedida frente a la hecha, y barcos de paso que descuentan esfuerzo; POC actualizada tras cada búsqueda.
+4. SAR REPORT y estadísticas en PDF: al volver cada unidad, al final de cada guardia (08, 15 y 22 h locales) y del día.
+5. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
 
 Pendientes: corriente de arrastre calculada con el viento de
 48 h, dos lugares de siniestro en un mismo caso, wet/dry y escenario aeronáutico.
@@ -96,6 +109,6 @@ El abatimiento sale de la tabla de OpenDrift. Para «persona» da menos que el e
 ## Pruebas
 
 ```bash
-python -m unittest tests.test_deriva
+python -m unittest tests.test_deriva tests.test_deriva_datos tests.test_deriva_plan
 pip install httpx && python -m unittest tests.test_deriva_web
 ```

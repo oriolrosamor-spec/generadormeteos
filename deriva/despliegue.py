@@ -1,0 +1,223 @@
+"""Reparto de una zona entre unidades: esfuerzo, tramos, horas y POC, POD y POS.
+
+W = Wu·fw·ff·fv;  Z = V·T·W con T = 85 % del tiempo en zona;  C = Z/A = W/S;  POS = POC·POD  (Manual SAR II, cap. 4).
+"""
+from dataclasses import dataclass, field
+from datetime import timedelta
+from math import erf, exp, pi, sqrt
+
+import numpy as np
+
+from .areas import Zona
+from .geo import a_geo, a_plano, desgirar, girar
+from .sol import orto_ocaso, sol
+from .unidades import _tierra, distancia, horizonte_mn, llegadas
+
+UTIL = 0.85              # el resto se va en giros y en investigar avistamientos
+HORAS_EN_ZONA = 4        # por defecto; editable
+DESLUMBRA_ALTURA, DESLUMBRA_ANGULO = 30, 30
+
+
+@dataclass(frozen=True)
+class Encargo:
+    """Lo que se le pide a una unidad. Lo que falte se calcula."""
+    unidad: object
+    entrada: object = None        # UTC
+    horas: float | None = None    # en zona
+    barrido_mn: float | None = None  # Wu, sin corregir
+
+
+@dataclass
+class Busqueda:
+    unidad: object
+    aviso: str = ""               # si no puede ir, por qué
+    ruta: list = field(default_factory=list)
+    millas: float = 0
+    transito_h: float = 0
+    llegada: object = None        # lo antes que puede estar
+    salida: object = None         # de la base
+    entrada: object = None
+    fin: object = None
+    regreso: object = None
+    barrido_mn: float = 0
+    factores: tuple = (1, 1, 1)   # fw, ff, fv
+    esfuerzo_mn2: float = 0
+    zona: Zona | None = None
+    separacion_mn: float = 0
+    cobertura: float = 0
+    pod: float = 0
+    poc: float = 0
+    puntos: list = field(default_factory=list)     # vértices de la traza
+    primer_giro: str = ""
+    sol: list = field(default_factory=list)        # [(instante, altura, azimut)]
+    avisos: list = field(default_factory=list)
+
+    @property
+    def pos(self):
+        return self.poc * self.pod
+
+    def instantes(self):
+        """[(instante, lat, lon, fase)] de la salida al regreso, para mover la unidad en el mapa."""
+        def reparte(puntos, t0, t1, fase):
+            total, hecho, salida = distancia(puntos) or 1, 0.0, []
+            for i, p in enumerate(puntos):
+                hecho += distancia(puntos[i - 1:i + 1]) if i else 0
+                salida.append((t0 + (t1 - t0) * (hecho / total), float(p[0]), float(p[1]), fase))
+            return salida
+        return (reparte(self.ruta, self.salida, self.entrada, "ida") + reparte(self.puntos, self.entrada, self.fin, "busca")
+                + reparte([self.puntos[-1], *self.ruta[::-1]], self.fin, self.regreso, "vuelta"))
+
+
+def pod(cobertura, ideal=True):
+    """Ideal: ley del cubo inverso con barridos paralelos. Si no, búsqueda al azar (condiciones normales)."""
+    return erf(sqrt(pi) / 2 * cobertura) if ideal else 1 - exp(-cobertura)
+
+
+def factor_meteo(viento_kt, pequeno):
+    """Tabla 4-4 del Manual SAR II. `pequeno`: persona, balsa o bote de menos de 10 m."""
+    if viento_kt <= 15:
+        return 1.0
+    return (0.5 if viento_kt <= 25 else 0.25) if pequeno else 0.9
+
+
+def barrido_defecto(unidad, es_persona):
+    """Wu de una persona en el agua, de los ejemplos del Manual SAR II (5.4.41 y 5.4.46). Para lo demás hay que darlo."""
+    if not es_persona:
+        return None
+    return 0.1 if unidad.aerea else 0.3
+
+
+def poc_en(zona, relieve):
+    """Probabilidad dentro de la zona según la densidad suavizada."""
+    from scipy.ndimage import map_coordinates
+    n = 80
+    l, t = (m.ravel() for m in np.meshgrid((np.arange(n) + .5) / n - .5, (np.arange(n) + .5) / n - .5))
+    lat, lon = a_geo(*desgirar(l * zona.largo_mn, t * zona.ancho_mn, zona.eje), zona.lat, zona.lon)
+    filas, columnas = relieve.densidad.shape
+    i = (lat - relieve.sur) / (relieve.norte - relieve.sur) * filas - 0.5
+    j = (lon - relieve.oeste) / (relieve.este - relieve.oeste) * columnas - 0.5
+    return min(float(map_coordinates(relieve.densidad, [i, j], order=1, cval=0).mean()) * zona.area_mn2, 1.0)
+
+
+def _tramos(zona, separacion, eje, desde):
+    """Barrido paralelo a `eje` dentro de la zona, empezando por la esquina más cercana a `desde`."""
+    alo_largo = abs((eje - zona.eje + 90) % 180 - 90) < 45
+    largo, ancho = (zona.largo_mn, zona.ancho_mn) if alo_largo else (zona.ancho_mn, zona.largo_mn)
+    n = max(round(ancho / separacion), 1)
+    s = ancho / n
+    margen = min(s / 2, largo / 4)
+    l = largo / 2 - margen
+    x0, y0 = girar(*a_plano(*desde, zona.lat, zona.lon), eje)
+    sl, st = (1 if x0 > 0 else -1), (1 if y0 > 0 else -1)
+    puntos = []
+    for k in range(n):
+        t = st * (ancho / 2 - s / 2 - k * s)
+        lado = sl if k % 2 == 0 else -sl
+        puntos += [(lado * l, t), (-lado * l, t)]
+    x, y = desgirar(*np.array(puntos).T, eje)
+    lat, lon = a_geo(x, y, zona.lat, zona.lon)
+    # Con el primer tramo hacia -sl, el paso al siguiente es hacia -st.
+    return [(float(a), float(b)) for a, b in zip(lat, lon)], s, "Right" if (-st) * (-sl) > 0 else "Left"
+
+
+def _deslumbra(altura, azimut, eje):
+    return 0 < altura < DESLUMBRA_ALTURA and abs((azimut - eje + 90) % 180 - 90) < DESLUMBRA_ANGULO
+
+
+def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_persona=True, pequeno=True,
+              cobertura=1.0, fatiga=1.0, ideal=None):
+    """Reparte `zona` (del horizonte `instante`) entre los encargos. `aviso`: cuándo se moviliza, UTC."""
+    if not 0.1 <= cobertura <= 5:
+        raise ValueError("El factor de cobertura tiene que estar entre 0,1 y 5")
+    if not 0 < fatiga <= 1:
+        raise ValueError("El factor de fatiga tiene que estar entre 0 y 1")
+    if not encargos:
+        raise ValueError("Elige al menos una unidad")
+    fw = factor_meteo(viento_kt, pequeno)
+    ideal = fw == 1 and fatiga == 1 if ideal is None else ideal
+    centro, busquedas = (zona.lat, zona.lon), []
+    for e, viaje in zip(encargos, llegadas([e.unidad for e in encargos], centro)):
+        u, b = e.unidad, Busqueda(e.unidad)
+        busquedas.append(b)
+        if viaje is None:
+            b.aviso = "no hay paso por mar hasta la zona"
+            continue
+        b.ruta, b.millas, b.transito_h = viaje
+        b.llegada = aviso + timedelta(hours=u.alistamiento_min / 60 + b.transito_h)
+        disponible = u.autonomia_h - 2 * b.transito_h
+        pedido = e.horas or HORAS_EN_ZONA
+        horas = min(pedido, disponible)
+        if horas < 0.25:
+            b.aviso = f"no le queda autonomía para buscar: {2 * b.transito_h:.1f} h de ida y vuelta".replace(".", ",")
+            continue
+        if e.horas and horas < pedido:
+            b.avisos.append(f"Solo puede estar {horas:.1f} h en zona por autonomía".replace(".", ","))
+        # Centrada en la hora del horizonte, que es cuando la zona vale; nunca antes de poder llegar.
+        b.entrada = e.entrada or max(b.llegada, instante - timedelta(hours=horas / 2))
+        if b.entrada < b.llegada:
+            b.aviso = f"no llega antes de las {b.llegada:%H:%M} UTC"
+            continue
+        wu = e.barrido_mn or barrido_defecto(u, es_persona)
+        if not wu:
+            raise ValueError(f"{u.nombre}: falta el ancho de barrido para este objeto (IAMSAR II, apéndice N)")
+        fv = 1.5 if es_persona and u.aerea and u.busqueda_kt <= 60 else 1.0
+        b.factores = fw, fatiga, fv
+        b.barrido_mn = wu * fw * fatiga * fv
+        b.salida, b.fin = b.entrada - timedelta(hours=b.transito_h), b.entrada + timedelta(hours=horas)
+        b.regreso = b.fin + timedelta(hours=b.transito_h)
+        b.esfuerzo_mn2 = u.busqueda_kt * UTIL * horas * b.barrido_mn
+        desfase = abs((b.entrada + (b.fin - b.entrada) / 2 - instante).total_seconds()) / 3600
+        if desfase > 3:
+            b.avisos.append(f"Busca a {desfase:.0f} h de la hora de esta zona: usar el horizonte más próximo")
+
+    activas = [b for b in busquedas if not b.aviso]
+    if activas:
+        _repartir(activas, zona, cobertura)
+    for b in activas:
+        _rematar(b, relieve, ideal)
+    return busquedas
+
+
+def _repartir(activas, zona, cobertura):
+    """Un rectángulo central con la forma de la zona, cortado en franjas según el esfuerzo de cada una."""
+    total = sum(b.esfuerzo_mn2 for b in activas)
+    escala = min(sqrt(total / cobertura / zona.area_mn2), 1)
+    largo, ancho = zona.largo_mn * escala, zona.ancho_mn * escala
+    # Cada una, el lado que le pilla más cerca: así las derrotas no se cruzan.
+    activas.sort(key=lambda b: float(girar(*a_plano(b.unidad.lat, b.unidad.lon, zona.lat, zona.lon), zona.eje)[0]))
+    desde = -largo / 2
+    for b in activas:
+        trozo = largo * b.esfuerzo_mn2 / total
+        lat, lon = a_geo(*desgirar(desde + trozo / 2, 0, zona.eje), zona.lat, zona.lon)
+        a, c, eje = (trozo, ancho, zona.eje) if trozo >= ancho else (ancho, trozo, (zona.eje + 90) % 180)
+        b.zona = Zona(float(lat), float(lon), a, c, eje)
+        b.cobertura = b.esfuerzo_mn2 / b.zona.area_mn2
+        desde += trozo
+
+
+def _rematar(b, relieve, ideal):
+    z, medio = b.zona, b.entrada + (b.fin - b.entrada) / 2
+    b.sol = [(t, *sol(t, z.lat, z.lon)) for t in (b.entrada, medio, b.fin)]
+    ejes = [z.eje, (z.eje + 90) % 180]
+    malos = [sum(_deslumbra(h, az, e) for _, h, az in b.sol) for e in ejes]
+    eje = ejes[1] if malos[1] < malos[0] else ejes[0]
+    if min(malos):
+        b.avisos.append("Sol bajo de cara en parte de los tramos: turnar vigías o cambiar la hora")
+    elif malos[0]:
+        b.avisos.append("Tramos girados para no llevar el sol de cara")
+    orto, ocaso = orto_ocaso(medio, z.lat, z.lon)
+    if any(h < -0.833 for _, h, _ in b.sol):
+        luz = f" (orto {orto:%H:%M}, ocaso {ocaso:%H:%M} UTC)" if orto and ocaso else ""
+        b.avisos.append(f"Parte de la búsqueda es de noche{luz}: el ancho de barrido visual es solo para luz de día")
+    b.puntos, b.separacion_mn, b.primer_giro = _tramos(z, b.barrido_mn / b.cobertura, eje, b.ruta[-2])
+    b.ruta = [*b.ruta[:-1], b.puntos[0]]
+    b.pod = pod(b.cobertura, ideal)
+    b.poc = poc_en(z, relieve) if relieve else 0.0
+    if b.cobertura < 0.5:
+        b.avisos.append("Cobertura inferior a 0,5: el manual recomienda reducir la zona")
+    if b.separacion_mn < (0.1 if b.unidad.aerea else 0.05):
+        b.avisos.append(f"Tramos cada {b.separacion_mn:.3f} mn: difícil de seguir, valorar menos cobertura".replace(".", ",", 1))
+    if not b.unidad.aerea and _tierra(*np.array(b.puntos).T).any():
+        b.avisos.append("Algún tramo pisa tierra: ajustar a mano")
+    if horizonte_mn(b.unidad.altura_m) < b.barrido_mn / 2:
+        b.avisos.append("El ancho de barrido supera el horizonte de esa altura: revisarlo")

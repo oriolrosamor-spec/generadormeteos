@@ -53,6 +53,22 @@ class Servidor(unittest.TestCase):
             self.assertEqual(r.status_code, 422, cambio)
             self.assertIn(texto, r.json()["error"])
 
+    def test_desplegar(self):
+        flota = self.web.get("/api/unidades").json()["flota"]
+        self.assertEqual(len(flota), 11)
+        d = self.web.post("/api/calcular", json={**CASO, "posicion": "39 10 N 2 20 E", "ajustes": {"particulas": 300, "horizontes_h": [6]}}).json()
+        h = d["horizontes"][0]
+        plan = {"zona": h["zonas"][0], "unidades": flota[:1] + flota[3:4], "instante": h["instante"], "aviso": CASO["hora"], "viento_kt": 20,
+                "objetos": d["objetos"], "relieve": h["relieve"], "caso": d["caso"]}
+        r = self.web.post("/api/desplegar", json=plan)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertTrue(0 < r.json()["pos"] < r.json()["poc"] <= 1)
+        self.assertIn("SRU Track Vertices", r.json()["srutxt"])
+        self.assertEqual(len(self.web.post("/api/llegadas", json={"zona": plan["zona"], "unidades": flota}).json()), 11)
+        r = self.web.post("/api/desplegar", json={**plan, "objetos": ["lancha"]})
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("ancho de barrido", r.json()["error"])
+
     def test_caso_completo(self):
         r = self.web.post("/api/calcular", json={**CASO, "ajustes": {"particulas": 500, "horizontes_h": [6, 24]}})
         self.assertEqual(r.status_code, 200, r.text)

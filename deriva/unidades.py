@@ -1,0 +1,174 @@
+"""Unidades SAR y cuánto tardan en llegar. La lista es un punto de partida: todo se edita en pantalla."""
+from dataclasses import dataclass
+
+import numpy as np
+
+
+
+TIPOS = {"helicoptero": "Helicóptero", "avion": "Avión", "salvamar": "Salvamar", "guardamar": "Guardamar", "remolcador": "Remolcador"}
+AEREAS = {"helicoptero", "avion"}
+
+
+@dataclass(frozen=True)
+class Unidad:
+    nombre: str
+    tipo: str
+    base: str
+    lat: float
+    lon: float
+    velocidad_kt: float         # en tránsito
+    busqueda_kt: float
+    autonomia_h: float          # útil, ya descontada la reserva
+    altura_m: float             # de vuelo, o de los ojos del vigía sobre el agua
+    alistamiento_min: float = 20
+    operativa: bool = True
+    revisar: str = ""           # qué datos son provisionales
+
+    def __post_init__(self):
+        if self.tipo not in TIPOS:
+            raise ValueError(f"{self.nombre}: tipo de unidad desconocido")
+        if not (abs(self.lat) <= 90 and abs(self.lon) <= 180):
+            raise ValueError(f"{self.nombre}: revisar la posición de la base")
+        if not all(np.isfinite(v) and v > 0 for v in (self.velocidad_kt, self.busqueda_kt, self.autonomia_h, self.altura_m)):
+            raise ValueError(f"{self.nombre}: velocidad, autonomía y altura tienen que ser mayores que cero")
+        if not 0 <= self.alistamiento_min < 1e5:
+            raise ValueError(f"{self.nombre}: revisar el alistamiento")
+
+    @property
+    def aerea(self):
+        return self.tipo in AEREAS
+
+
+# Publicado por Salvamento Marítimo: salvamar de 21 m, 400 mn y más de 30 kt; guardamar, 27 kt y 1.000 mn;
+# AW139, crucero de hasta 165 kt y 5 h 12 min. Lo demás es provisional y va en `revisar`.
+def _salvamar(nombre, base, lat, lon):
+    return Unidad(nombre, "salvamar", base, lat, lon, 28, 15, 13, 3.5, revisar="velocidad de búsqueda, altura de ojos, autonomía")
+
+
+def _helicoptero(nombre, base, lat, lon):
+    return Unidad(nombre, "helicoptero", base, lat, lon, 145, 60, 4.5, 150, 15, revisar="velocidades, reserva de combustible")
+
+
+FLOTA = (
+    _helicoptero("Helimer Palma (AW139)", "Aeropuerto de Palma", 39.5517, 2.7388),
+    _helicoptero("Helimer Valencia (AW139)", "Aeropuerto de Valencia", 39.4893, -0.4816),
+    _helicoptero("Helimer Reus (AW139)", "Aeropuerto de Reus", 41.1474, 1.1672),
+    _salvamar("Salvamar Libertas", "Port Portals", 39.531, 2.566),
+    _salvamar("Salvamar Mimosa", "Portocolom", 39.415, 3.270),
+    _salvamar("Salvamar Saiph", "Alcúdia", 39.835, 3.140),
+    _salvamar("Salvamar Markab", "Ciutadella", 39.995, 3.826),
+    _salvamar("Salvamar Antares", "Mahón", 39.873, 4.306),
+    _salvamar("Salvamar Naos", "Ibiza", 38.903, 1.448),
+    Unidad("Guardamar", "guardamar", "Sant Antoni de Portmany", 38.977, 1.293, 25, 15, 40, 6,
+           revisar="nombre, velocidad de búsqueda, altura de ojos"),
+    Unidad("María Zambrano", "remolcador", "Palma", 39.553, 2.632, 12, 10, 72, 9, revisar="todos los datos"),
+)
+
+
+def distancia(puntos):
+    """Millas a lo largo de una lista de (lat, lon)."""
+    p = np.asarray(puntos, float)
+    if len(p) < 2:
+        return 0.0
+    media = np.radians((p[1:, 0] + p[:-1, 0]) / 2)
+    return float(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 1]) * np.cos(media)).sum() * 60)
+
+
+def _tierra(lat, lon):
+    from opendrift.readers.reader_global_landmask import get_mask
+    lat, lon = np.atleast_1d(lat).astype(float), np.atleast_1d(lon).astype(float)
+    return np.asarray(get_mask().contains_many(lon, lat))
+
+
+def _libre(a, b):
+    n = max(int(distancia((a, b)) / 0.1), 2)
+    t = np.linspace(0, 1, n)
+    return not _tierra(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t).any()
+
+
+PASO = 0.01  # grados
+LEJOS = 5    # mn de tierra adentro a partir de las que no hay paso
+
+
+def rutas_por_mar(origenes, destino):
+    """[lista de (lat, lon)] de cada origen al destino sin cruzar tierra, o None si no hay paso.
+
+    Es para estimar la llegada, no para navegar: no conoce sondas, tráfico ni zonas prohibidas.
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    salida, pendientes = [None] * len(origenes), []
+    for i, o in enumerate(origenes):
+        if _libre(o, destino):
+            salida[i] = [o, destino]
+        else:
+            pendientes.append(i)
+    if not pendientes:
+        return salida
+    p = np.array([origenes[i] for i in pendientes] + [destino])
+    (la0, lo0), (la1, lo1) = p.min(0) - 0.6, p.max(0) + 0.6
+    paso = max(PASO, np.sqrt((la1 - la0) * (lo1 - lo0) / 400_000))
+    lats, lons = np.arange(la0, la1, paso), np.arange(lo0, lo1, paso)
+    lo, la = np.meshgrid(lons, lats)
+    mar = ~_tierra(la.ravel(), lo.ravel()).reshape(la.shape)
+    n, m = mar.shape
+    ids, coseno = np.arange(n * m).reshape(n, m), np.cos(np.radians(lats.mean()))
+    filas, columnas, pesos = [], [], []
+    for di, dj in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        a = (slice(0, n - di), slice(max(0, -dj), m - max(0, dj)))
+        b = (slice(di, n), slice(max(0, dj), m + min(0, dj)))
+        ok = mar[a] & mar[b]
+        # Que los dos extremos sean mar no basta: el tramo puede cortar un cabo.
+        for f in (0.25, 0.5, 0.75):
+            ok[ok] = ~_tierra(la[a][ok] + (la[b][ok] - la[a][ok]) * f, lo[a][ok] + (lo[b][ok] - lo[a][ok]) * f)
+        filas.append(ids[a][ok])
+        columnas.append(ids[b][ok])
+        pesos.append(np.full(ok.sum(), np.hypot(di, dj * coseno) * paso * 60))
+    grafo = coo_matrix((np.concatenate(pesos), (np.concatenate(filas), np.concatenate(columnas))), (n * m, n * m)).tocsr()
+
+    def cercano(punto, valido):
+        d = np.hypot(la - punto[0], (lo - punto[1]) * coseno)
+        d[~valido] = np.inf
+        return int(d.argmin()), float(d.min() * 60)
+    meta, lejos = cercano(destino, mar)
+    if lejos > LEJOS:
+        return salida
+    dist, previo = dijkstra(grafo, directed=False, indices=meta, return_predecessors=True)
+    alcanza = np.isfinite(dist).reshape(n, m)
+    for i in pendientes:
+        nodo, lejos = cercano(origenes[i], alcanza)
+        if lejos > LEJOS:
+            continue
+        nodos = [nodo]
+        while nodos[-1] != meta:
+            nodos.append(int(previo[nodos[-1]]))
+        camino = [(float(la.flat[k]), float(lo.flat[k])) for k in nodos] + [destino]
+        # Tensa la cuerda: de cada punto, al más lejano que se vea sin tierra por medio.
+        recta, k = [origenes[i], camino[0]], 0
+        while k < len(camino) - 1:
+            j, salto = k + 1, len(camino) - 1 - k
+            while salto:
+                if k + salto > j and _libre(camino[k], camino[k + salto]):
+                    j = k + salto
+                    break
+                salto //= 2
+            recta.append(camino[j])
+            k = j
+        salida[i] = recta
+    return salida
+
+
+def llegadas(unidades, destino):
+    """[(ruta, millas, horas de tránsito)] por unidad; None si no puede llegar por mar."""
+    mar = iter(rutas_por_mar([(u.lat, u.lon) for u in unidades if not u.aerea], destino))
+    salida = []
+    for u in unidades:
+        ruta = [(u.lat, u.lon), destino] if u.aerea else next(mar)
+        millas = distancia(ruta) if ruta else None
+        salida.append((ruta, millas, millas / u.velocidad_kt) if ruta else None)
+    return salida
+
+
+def horizonte_mn(altura_m):
+    """Distancia al horizonte visible."""
+    return 2.08 * float(np.sqrt(altura_m))

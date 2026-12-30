@@ -63,6 +63,9 @@ class Resultado:
             return f"{f.nombre}, pasada {f.pasada:%d/%m %H} UTC" if hasattr(f, "pasada") else "a mano"
         return {"Viento": una(self.caso.viento), "Corriente": una(self.caso.corriente)}
 
+    def fuentes_sru(self):
+        return {k.lower(): v for k, v in self.fuentes().items()}
+
     def texto(self):
         a = self.caso.ajustes
         signo = "-" if a.hacia_atras else "+"

@@ -1,0 +1,159 @@
+"""Rutas de unidades y despliegue. No guarda nada: la pantalla manda la zona y las unidades."""
+from datetime import datetime, timezone
+
+import numpy as np
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict
+
+from ..areas import Relieve, Zona
+from ..despliegue import Encargo, desplegar
+from ..geo import KT, leer_posicion, texto_posicion
+from ..objetos import NOMBRES, propiedades, tabla
+from ..srutxt import srutxt
+from ..unidades import FLOTA, TIPOS, Unidad, distancia, horizonte_mn, llegadas
+
+ruta = APIRouter()
+# Los de menos de 10 m, para el factor meteorológico.
+PEQUENOS = ("PIW", "LIFE-RAFT", "PERSON-POWERED", "SKIFF", "OTHER-PERSON")
+
+
+class Medio(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    nombre: str
+    tipo: str
+    base: str = ""
+    posicion: str
+    velocidad_kt: float
+    busqueda_kt: float
+    autonomia_h: float
+    altura_m: float
+    alistamiento_min: float = 0
+    barrido_mn: float | None = None
+    horas: float | None = None
+    entrada: datetime | None = None
+
+    def unidad(self):
+        return Unidad(self.nombre.strip() or "Unidad", self.tipo, self.base, *leer_posicion(self.posicion), self.velocidad_kt,
+                      self.busqueda_kt, self.autonomia_h, self.altura_m, self.alistamiento_min)
+
+
+class Rectangulo(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    lat: float
+    lon: float
+    largo: float
+    ancho: float
+    eje: float
+    poc: float | None = None
+
+
+class Densidad(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    sur: float
+    norte: float
+    oeste: float
+    este: float
+    maximo: float
+    filas: int
+    columnas: int
+    valores: list[int]
+
+
+class Llegadas(BaseModel):
+    zona: Rectangulo
+    unidades: list[Medio]
+
+
+class Plan(Llegadas):
+    instante: datetime
+    aviso: datetime
+    viento_kt: float
+    objetos: list[str]
+    relieve: Densidad | None = None
+    cobertura: float = 1
+    fatiga: float = 1
+    caso: dict = {}
+
+
+def _utc(t):
+    return t.astimezone(timezone.utc).replace(tzinfo=None) if t and t.tzinfo else t
+
+
+def _iso(t):
+    return t.isoformat(timespec="seconds") + "Z" if t else None
+
+
+def _claves(objetos):
+    return [NOMBRES.get(o.strip().lower(), o.strip()) for o in objetos]
+
+
+@ruta.get("/api/unidades")
+def unidades():
+    return {"tipos": TIPOS, "flota": [
+        {**{k: getattr(u, k) for k in ("nombre", "tipo", "base", "velocidad_kt", "busqueda_kt", "autonomia_h", "altura_m",
+                                       "alistamiento_min", "operativa", "revisar")}, "posicion": texto_posicion(u.lat, u.lon)}
+        for u in FLOTA]}
+
+
+@ruta.post("/api/llegadas")
+def llegar(p: Llegadas):
+    lista = [m.unidad() for m in p.unidades]
+    return [None if v is None else {"millas": v[1], "horas": u.alistamiento_min / 60 + v[2]}
+            for u, v in zip(lista, llegadas(lista, (p.zona.lat, p.zona.lon)))]
+
+
+@ruta.post("/api/desplegar")
+def desplegar_plan(p: Plan):
+    z = p.zona
+    if not (z.largo > 0 and z.ancho > 0):
+        raise ValueError("La zona no tiene superficie")
+    zona = Zona(z.lat, z.lon, z.largo, z.ancho, z.eje, z.poc)
+    relieve = None
+    if d := p.relieve:
+        if d.filas < 2 or d.columnas < 2 or d.filas * d.columnas != len(d.valores) or d.norte <= d.sur or d.este <= d.oeste:
+            raise ValueError("El mapa de probabilidad no es válido: vuelve a calcular el caso")
+        relieve = Relieve(d.sur, d.norte, d.oeste, d.este, 0,
+                          np.array(d.valores, float).reshape(d.filas, d.columnas) / 1000 * d.maximo)
+    claves = _claves(p.objetos)
+    persona = bool(claves) and all(c.startswith("PIW") for c in claves)
+    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn) for m in p.unidades]
+    if any((e.horas is not None and e.horas <= 0) or (e.barrido_mn is not None and e.barrido_mn <= 0) for e in encargos):
+        raise ValueError("Las horas en zona y el ancho de barrido tienen que ser mayores que cero")
+    instante = _utc(p.instante)
+    b = desplegar(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, persona,
+                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga)
+    hechas = [x for x in b if not x.aviso]
+    return {"unidades": [_busqueda(x) for x in b],
+            "area": sum(x.zona.area_mn2 for x in hechas), "zona_area": zona.area_mn2,
+            "poc": sum(x.poc for x in hechas), "pos": sum(x.pos for x in hechas),
+            "queda": None if zona.poc is None else max(zona.poc - sum(x.pos for x in hechas), 0),
+            "srutxt": srutxt(_cabecera(p, claves), zona, instante, b) if hechas else None}
+
+
+def _busqueda(b):
+    u = b.unidad
+    comun = {"nombre": u.nombre, "tipo": u.tipo, "aerea": u.aerea, "error": b.aviso, "avisos": b.avisos, "llegada": _iso(b.llegada)}
+    if b.aviso:
+        return comun
+    return {**comun, "salida": _iso(b.salida), "entrada": _iso(b.entrada), "fin": _iso(b.fin), "regreso": _iso(b.regreso),
+            "millas": b.millas, "traza_mn": distancia(b.puntos), "barrido": b.barrido_mn, "factores": b.factores,
+            "separacion": b.separacion_mn, "cobertura": b.cobertura, "esfuerzo": b.esfuerzo_mn2, "area": b.zona.area_mn2,
+            "poc": b.poc, "pod": b.pod, "pos": b.pos, "horizonte": horizonte_mn(u.altura_m), "ruta": b.ruta, "puntos": b.puntos,
+            "vertices": b.zona.vertices, "comienzo": texto_posicion(*b.puntos[0]),
+            "sol": [[_iso(t), h, az] for t, h, az in b.sol],
+            "traza": [[_iso(t), la, lo, fase] for t, la, lo, fase in b.instantes()]}
+
+
+def _cabecera(p, claves):
+    c, objetos = p.caso, []
+    for clave in claves:
+        if clave not in tabla():
+            raise ValueError(f"Objeto desconocido: {clave}")
+        for x in propiedades(clave, c.get("abatimientos") or ()):
+            traves = (abs(x["CWRSLOPE"]) + abs(x["CWLSLOPE"])) / 2
+            objetos.append((x["Description"].lstrip("> "), float(np.hypot(x["DWSLOPE"], traves)) / 100,
+                            float(np.degrees(np.arctan2(traves, x["DWSLOPE"]))), x["DWOFFSET"] / 100 / KT))
+    return {"nombre": c.get("nombre") or "CASO", "inicio": _utc(datetime.fromisoformat(c["inicio"])) if c.get("inicio") else _utc(p.aviso),
+            "corriente": c.get("corriente", ""), "viento": c.get("viento", ""), "objetos": objetos,
+            "error_deriva": float(c.get("error_deriva", 0.125)), "fs": float(c.get("fs", 1.1)),
+            "error_posicion": float(c.get("error_posicion", 0.1))}

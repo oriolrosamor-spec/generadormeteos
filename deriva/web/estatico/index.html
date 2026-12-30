@@ -95,6 +95,12 @@
     <button type="button" id="boton3d" aria-pressed="false" hidden>3D</button>
     <p id="lectura" hidden></p>
   </div>
+  <div id="reloj" hidden>
+    <button type="button" id="marcha" aria-label="Reproducir">▶</button>
+    <input id="tiempo" type="range" min="0" max="1000" value="0" aria-label="Hora de la simulación">
+    <p id="estado"></p>
+    <p id="leyenda"><i class="visto"></i>Barrido <i class="falta"></i>Sin mirar <i class="deslumbra"></i>Sol de cara</p>
+  </div>
   <p id="viejo" role="status" hidden>Has cambiado datos. Vuelve a calcular: el mapa es del caso anterior.</p>
 </main>
 
@@ -113,6 +119,19 @@
     <div id="ambiente"></div>
     <div id="zonas"></div>
     <div id="avisos"></div>
+    <details id="plan">
+      <summary>Unidades y despliegue</summary>
+      <label>Zona a buscar<select id="plan-zona"></select></label>
+      <label>Movilización (UTC)<input id="plan-aviso" type="datetime-local"></label>
+      <div id="flota"></div>
+      <div class="fila"><button type="button" id="unidad-nueva">Añadir unidad</button><button type="button" id="flota-inicial">Restaurar lista</button></div>
+      <div class="dos"><label>Cobertura (C)<input id="plan-cobertura" inputmode="decimal" placeholder="1"></label>
+      <label>Tripulación<select id="plan-fatiga"><option value="1">Descansada</option><option value="0.8">Fatigada</option></select></label></div>
+      <label>Visibilidad, en mn<input id="plan-visibilidad" inputmode="decimal" placeholder="hasta el horizonte"></label>
+      <button type="button" id="desplegar" class="principal">Desplegar unidades</button>
+      <p id="plan-error" role="alert" hidden></p>
+      <div id="plan-resultado"></div>
+    </details>
     <h3>Capas</h3>
     <div id="capas"></div>
     <div id="ajuste-prob">
@@ -130,5 +149,6 @@
 <script src="leaflet/leaflet.js"></script>
 <script src="monte.js"></script>
 <script src="app.js"></script>
+<script src="plan.js"></script>
 </body>
 </html>

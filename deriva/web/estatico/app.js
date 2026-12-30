@@ -169,6 +169,7 @@ form.addEventListener("submit", async e => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Error(d.error || "El cálculo ha fallado. Revisa los datos y prueba otra vez.");
     resultado = d;
+    planNuevoCaso();
     elegido = Math.min(elegido, d.horizontes.length - 1);
     // Si se tocó algo mientras calculaba, el resultado ya nace viejo.
     $("#viejo").hidden = deEsta === version;
@@ -219,6 +220,7 @@ function mostrar(encuadrar) {
     return l;
   }));
   dibujar(h);
+  planHorizonte();
   if (encuadrar) mapa.fitBounds(L.latLngBounds([resultado.lkp, ...h.zonas.flatMap(z => z.vertices)]), { padding: [24, 24], maxZoom: 12, animate: false });
 }
 
