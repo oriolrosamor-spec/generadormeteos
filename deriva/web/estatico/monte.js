@@ -18,7 +18,7 @@ function Monte(lienzo) {
   }
 
   function trazar() {
-    const { r, lkp, zonas, sim } = datos, n = r.filas, m = r.columnas, lado = Math.max(n, m);
+    const { r, lkp, zonas, sim, tiempo } = datos, n = r.filas, m = r.columnas, lado = Math.max(n, m);
     const caja = lienzo.getBoundingClientRect(), dpr = devicePixelRatio || 1;
     lienzo.width = caja.width * dpr; lienzo.height = caja.height * dpr;
     const g = lienzo.getContext("2d"); g.scale(dpr, dpr); g.lineJoin = "round";
@@ -97,7 +97,21 @@ function Monte(lienzo) {
     g.beginPath(); g.moveTo(o[0] - nx / l * 16, o[1] - ny / l * 16); g.lineTo(...punta); g.stroke();
     g.beginPath(); g.arc(...punta, 4, 0, 7); g.fill();
     g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("N", o[0] + nx / l * 38, o[1] + ny / l * 38); g.textBaseline = "alphabetic";
-    g.font = "13px system-ui, sans-serif"; g.textAlign = "left";
+    // Viento y corriente de este momento. Las dos flechas apuntan hacia donde empujan, giradas con la vista.
+    const fila = (y, titulo, sentido, dato, haciaDonde, dec, color) => {
+      g.font = "600 16px system-ui, sans-serif"; g.textAlign = "right"; g.fillStyle = tinta;
+      const x = caja.width - 66, nudos = dato?.[1].toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+      g.fillText(dato ? `${titulo} ${sentido} ${String(Math.round(dato[0]) % 360).padStart(3, "0")}° · ${nudos} kt` : `${titulo}: sin datos a esta hora`, x, y + 6);
+      if (!dato || dato[1] < 0.05) return;
+      const a = haciaDonde * Math.PI / 180, dx = Math.sin(a) * ca - Math.cos(a) * sa, dy = -(Math.sin(a) * sa + Math.cos(a) * ca) * se, q = Math.hypot(dx, dy) || 1;
+      const [ex, ey] = [dx / q, dy / q], [fx, fy] = [caja.width - 34, y], p = (u, w) => [fx + ex * u - ey * w, fy + ey * u + ex * w];
+      g.strokeStyle = g.fillStyle = color; g.lineWidth = 4; g.lineCap = "round";
+      g.beginPath(); g.moveTo(...p(-17, 0)); g.lineTo(...p(8, 0)); g.stroke();
+      g.beginPath(); g.moveTo(...p(19, 0)); g.lineTo(...p(6, 8)); g.lineTo(...p(6, -8)); g.closePath(); g.fill();
+    };
+    fila(120, "Viento", "desde", tiempo?.viento, (tiempo?.viento?.[0] ?? 0) + 180, 0, "#8a97a1");
+    fila(164, "Corriente", "hacia", tiempo?.corriente, tiempo?.corriente?.[0] ?? 0, 1, "#2f8fe8");
+    g.font = "13px system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = tinta;
     g.fillText(sim?.nota ?? (sim ? "Campana: POD de una pasada según la distancia a la traza. La montaña se hunde según POC nueva = (1 − POD) × POC."
       : "Arrastra para girar, rueda para acercar. La altura es relativa al máximo de este horizonte."), 12, caja.height - 14, caja.width - 24);
   }
@@ -111,6 +125,8 @@ function Monte(lienzo) {
       const suelo = (a, e) => situar(u.lat + (a * c - e * s) * paso, u.lon + (a * s + e * c) * paso / coseno);
       const aqui = suelo(0, 0);
       if (!aqui.dentro) continue;
+      // Solo vuela lo que vuela: los barcos van a ras de agua, no sobre la montaña.
+      if (!u.aerea) aqui.z = 0;
       const traza = (puntos, relleno, linea, ancho) => {
         g.beginPath(); for (const p of puntos) g.lineTo(...p); g.closePath();
         if (relleno) { g.fillStyle = relleno; g.fill(); }
@@ -162,8 +178,8 @@ function Monte(lienzo) {
   });
   new ResizeObserver(repintar).observe(lienzo);
   return {
-    pintar(h, lkp, visibles, sim) {
-      datos = { r: sim?.r ?? h.relieve, sim, lkp, zonas: sim?.sinZonas ? [] : h.zonas.filter(z => z.capa !== "iamsar" && visibles.has(z.capa)) };
+    pintar(h, lkp, visibles, sim, tiempo) {
+      datos = { tiempo, r: sim?.r ?? h.relieve, sim, lkp, zonas: sim?.sinZonas ? [] : h.zonas.filter(z => z.capa !== "iamsar" && visibles.has(z.capa)) };
       repintar();
     },
   };

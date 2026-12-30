@@ -17,7 +17,7 @@ from ..caso import Ajustes, Caso, Serie
 from ..datos import preparar
 from ..geo import leer_posicion, texto_posicion
 from ..gpx import gpx
-from ..motor import calcular, flechas
+from ..motor import ambiente, calcular, flechas
 from ..objetos import NOMBRES, tabla
 from ..semaforo import sugerir, valorar
 from .plan import ruta
@@ -168,6 +168,7 @@ def calcular_caso(entrada: Entrada):
     return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),
+            "ambiente": [[t.isoformat() + "Z", v, c] for t, v, c in ambiente(caso, r.horizontes)],
             "nacimiento": _nacimiento(r.nacimiento), "calidad": valorar(caso, campos, entrada.experiencia), "sugerencia": sugerir(caso, campos, entrada.experiencia),
             "caso": {"inicio": caso.t0.isoformat() + "Z", "ultima": caso.t1.isoformat() + "Z", "abatimientos": caso.ajustes.abatimientos, **r.fuentes_sru(),
                      "error_deriva": caso.ajustes.error_deriva, "fs": caso.ajustes.fs, "error_posicion": caso.ajustes.x_mn}}

@@ -77,6 +77,10 @@ class Servidor(unittest.TestCase):
         self.assertEqual(d["horizontes"][0]["instante"], "2026-12-30T14:00:00Z")
         self.assertEqual(len(d["horizontes"][0]["flechas"]), 49)
         self.assertAlmostEqual(d["horizontes"][0]["flechas"][0][2], 270)
+        self.assertEqual((d["ambiente"][0][0], d["ambiente"][-1][0]), ("2026-12-30T08:00:00Z", "2026-12-31T08:00:00Z"))
+        for _, viento, corriente in d["ambiente"]:
+            self.assertAlmostEqual(viento[0], 270)
+            self.assertAlmostEqual(corriente[1], 0.3)
         for h in d["horizontes"]:
             self.assertEqual([z["capa"] for z in h["zonas"]], ["prioritaria", "amplia", "iamsar"])
             raiz = ET.fromstring(h["gpx"])

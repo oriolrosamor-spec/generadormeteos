@@ -119,6 +119,29 @@ def flechas(caso, horizonte, lado=7):
             for i in range(len(la))]
 
 
+def ambiente(caso, horizontes):
+    """[(instante, (desde, nudos), (hacia, nudos))] siguiendo al objeto: por la ruta y después por el centro de la zona."""
+    fin = caso.instante(horizontes[-1].horas)
+    puntos = {caso.t0: (caso.lat, caso.lon)}
+    if caso.t1 > caso.t0:
+        puntos[caso.t1] = (caso.lat_hasta, caso.lon_hasta) if caso.es_derrota else (caso.lat, caso.lon)
+    for h in horizontes:
+        zona = h.prioritaria or next(iter(h.iamsar.values()))["zona"]
+        puntos[h.instante] = (zona.lat, zona.lon)
+    orden = sorted(puntos)
+    seg = lambda t: (t - caso.t0).total_seconds()
+    total = abs(seg(fin)) / 60
+    paso = 15 if total <= 24 * 60 else 60
+    tiempos = sorted({caso.t0 + (fin - caso.t0) * min(m / total, 1) for m in [*np.arange(0, total, paso), total]})
+    lats, lons = (np.interp([seg(t) for t in tiempos], [seg(t) for t in orden], [puntos[t][k] for t in orden]) for k in (0, 1))
+    viento, corriente = flujo(caso.viento, tiempos, True), flujo(caso.corriente, tiempos)
+    salida = []
+    for i, (t, lat, lon) in enumerate(zip(tiempos, lats, lons)):
+        (u, v), (x, y) = viento(i, lat, lon), corriente(i, lat, lon)
+        salida.append((t, (rumbo(-u, -v), float(np.hypot(u, v))), (rumbo(x, y), float(np.hypot(x, y)))))
+    return salida
+
+
 def _describir(z):
     poc = f" · POC {z.poc:.0%}" if z.poc is not None else ""
     return (f"{texto_posicion(z.lat, z.lon)} · {z.largo_mn:.1f} x {z.ancho_mn:.1f} mn"

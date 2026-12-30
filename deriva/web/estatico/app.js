@@ -348,7 +348,12 @@ mapa.on("mousemove", e => {
   p.textContent = `Aquí: ${cifra(v * r.maximo * 100, 2)} % por mn²`;
 });
 const monte = Monte($("#monte"));
-const pintar3d = () => monte.pintar(resultado.horizontes[elegido], resultado.lkp, visibles, escena3d());
+function pintar3d() {
+  const h = resultado.horizontes[elegido], sim = escena3d(), t = plan && sim ? plan.t : sim ? deriva.t : Date.parse(h.instante);
+  // El dato más próximo; si la simulación va más allá de lo calculado, se dice.
+  const cerca = resultado.ambiente.reduce((a, b) => Math.abs(Date.parse(b[0]) - t) < Math.abs(Date.parse(a[0]) - t) ? b : a);
+  monte.pintar(h, resultado.lkp, visibles, sim, Math.abs(Date.parse(cerca[0]) - t) <= 36e5 ? { viento: cerca[1], corriente: cerca[2] } : {});
+}
 function ver3d(si) {
   en3d = si;
   $("#monte").hidden = !si;
