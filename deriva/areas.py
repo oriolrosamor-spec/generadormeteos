@@ -1,0 +1,82 @@
+"""De partículas o círculos a zonas de búsqueda con su probabilidad de contención."""
+from dataclasses import dataclass
+
+import numpy as np
+
+from .geo import a_geo, a_plano, desgirar, girar
+
+MITAD_MINIMA = 0.25  # mn: ninguna zona baja de media milla de lado
+
+
+@dataclass(frozen=True)
+class Zona:
+    lat: float
+    lon: float
+    largo_mn: float
+    ancho_mn: float
+    eje: float                 # rumbo del lado largo
+    poc: float | None = None   # fracción de partículas dentro, si hay Monte Carlo
+
+    @property
+    def area_mn2(self):
+        return self.largo_mn * self.ancho_mn
+
+    @property
+    def vertices(self):
+        l, a = self.largo_mn / 2, self.ancho_mn / 2
+        x, y = desgirar(np.array([l, l, -l, -l]), np.array([-a, a, a, -a]), self.eje)
+        return [(float(p), float(q)) for p, q in zip(*a_geo(x, y, self.lat, self.lon))]
+
+    def contiene(self, lat, lon):
+        l, t = girar(*a_plano(lat, lon, self.lat, self.lon), self.eje)
+        margen = 1e-9
+        return (np.abs(l) <= self.largo_mn / 2 + margen) & (np.abs(t) <= self.ancho_mn / 2 + margen)
+
+
+def _zona(l0, l1, t0, t1, eje, lat0, lon0):
+    lat, lon = a_geo(*desgirar((l0 + l1) / 2, (t0 + t1) / 2, eje), lat0, lon0)
+    largo, ancho = l1 - l0, t1 - t0
+    if ancho > largo:
+        largo, ancho, eje = ancho, largo, eje + 90
+    return Zona(float(lat), float(lon), float(largo), float(ancho), float(eje % 180))
+
+
+def rectangulo_de_circulos(circulos, eje, lat0, lon0):
+    """Rectángulo que encierra los círculos, con lados paralelos a la deriva."""
+    x, y, r = np.array(circulos, float).T
+    l, t = girar(x, y, eje)
+    r = np.maximum(r, MITAD_MINIMA)
+    return _zona((l - r).min(), (l + r).max(), (t - r).min(), (t + r).max(), eje, lat0, lon0)
+
+
+def rectangulo_de_particulas(lat, lon, poc):
+    """Rectángulo según los ejes de la nube que contiene al menos la fracción `poc`."""
+    lat0, lon0 = float(np.median(lat)), float(np.median(lon))
+    x, y = a_plano(lat, lon, lat0, lon0)
+    _, ejes = np.linalg.eigh(np.cov(x, y))
+    eje = float(np.degrees(np.arctan2(ejes[0, 1], ejes[1, 1])))
+    l, t = girar(x, y, eje)
+    dl, dt = np.sort(np.abs(l)), np.sort(np.abs(t))
+    # Orden conjunto: cada partícula entra cuando la caja alcanza su peor eje.
+    n = len(l)
+    entra = np.sort(np.maximum(np.searchsorted(dl, np.abs(l)), np.searchsorted(dt, np.abs(t))))
+    k = entra[min(int(np.ceil(poc * n)) - 1, n - 1)]
+    ml, mt = max(dl[k], MITAD_MINIMA), max(dt[k], MITAD_MINIMA)
+    z = _zona(-ml, ml, -mt, mt, eje, lat0, lon0)
+    return Zona(z.lat, z.lon, z.largo_mn, z.ancho_mn, z.eje, float(z.contiene(lat, lon).mean()))
+
+
+def mapa_probabilidad(lat, lon, celdas=20):
+    """Celdas cuadradas con su POC, de mayor a menor. La suma es 1."""
+    lat0, lon0 = float(np.median(lat)), float(np.median(lon))
+    x, y = a_plano(lat, lon, lat0, lon0)
+    # El tamaño sale del 98 % central; las partículas sueltas también se cuentan.
+    vano = max(np.ptp(np.quantile(c, (0.01, 0.99))) for c in (x, y))
+    lado = next((s for s in (0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 50) if vano / s <= celdas), 100)
+    ij, n = np.unique(np.floor(np.stack([x, y]) / lado).astype(int), axis=1, return_counts=True)
+    orden = np.argsort(-n, kind="stable")
+    salida = []
+    for (i, j), cuenta in zip(ij.T[orden], n[orden]):
+        la, lo = a_geo((i + 0.5) * lado, (j + 0.5) * lado, lat0, lon0)
+        salida.append(Zona(float(la), float(lo), lado, lado, 0.0, float(cuenta / len(x))))
+    return salida

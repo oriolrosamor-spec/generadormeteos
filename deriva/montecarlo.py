@@ -1,0 +1,130 @@
+"""Monte Carlo con el modelo Leeway de OpenDrift."""
+import logging
+from datetime import timedelta
+
+import numpy as np
+
+from .caso import CALMA
+from .geo import KT, a_geo
+from .objetos import propiedades
+
+# Radio que contiene el 50 % de una normal circular: 1,1774 sigmas (Manual SAR II, 4.6).
+SIGMAS_ERROR_PROBABLE = np.sqrt(2 * np.log(2))
+
+
+def _modelo(caso, rng, total):
+    from opendrift.models.leeway import Leeway
+    a = caso.ajustes
+    errores = {
+        nombre: rng.normal(0, probable * KT / SIGMAS_ERROR_PROBABLE, (2, total)).astype("float32")
+        for nombre, probable in (("wind", a.error_viento_kt), ("sea_water_velocity", a.error_corriente_kt))
+    }
+
+    class LeewayConError(Leeway):
+        """Cada partícula vive en un viento y una corriente con su propio error fijo.
+
+        Un error nuevo en cada paso se promediaría y dejaría zonas demasiado pequeñas.
+        """
+        def update(self):
+            ids = np.asarray(self.elements.ID).astype(int)
+            for nombre, (ex, ey) in errores.items():
+                self.environment[f"x_{nombre}"] += ex[ids]
+                self.environment[f"y_{nombre}"] += ey[ids]
+            super().update()
+
+    return LeewayConError(loglevel=logging.ERROR)
+
+
+def calcular(caso):
+    """Posiciones de las partículas: {horizonte: {objeto: (lat, lon, varada)}}."""
+    from opendrift.readers import reader_timeseries
+    a = caso.ajustes
+    rng = np.random.default_rng(a.semilla)
+    variantes = [(obj, p) for obj in caso.objetos for p in propiedades(obj, a.abatimientos)]
+    por_variante = {obj: a.particulas // len(propiedades(obj, a.abatimientos)) for obj in caso.objetos}
+    total = sum(por_variante[obj] for obj, _ in variantes)
+
+    # OpenDrift usa el generador global de NumPy: se fija para que el caso sea
+    # repetible y se devuelve después a como estaba.
+    estado = np.random.get_state()
+    np.random.seed(a.semilla)
+    try:
+        o = _modelo(caso, rng, total)
+        rejilla, dentro = _rejilla(caso)
+        wu, wv = (caso.viento or CALMA).en(dentro, desde=True)
+        cu, cv = (caso.corriente or CALMA).en(dentro)
+        o.add_reader(reader_timeseries.Reader({
+            "time": rejilla, "x_wind": wu * KT, "y_wind": wv * KT,
+            "x_sea_water_velocity": cu * KT, "y_sea_water_velocity": cv * KT}))
+        if not a.costa:
+            o.set_config("environment:constant:land_binary_mask", 0)
+        # Hacia atrás no se puede «varar»: el objeto estaba a flote antes de llegar.
+        desliza = a.costa_deslizante or a.hacia_atras
+        o.set_config("general:coastline_action", "previous" if desliza else "stranding")
+
+        grupos, inicio = {}, 0
+        for tipo, (obj, props) in enumerate(variantes, start=len(o.leewayprop) + 1):
+            n = por_variante[obj]
+            o.leewayprop[tipo] = props
+            # Hora uniforme en el intervalo y, en una derrota, posición según la hora.
+            f = np.sort(rng.random(n)) if caso.t1 > caso.t0 else np.zeros(n)
+            lat = caso.lat + f * ((caso.lat_hasta - caso.lat) if caso.es_derrota else 0)
+            lon = caso.lon + f * ((caso.lon_hasta - caso.lon) if caso.es_derrota else 0)
+            ex, ey = rng.normal(0, a.x_mn / SIGMAS_ERROR_PROBABLE, (2, n))
+            dlat, dlon = a_geo(ex, ey, caso.lat, 0.0)
+            hora = [caso.t0 + timedelta(seconds=float(s)) for s in f * (caso.t1 - caso.t0).total_seconds()]
+            o.seed_elements(lon=lon + dlon, lat=lat + dlat - caso.lat, number=n, radius=0, object_type=tipo,
+                            time=hora if caso.t1 > caso.t0 else caso.t0,
+                            jibe_probability=a.prob_trasluchada_h)
+            grupos.setdefault(obj, []).append(np.arange(inicio, inicio + n))
+            inicio += n
+
+        signo = -1 if a.hacia_atras else 1
+        fin = caso.instante(a.horizontes_h[-1])
+        horas = int(np.ceil(abs(fin - caso.t0) / timedelta(hours=1)))
+        o.run(duration=timedelta(hours=horas), time_step=signo * a.paso_min * 60, time_step_output=3600,
+              export_variables=["lon", "lat", "status"])
+    finally:
+        np.random.set_state(estado)
+    return _extraer(o, caso, grupos)
+
+
+def _rejilla(caso):
+    """Instantes para OpenDrift, con margen a ambos lados porque avanza por horas enteras,
+    y los mismos recortados al caso: en el margen se mantiene el dato del extremo."""
+    ini, fin = sorted((caso.t0, caso.instante(caso.ajustes.horizontes_h[-1])))
+    hora, paso = timedelta(hours=1), timedelta(minutes=caso.ajustes.paso_min)
+    n = int(np.ceil((fin - ini + 3 * hora) / paso))
+    rejilla = [ini - hora + paso * i for i in range(n + 1)]
+    return rejilla, [min(max(t, ini), fin) for t in rejilla]
+
+
+def _arrastrar(m):
+    """Repite el último valor válido de cada fila: una partícula varada sigue donde quedó."""
+    ultimo = np.maximum.accumulate(np.where(np.isnan(m), 0, np.arange(m.shape[1])), axis=1)
+    return np.take_along_axis(m, ultimo, axis=1)
+
+
+def _extraer(o, caso, grupos):
+    r = o.result.transpose("trajectory", "time")
+    t = (r.time.values.astype("datetime64[s]") - np.datetime64(caso.t0, "s")).astype(float) / 3600
+    s = np.abs(t)
+    lat, lon, estado = (_arrastrar(r[v].values.astype(float)) for v in ("lat", "lon", "status"))
+    nombres = list(o.status_categories)
+    if "missing_data" in nombres and (estado == nombres.index("missing_data")).any():
+        raise RuntimeError("OpenDrift se quedó sin datos de viento o corriente en parte del cálculo")
+    varada = estado == nombres.index("stranded") if "stranded" in nombres else np.zeros(estado.shape, bool)
+    salida = {}
+    for h in caso.ajustes.horizontes_h:
+        s0 = abs(caso.instante(h) - caso.t0) / timedelta(hours=1)
+        j = min(int(np.searchsorted(s, s0)), len(s) - 1)
+        i = max(j - 1, 0)
+        f = 1.0 if s[j] == s[i] else (s0 - s[i]) / (s[j] - s[i])
+        salida[h] = {}
+        for obj, ids in grupos.items():
+            k = np.concatenate(ids)
+            # Una partícula recién sembrada aún no tiene posición en la salida anterior.
+            la0 = np.where(np.isnan(lat[k, i]), lat[k, j], lat[k, i])
+            lo0 = np.where(np.isnan(lon[k, i]), lon[k, j], lon[k, i])
+            salida[h][obj] = (la0 + f * (lat[k, j] - la0), lo0 + f * (lon[k, j] - lo0), varada[k, j if f > 0.5 else i])
+    return salida
