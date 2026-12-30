@@ -37,15 +37,17 @@
   <div class="dos">
     <fieldset class="campo">
       <legend>Viento, desde</legend>
-      <div class="par"><input name="viento_dir" inputmode="decimal" aria-label="Dirección del viento en grados" placeholder="270"><span>°</span>
-      <input name="viento_kt" inputmode="decimal" aria-label="Viento en nudos" placeholder="20"><span>kt</span></div>
+      <div class="par"><input name="viento_dir" inputmode="decimal" aria-label="Dirección del viento en grados" placeholder="auto"><span>°</span>
+      <input name="viento_kt" inputmode="decimal" aria-label="Viento en nudos" placeholder="auto"><span>kt</span></div>
     </fieldset>
     <fieldset class="campo">
       <legend>Corriente, hacia</legend>
-      <div class="par"><input name="corriente_dir" inputmode="decimal" aria-label="Dirección de la corriente en grados" placeholder="090"><span>°</span>
-      <input name="corriente_kt" inputmode="decimal" aria-label="Corriente en nudos" placeholder="0,3"><span>kt</span></div>
+      <div class="par"><input name="corriente_dir" inputmode="decimal" aria-label="Dirección de la corriente en grados" placeholder="auto"><span>°</span>
+      <input name="corriente_kt" inputmode="decimal" aria-label="Corriente en nudos" placeholder="auto"><span>kt</span></div>
     </fieldset>
   </div>
+
+  <small id="nota-datos">Vacíos, se bajan solos. Si los escribes, valen para todo el caso.</small>
 
   <button id="calcular" type="submit">Calcular zonas</button>
   <p id="error" role="alert" hidden></p>
@@ -94,7 +96,7 @@
 <aside id="resultado" aria-live="polite">
   <div id="vacio">
     <h2>Las zonas saldrán aquí</h2>
-    <p>Pon posición, hora y objeto, y pulsa <b>Calcular zonas</b>. Con viento y corriente el resultado es mucho mejor.</p>
+    <p>Pon posición, hora y objeto, y pulsa <b>Calcular zonas</b>. El viento y la corriente se bajan solos.</p>
   </div>
   <div id="lleno" hidden>
     <h2 id="titulo"></h2>
@@ -103,6 +105,7 @@
       <button type="button" data-accion="gpx">Bajar GPX</button>
       <button type="button" data-accion="imprimir">Imprimir</button>
     </div>
+    <div id="ambiente"></div>
     <div id="zonas"></div>
     <div id="avisos"></div>
     <h3>Capas</h3>

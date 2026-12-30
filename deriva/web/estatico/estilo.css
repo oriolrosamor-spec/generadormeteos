@@ -63,6 +63,10 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #mapa { flex: 1; min-height: 0; background: #dbe7ee; cursor: crosshair; }
 #viejo { position: absolute; z-index: 1000; bottom: 28px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; margin: 0; padding: 10px 14px; border-radius: 6px; background: var(--aviso); border: 1px solid var(--linea); }
 
+#nota-datos { margin: -10px 0 14px; }
+#ambiente { margin-top: 12px; }
+#ambiente p { margin: 0 0 4px; font-variant-numeric: tabular-nums; }
+#ambiente small { margin: 0 0 8px; min-height: 0; }
 .zona { border-top: 1px solid var(--linea); padding: 12px 0; }
 #zonas { margin-top: 14px; }
 .zona header { display: flex; align-items: center; gap: 8px; font-weight: 600; }
@@ -76,6 +80,8 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .muestra.prioritaria { border: 4px solid #16222b; }
 .muestra.amplia { border: 2px solid #16222b; }
 .muestra.iamsar { border: 2px dashed #6a4ce2; }
+.muestra.simbolo { background: none; outline: 0; height: 26px; }
+.muestra.simbolo svg { width: 26px; height: 26px; }
 #capas label { display: flex; gap: 8px; align-items: center; min-height: 34px; }
 #capas input { width: 18px; min-height: 18px; height: 18px; }
 #escala { display: flex; gap: 2px; align-items: center; font-size: 13px; color: var(--tinta2); margin-top: 4px; }

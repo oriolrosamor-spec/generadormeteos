@@ -4,7 +4,7 @@ from datetime import timedelta
 import numpy as np
 
 from .areas import rectangulo_de_circulos
-from .caso import CALMA
+from .caso import flujo
 from .geo import a_geo, componentes, rumbo
 from .objetos import abatimiento_kt, propiedades
 
@@ -19,13 +19,17 @@ def recorrido(caso, props, lado, inicio):
     ts = caso.tiempos(inicio)
     h = np.array([(b - a).total_seconds() / 3600 for a, b in zip(ts, ts[1:])])
     medios = [a + (b - a) / 2 for a, b in zip(ts, ts[1:])]
-    wu, wv = (caso.viento or CALMA).en(medios, desde=True)
-    cu, cv = (caso.corriente or CALMA).en(medios)
-    hacia = np.degrees(np.arctan2(wu, wv))
-    sotavento, traves = abatimiento_kt(props, np.hypot(wu, wv), lado)
-    lu, lv = componentes(hacia, sotavento)
-    tu, tv = componentes(hacia + 90, traves)
-    dx, dy = (cu + lu + tu) * h, (cv + lv + tv) * h
+    viento, corriente = flujo(caso.viento, medios, desde=True), flujo(caso.corriente, medios)
+    dx, dy, x, y = np.zeros(len(h)), np.zeros(len(h)), 0.0, 0.0
+    for i, paso in enumerate(h):
+        lat, lon = a_geo(x, y, caso.lat, caso.lon)
+        (wu, wv), (cu, cv) = viento(i, lat, lon), corriente(i, lat, lon)
+        hacia = np.degrees(np.arctan2(wu, wv))
+        sotavento, traves = abatimiento_kt(props, np.hypot(wu, wv), lado)
+        lu, lv = componentes(hacia, sotavento)
+        tu, tv = componentes(hacia + 90, traves)
+        dx[i], dy[i] = (cu + lu + tu) * paso, (cv + lv + tv) * paso
+        x, y = x + dx[i], y + dy[i]
     acumular = lambda d: np.concatenate([[0], np.cumsum(d)])
     return ts, acumular(dx), acumular(dy), acumular(np.hypot(dx, dy))
 

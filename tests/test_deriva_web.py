@@ -15,7 +15,8 @@ from fastapi.testclient import TestClient
 from deriva.geo import leer_posicion
 from deriva.web.servidor import app
 
-CASO = {"posicion": "38 30 N 5 30 E", "hora": "2026-12-30T08:00Z", "objetos": ["persona"], "viento": [270, 20]}
+CASO = {"posicion": "38 30 N 5 30 E", "hora": "2026-12-30T08:00Z", "objetos": ["persona"], "viento": [270, 20],
+        "corriente": [90, 0.3]}
 
 
 class Posicion(unittest.TestCase):
@@ -58,6 +59,8 @@ class Servidor(unittest.TestCase):
         d = r.json()
         self.assertEqual([h["etiqueta"] for h in d["horizontes"]], ["+6 h", "+24 h"])
         self.assertEqual(d["horizontes"][0]["instante"], "2026-12-30T14:00:00Z")
+        self.assertEqual(len(d["horizontes"][0]["flechas"]), 49)
+        self.assertAlmostEqual(d["horizontes"][0]["flechas"][0][2], 270)
         for h in d["horizontes"]:
             self.assertEqual([z["capa"] for z in h["zonas"]], ["prioritaria", "amplia", "iamsar"])
             raiz = ET.fromstring(h["gpx"])

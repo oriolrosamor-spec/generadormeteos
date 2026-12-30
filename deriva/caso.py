@@ -49,7 +49,7 @@ class Serie:
     def es_constante(self):
         return len(self.datos) == 1
 
-    def en(self, tiempos, desde=False):
+    def cubrir(self, tiempos, desde=False):
         """(este, norte) en nudos del flujo en cada instante UTC."""
         u, v = componentes(np.array([d[1] + (180 if desde else 0) for d in self.datos], float),
                            np.array([d[2] for d in self.datos], float))
@@ -64,7 +64,18 @@ class Serie:
         return np.interp(t, ts, u), np.interp(t, ts, v)
 
 
-CALMA = Serie.constante(0, 0)
+def flujo(fuente, tiempos, desde=False):
+    """Función (i, lat, lon) -> (este, norte) en nudos en el instante `tiempos[i]`."""
+    if fuente is None:
+        return lambda i, lat, lon: (0.0, 0.0)
+    if isinstance(fuente, Serie):
+        u, v = fuente.cubrir(tiempos, desde)
+        return lambda i, lat, lon: (u[i], v[i])
+
+    def en_campo(i, lat, lon):
+        u, v = fuente.en(tiempos[i], lat, lon)
+        return (float(u[0]), float(v[0])) if np.ndim(lat) == 0 else (u, v)
+    return en_campo
 
 
 @dataclass(frozen=True)
@@ -144,7 +155,7 @@ class Caso:
     lon: float
     hora: datetime
     objetos: tuple = ("persona",)
-    viento: Serie | None = None
+    viento: Serie | None = None         # o un Campo de `datos`
     corriente: Serie | None = None      # corriente TOTAL: marina + marea + arrastre del viento
     hora_hasta: datetime | None = None  # si la hora es incierta, o llegada en una derrota
     lat_hasta: float | None = None      # fin de la derrota (última posición conocida en línea)

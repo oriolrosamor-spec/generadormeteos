@@ -7,7 +7,8 @@ const ESTILO = {
   prioritaria: { color: "#16222b", weight: 4, fill: false },
   iamsar: { color: "#6a4ce2", weight: 2.5, dashArray: "7 6", fill: false },
 };
-const CAPAS = { celdas: "Mapa de probabilidad", prioritaria: "Zona prioritaria", amplia: "Zona amplia", iamsar: "Área IAMSAR y dátums" };
+const CAPAS = { celdas: "Mapa de probabilidad", prioritaria: "Zona prioritaria", amplia: "Zona amplia", iamsar: "Área IAMSAR y dátums",
+  viento: "Viento", corriente: "Corriente" };
 const visibles = new Set(Object.keys(CAPAS));
 let resultado = null, elegido = 0, marca = null;
 
@@ -193,17 +194,27 @@ function mostrar(encuadrar) {
   }));
   mapa.invalidateSize();
   $("#titulo").textContent = `${h.etiqueta} · ${utc(h.instante, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} UTC`;
+  const dato = (nombre, sentido, [dir, kt], dec) => {
+    const p = nodo("p", `${nombre} en la zona: `);
+    p.append(nodo("b", kt < 0.05 ? "nulo" : `${sentido} ${String(Math.round(dir) % 360).padStart(3, "0")}° · ${cifra(kt, dec)} kt`));
+    return [p, nodo("small", resultado.fuentes[nombre][0].toUpperCase() + resultado.fuentes[nombre].slice(1))];
+  };
+  $("#ambiente").replaceChildren(...dato("Viento", "desde", h.viento, 0), ...dato("Corriente", "hacia", h.corriente, 1));
   $("#zonas").replaceChildren(...h.zonas.map(tarjeta));
   const textos = [...resultado.avisos];
   if (h.varadas >= 0.005) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad está ya en la costa a las ${h.etiqueta}.`);
   $("#avisos").replaceChildren(...textos.map(t => nodo("p", "⚠ " + t)));
-  const hay = new Set([...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
+  const hay = new Set(["viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
   $("#escala").hidden = !hay.has("celdas");
   $("#capas").replaceChildren(...Object.entries(CAPAS).filter(([c]) => hay.has(c)).map(([c, t]) => {
     const l = nodo("label"), i = document.createElement("input");
     i.type = "checkbox"; i.checked = visibles.has(c);
     i.onchange = () => { i.checked ? visibles.add(c) : visibles.delete(c); dibujar(h); };
-    l.append(i); if (c !== "celdas") l.append(nodo("span", null, "muestra " + c)); l.append(t);
+    l.append(i);
+    if (c === "viento" || c === "corriente") {
+      const m = nodo("span", null, "muestra simbolo"); m.innerHTML = c === "viento" ? barba(15, 90) : flecha(0.5, 90); l.append(m);
+    } else if (c !== "celdas") l.append(nodo("span", null, "muestra " + c));
+    l.append(t);
     return l;
   }));
   dibujar(h);
@@ -223,6 +234,32 @@ function tarjeta(z) {
   d.append(nodo("summary", "Vértices"), ol, b);
   t.append(d);
   return t;
+}
+
+/* Símbolos: solo reciben números, así que el SVG es seguro como HTML. */
+const svg = (giro, d, color) => `<svg viewBox="-20 -20 40 40" width="40" height="40"><g transform="rotate(${+giro})" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+  `<path d="${d}" stroke="#fff" stroke-width="5" opacity=".8"/><path d="${d}" stroke="${color}" stroke-width="2"/></g></svg>`;
+function barba(kt, desde) {
+  // Convenio del hemisferio norte: el asta apunta a donde nace el viento. Banderín 50, barba 10, media 5 kt.
+  let n = Math.round(kt / 5) * 5, y = -18, d = "M0 0V-18";
+  if (!n) return svg(0, "M-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "#16222b");
+  for (; n >= 50; n -= 50, y += 6) d += `M0 ${y}L9 ${y + 2}L0 ${y + 5}`;
+  for (; n >= 10; n -= 10, y += 4) d += `M0 ${y}L9 ${y - 3}`;
+  if (n) { if (y === -18) y += 4; d += `M0 ${y}L5 ${y - 1.6}`; }
+  return svg(desde, d, "#16222b");
+}
+function flecha(kt, hacia) {
+  const l = Math.min(6 + kt * 12, 18);
+  return svg(hacia, `M0 ${l}V${-l}M-5 ${-l + 6}L0 ${-l}L5 ${-l + 6}`, "#0f4a96");
+}
+function simbolos(h) {
+  const poner = (la, lo, html, texto) => L.marker([la, lo], { icon: L.divIcon({ html, className: "", iconSize: [40, 40] }), keyboard: false })
+    .bindTooltip(texto).addTo(capa);
+  const g = v => String(Math.round(v) % 360).padStart(3, "0") + "°";
+  for (const [la, lo, vd, vk, cd, ck] of h.flechas) {
+    if (visibles.has("viento")) poner(la, lo, barba(vk, vd), `Viento desde ${g(vd)} · ${cifra(vk)} kt`);
+    if (visibles.has("corriente") && ck != null && ck >= 0.05) poner(la, lo, flecha(ck, cd), `Corriente hacia ${g(cd)} · ${cifra(ck, 1)} kt`);
+  }
 }
 
 function dibujar(h) {
@@ -249,6 +286,7 @@ function dibujar(h) {
         .bindTooltip(`Dátum · ${z.nombre}`).addTo(capa);
     }
   }
+  simbolos(h);
   marcar(...resultado.lkp);
   if (resultado.hasta) L.polyline([resultado.lkp, resultado.hasta], { color: "#dc3c3d", weight: 3 }).bindTooltip("Derrota").addTo(capa);
 }

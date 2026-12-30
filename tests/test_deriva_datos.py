@@ -1,0 +1,137 @@
+"""Datos automáticos del motor de deriva, sin red. python -m unittest tests.test_deriva_datos"""
+import importlib.util
+import sys
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+if importlib.util.find_spec("opendrift") is None:
+    raise unittest.SkipTest("Falta OpenDrift: pip install -r deriva/requirements.txt")
+
+import numpy as np
+
+from deriva import Ajustes, Caso, Serie, calcular, datos, iamsar, montecarlo
+from deriva.geo import a_plano
+
+HORA = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+T0 = HORA.replace(tzinfo=None)
+LAT, LON = 38.5, 5.5
+MEDIO = Ajustes(horizontes_h=(24,), particulas=1000, error_viento_kt=0, error_corriente_kt=0, error_posicion_mn=0)
+
+
+def campo(u, v, horas=30, desde=-1, nombre="prueba"):
+    """u y v: funciones de (hora, lat, lon) en nudos."""
+    tiempos = tuple(T0 + timedelta(hours=h) for h in range(desde, horas + 1))
+    lats, lons = np.arange(36, 42.01, 0.25), np.arange(3, 9.01, 0.25)
+    h, la, lo = np.meshgrid(np.arange(desde, horas + 1.0), lats, lons, indexing="ij")
+    return datos.Campo(nombre, T0, tiempos, lats, lons, u(h, la, lo) + 0 * h, v(h, la, lo) + 0 * h)
+
+
+class Interpolacion(unittest.TestCase):
+    def test_exacta_en_un_campo_lineal(self):
+        c = campo(lambda h, la, lo: h + 2 * la, lambda h, la, lo: lo)
+        u, v = c.en(T0 + timedelta(hours=5, minutes=30), np.array([38.1, 40.6]), np.array([4.33, 8.9]))
+        np.testing.assert_allclose(u, [5.5 + 76.2, 5.5 + 81.2])
+        np.testing.assert_allclose(v, [4.33, 8.9])
+
+    def test_fuera_de_hora_falla(self):
+        with self.assertRaises(datos.SinDatos):
+            campo(lambda h, *_: h, lambda h, *_: h).en(T0 + timedelta(hours=31), LAT, LON)
+
+    def test_relevo_gradual(self):
+        fino = campo(lambda h, *_: 10, lambda h, *_: 0, horas=12)
+        r = datos.Relevo(fino, campo(lambda h, *_: 20, lambda h, *_: 0))
+        for h, esperado in ((0, 10), (6, 10), (9, 15), (12, 20), (20, 20)):
+            self.assertAlmostEqual(float(r.en(T0 + timedelta(hours=h), LAT, LON)[0][0]), esperado, msg=h)
+        self.assertAlmostEqual(float(r.en(T0, 45.0, LON)[0][0]), 20)  # fuera del modelo fino
+
+    def test_tierra_toma_el_mar_mas_proximo(self):
+        m = np.full((1, 2, 3, 3), np.nan)
+        m[..., 0] = 7
+        self.assertTrue((datos._rellenar(m) == 7).all())
+        with self.assertRaises(datos.SinDatos):
+            datos._rellenar(np.full((1, 2, 3, 3), np.nan))
+
+
+class EnElMotor(unittest.TestCase):
+    def test_campo_uniforme_da_lo_mismo_que_a_mano(self):
+        a_mano = Caso(LAT, LON, HORA, "persona", Serie.constante(270, 20), Serie.constante(0, 0.5), ajustes=MEDIO)
+        auto = Caso(LAT, LON, HORA, "persona", campo(lambda *_: 20, lambda *_: 0), campo(lambda *_: 0, lambda *_: 0.5),
+                    ajustes=MEDIO)
+        for metodo in (montecarlo, iamsar):
+            a, b = (metodo.calcular(c)[24]["persona"] for c in (a_mano, auto))
+            if metodo is montecarlo:
+                np.testing.assert_allclose(a[:2], b[:2], atol=1e-4)
+            else:
+                np.testing.assert_allclose(a["datums"], b["datums"], atol=1e-6)
+
+    def test_la_corriente_cambia_con_el_sitio(self):
+        # u = 0,5 · x (en grados desde LON + 1): solución exponencial conocida.
+        k = 0.05 * 60 * np.cos(np.radians(LAT))  # nudos por grado -> 0,05 por hora
+        c = Caso(LAT, LON, HORA, "boya de deriva", None, campo(lambda h, la, lo: k * (lo - LON + 1), lambda *_: 0),
+                 ajustes=MEDIO)
+        esperado = 60 * np.cos(np.radians(LAT)) * (np.exp(0.05 * 24) - 1)
+        x, _ = a_plano(*montecarlo.calcular(c)[24]["boya de deriva"][:2], LAT, LON)
+        self.assertAlmostEqual(np.median(x) / esperado, 1, delta=0.02)
+        self.assertAlmostEqual(iamsar.calcular(c)[24]["boya de deriva"]["deriva_mn"] / esperado, 1, delta=0.02)
+
+    def test_resultado_dice_de_donde_salen(self):
+        c = Caso(LAT, LON, HORA, "persona", campo(lambda *_: 20, lambda *_: 0), Serie.constante(90, 0.5), ajustes=MEDIO)
+        r = calcular(c)
+        self.assertIn("prueba", r.fuentes()["Viento"])
+        self.assertEqual(r.fuentes()["Corriente"], "a mano")
+        np.testing.assert_allclose(r.horizontes[0].viento, (270, 20), atol=1e-6)
+        np.testing.assert_allclose(r.horizontes[0].corriente, (90, 0.5), atol=1e-6)
+
+
+class Completar(unittest.TestCase):
+    caso = Caso(LAT, LON, HORA, ajustes=MEDIO)
+
+    def con(self, respuestas, caso=None):
+        def descargar(modelo, variables, *_):
+            r = respuestas.get((modelo.clave, variables))
+            if isinstance(r, Exception):
+                raise r
+            return r
+        with mock.patch.object(datos, "descargar", descargar):
+            return datos.completar(caso or self.caso)
+
+    def test_todo_disponible(self):
+        w, c = campo(lambda *_: 20, lambda *_: 0), campo(lambda *_: 0.5, lambda *_: 0)
+        todo = {(datos.AROME.clave, datos.VIENTO): w, (datos.ECMWF.clave, datos.VIENTO): w,
+                (datos.SMOC.clave, datos.CORRIENTE): c, (datos.ECMWF.clave, datos.CORRIENTE): c}
+        caso, avisos = self.con(todo)
+        self.assertIsInstance(caso.viento, datos.Relevo)
+        self.assertEqual(avisos, [])
+        todo[datos.ECMWF.clave, datos.CORRIENTE] = campo(lambda *_: -0.5, lambda *_: 0)
+        self.assertIn("difieren 1,0 kt", self.con(todo)[1][0])
+
+    def test_sin_red_no_calcula_en_calma(self):
+        with self.assertRaisesRegex(datos.SinDatos, "viento"):
+            self.con({(m.clave, v): OSError() for m in (datos.AROME, datos.ECMWF, datos.SMOC)
+                      for v in (datos.VIENTO, datos.CORRIENTE)})
+
+    def test_si_no_llega_al_final_avisa(self):
+        corto = campo(lambda *_: 1, lambda *_: 0, horas=10)
+        with self.assertRaisesRegex(datos.SinDatos, "no cubren"):
+            self.con({(datos.ECMWF.clave, datos.VIENTO): corto, (datos.SMOC.clave, datos.CORRIENTE): corto})
+
+    def test_lo_puesto_a_mano_manda(self):
+        s = Serie.constante(0, 0)
+        c = Caso(LAT, LON, HORA, viento=s, corriente=s, ajustes=MEDIO)
+        self.assertIs(datos.completar(c)[0], c)
+
+    def test_caso_antiguo(self):
+        with self.assertRaisesRegex(datos.SinDatos, "6 días"):
+            datos.completar(Caso(LAT, LON, HORA - timedelta(days=20), ajustes=MEDIO))
+
+    def test_no_se_pide_la_posicion(self):
+        cajas = {datos._caja(datos.SMOC, la, lo) for la in (39.01, 39.5, 39.99) for lo in (2.01, 2.99)}
+        self.assertEqual(len(cajas), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

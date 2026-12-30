@@ -6,7 +6,8 @@ import numpy as np
 
 from . import iamsar, montecarlo
 from .areas import Zona, mapa_probabilidad, rectangulo_de_particulas
-from .geo import texto_posicion
+from .caso import flujo
+from .geo import rumbo, texto_posicion
 
 
 @dataclass
@@ -19,6 +20,8 @@ class Horizonte:
     varadas: float = 0.0                        # fracción de partículas en la costa
     por_objeto: dict = field(default_factory=dict)  # {objeto: (prioritaria, amplia)}
     iamsar: dict = field(default_factory=dict)      # {objeto: resultado del método manual}
+    viento: tuple = (0.0, 0.0)                      # (desde, nudos) en el centro de la zona
+    corriente: tuple = (0.0, 0.0)                   # (hacia, nudos)
 
 
 @dataclass
@@ -51,24 +54,52 @@ class Resultado:
                                       "geometry": {"type": "Point", "coordinates": [lon, lat]}})
         return {"type": "FeatureCollection", "features": elementos}
 
+    def fuentes(self):
+        """{'Viento': de dónde sale, 'Corriente': ...}"""
+        def una(f):
+            if f is None:
+                return "sin datos"
+            return f"{f.nombre}, pasada {f.pasada:%d/%m %H} UTC" if hasattr(f, "pasada") else "a mano"
+        return {"Viento": una(self.caso.viento), "Corriente": una(self.caso.corriente)}
+
     def texto(self):
         a = self.caso.ajustes
         signo = "-" if a.hacia_atras else "+"
         lineas = [f"Última posición: {texto_posicion(self.caso.lat, self.caso.lon)} · {self.caso.t0:%d/%m/%Y %H:%M} UTC",
                   f"Objeto: {', '.join(self.caso.objetos)}"]
+        lineas += [f"{nombre}: {fuente}" for nombre, fuente in self.fuentes().items()]
         for h in self.horizontes:
-            lineas.append(f"\n{signo}{h.horas:g} h · {h.instante:%d/%m %H:%M} UTC")
+            lineas.append(f"\n{signo}{h.horas:g} h · {h.instante:%d/%m %H:%M} UTC"
+                          f" · viento {h.viento[0]:03.0f}°/{h.viento[1]:.0f} kt"
+                          f" · corriente {h.corriente[0]:03.0f}°/{h.corriente[1]:.1f} kt")
             for nombre, zona in (("Prioritaria", h.prioritaria), ("Amplia", h.amplia)):
                 if zona:
                     lineas.append(f"  {nombre:<12}{_describir(zona)}")
             for objeto, r in h.iamsar.items():
                 lineas.append(f"  {'IAMSAR':<12}{_describir(r['zona'])} · {objeto} · E {r['error_probable_mn']:.1f} mn")
-            if h.varadas:
+            if h.varadas >= 0.005:
                 lineas.append(f"  En la costa: {h.varadas:.0%}")
         formula = "E = √(De²+X²+Y²), Manual SAR II" if a.formula_error == "manual" else "E = De + X, SARMAP"
         if "iamsar" in a.metodos and not self.caso.es_derrota:
             lineas.append(f"\nÁrea IAMSAR: {formula} · factor de seguridad {a.fs:g} · error de deriva {a.error_deriva:.1%}")
         return "\n".join(lineas + [f"AVISO: {x}" for x in self.avisos])
+
+
+def flechas(caso, horizonte, lado=7):
+    """[(lat, lon, viento desde, nudos, corriente hacia, nudos)] en una malla sobre la zona.
+    En tierra la corriente es None."""
+    from opendrift.readers.reader_global_landmask import get_mask
+    zonas = [z for z in (horizonte.amplia, *(r["zona"] for r in horizonte.iamsar.values())) if z]
+    lats, lons = np.array([v for z in zonas for v in z.vertices]).T
+    # Los centros de las celdas de un recuadro algo mayor que la zona.
+    ejes = [c.min() + (c.max() - c.min()) * (np.linspace(-0.1, 1.1, 2 * lado + 1)[1::2]) for c in (lats, lons)]
+    la, lo = (m.ravel() for m in np.meshgrid(*ejes, indexing="ij"))
+    wu, wv = (np.broadcast_to(c, la.shape) for c in flujo(caso.viento, [horizonte.instante], True)(0, la, lo))
+    cu, cv = (np.broadcast_to(c, la.shape) for c in flujo(caso.corriente, [horizonte.instante])(0, la, lo))
+    tierra = get_mask().contains_many(lo, la)
+    return [(float(la[i]), float(lo[i]), rumbo(-wu[i], -wv[i]), float(np.hypot(wu[i], wv[i])),
+             *((None, None) if tierra[i] else (rumbo(cu[i], cv[i]), float(np.hypot(cu[i], cv[i])))))
+            for i in range(len(la))]
 
 
 def _describir(z):
@@ -92,6 +123,10 @@ def calcular(caso):
             h.amplia = rectangulo_de_particulas(lat, lon, a.poc_amplia)
             h.celdas = mapa_probabilidad(lat, lon)
             h.varadas = float(varada.mean())
+        for nombre, campo in (("viento", caso.viento), ("corriente", caso.corriente)):
+            if hasattr(campo, "dentro") and not np.all(campo.dentro(lat, lon)):
+                avisos.append(f"Parte de la deriva sale de la zona con datos de {nombre}: "
+                              "ahí se ha usado el valor del borde")
     if "iamsar" in a.metodos and not caso.es_derrota:
         manual = iamsar.calcular(caso)
         for h in horizontes:
@@ -100,6 +135,12 @@ def calcular(caso):
                 for objeto, r in h.iamsar.items():
                     lat, lon, _ = nubes[h.horas][objeto]
                     r["zona"] = replace(r["zona"], poc=float(r["zona"].contiene(lat, lon).mean()))
+    for h in horizontes:
+        zona = h.prioritaria or next(iter(h.iamsar.values()))["zona"]
+        u, v = flujo(caso.viento, [h.instante], True)(0, zona.lat, zona.lon)
+        h.viento = rumbo(-u, -v) if u or v else 0.0, float(np.hypot(u, v))
+        u, v = flujo(caso.corriente, [h.instante])(0, zona.lat, zona.lon)
+        h.corriente = rumbo(u, v) if u or v else 0.0, float(np.hypot(u, v))
     if horizontes[-1].varadas > 0.05:
         avisos.append(f"A las {horizontes[-1].horas:g} h, el {horizontes[-1].varadas:.0%} de las partículas está en la costa: "
                       "incluir búsqueda por tierra")

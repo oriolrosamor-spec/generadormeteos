@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 
 from . import Ajustes, Caso, Serie, calcular
+from .datos import completar
 from .geo import leer_coordenada
 from .objetos import NOMBRES
 
@@ -22,15 +23,17 @@ def main():
     p.add_argument("lon", type=leer_coordenada)
     p.add_argument("hora", type=lambda t: datetime.fromisoformat(t).replace(tzinfo=timezone.utc), help="hora UTC")
     p.add_argument("--objeto", action="append", help="; ".join(NOMBRES))
-    p.add_argument("--viento", type=_serie, help="DESDE/nudos")
-    p.add_argument("--corriente", type=_serie, help="HACIA/nudos")
+    p.add_argument("--viento", type=_serie, help="DESDE/nudos; si falta, automático")
+    p.add_argument("--corriente", type=_serie, help="HACIA/nudos; si falta, automática")
     p.add_argument("--horas", type=float, nargs="+", default=Ajustes.horizontes_h)
     p.add_argument("--atras", action="store_true", help="de dónde pudo venir")
     p.add_argument("--geojson", help="fichero de salida para el mapa")
     a = p.parse_args()
     try:
-        r = calcular(Caso(a.lat, a.lon, a.hora, tuple(a.objeto or ["persona"]), a.viento, a.corriente,
-                          ajustes=Ajustes(horizontes_h=tuple(a.horas), hacia_atras=a.atras)))
+        caso, avisos = completar(Caso(a.lat, a.lon, a.hora, tuple(a.objeto or ["persona"]), a.viento, a.corriente,
+                                      ajustes=Ajustes(horizontes_h=tuple(a.horas), hacia_atras=a.atras)))
+        r = calcular(caso)
+        r.avisos[:0] = avisos
     except ValueError as e:
         p.error(str(e))
     print(r.texto())

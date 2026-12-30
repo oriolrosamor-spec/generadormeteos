@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import numpy as np
 
-from .caso import CALMA
+from .caso import flujo
 from .geo import KT, a_geo
 from .objetos import propiedades
 
@@ -37,7 +37,6 @@ def _modelo(caso, rng, total):
 
 def calcular(caso):
     """Posiciones de las partículas: {horizonte: {objeto: (lat, lon, varada)}}."""
-    from opendrift.readers import reader_timeseries
     a = caso.ajustes
     rng = np.random.default_rng(a.semilla)
     variantes = [(obj, p) for obj in caso.objetos for p in propiedades(obj, a.abatimientos)]
@@ -50,12 +49,7 @@ def calcular(caso):
     np.random.seed(a.semilla)
     try:
         o = _modelo(caso, rng, total)
-        rejilla, dentro = _rejilla(caso)
-        wu, wv = (caso.viento or CALMA).en(dentro, desde=True)
-        cu, cv = (caso.corriente or CALMA).en(dentro)
-        o.add_reader(reader_timeseries.Reader({
-            "time": rejilla, "x_wind": wu * KT, "y_wind": wv * KT,
-            "x_sea_water_velocity": cu * KT, "y_sea_water_velocity": cv * KT}))
+        o.add_reader(_lector(caso))
         if not a.costa:
             o.set_config("environment:constant:land_binary_mask", 0)
         # Hacia atrás no se puede «varar»: el objeto estaba a flote antes de llegar.
@@ -89,14 +83,35 @@ def calcular(caso):
     return _extraer(o, caso, grupos)
 
 
-def _rejilla(caso):
-    """Instantes para OpenDrift, con margen a ambos lados porque avanza por horas enteras,
-    y los mismos recortados al caso: en el margen se mantiene el dato del extremo."""
+def _lector(caso):
+    """Viento y corriente del caso, en el punto y el instante que pida OpenDrift."""
+    from opendrift.readers.basereader.continuous import ContinuousReader
     ini, fin = sorted((caso.t0, caso.instante(caso.ajustes.horizontes_h[-1])))
-    hora, paso = timedelta(hours=1), timedelta(minutes=caso.ajustes.paso_min)
-    n = int(np.ceil((fin - ini + 3 * hora) / paso))
-    rejilla = [ini - hora + paso * i for i in range(n + 1)]
-    return rejilla, [min(max(t, ini), fin) for t in rejilla]
+    fuentes = {"wind": (caso.viento, True), "sea_water_velocity": (caso.corriente, False)}
+    for fuente, desde in fuentes.values():
+        flujo(fuente, [ini, fin], desde)  # falla ya si una serie no cubre el caso
+
+    class Lector(ContinuousReader):
+        def __init__(self):
+            self.variables = [f"{eje}_{n}" for n in fuentes for eje in "xy"]
+            self.proj4 = "+proj=latlong"
+            self.xmin, self.xmax, self.ymin, self.ymax = -180, 180, -90, 90
+            self.start_time = self.end_time = self.time_step = None
+            self.name = "caso"
+            super().__init__()
+
+        def get_variables(self, pedidas, time=None, x=None, y=None, z=None):
+            # OpenDrift avanza por horas enteras: en el margen se mantiene el extremo.
+            t = min(max(time, ini), fin)
+            salida = {"time": time, "x": x, "y": y, "z": z}
+            for nombre, (fuente, desde) in fuentes.items():
+                if f"x_{nombre}" in pedidas or f"y_{nombre}" in pedidas:
+                    u, v = flujo(fuente, [t], desde)(0, y, x)
+                    salida[f"x_{nombre}"] = u * KT * np.ones(np.shape(x))
+                    salida[f"y_{nombre}"] = v * KT * np.ones(np.shape(x))
+            return salida
+
+    return Lector()
 
 
 def _arrastrar(m):

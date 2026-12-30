@@ -13,9 +13,10 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ..caso import Ajustes, Caso, Serie
+from ..datos import completar
 from ..geo import leer_posicion, texto_posicion
 from ..gpx import gpx
-from ..motor import calcular
+from ..motor import calcular, flechas
 from ..objetos import NOMBRES, tabla
 
 ESTATICO = Path(__file__).parent / "estatico"
@@ -47,8 +48,8 @@ class Entrada(BaseModel):
     posicion: str
     hora: datetime
     objetos: list[str]
-    viento: tuple[float, float] | None = None      # (desde, nudos)
-    corriente: tuple[float, float] | None = None   # (hacia, nudos)
+    viento: tuple[float, float] | None = None      # (desde, nudos); si falta, automático
+    corriente: tuple[float, float] | None = None   # (hacia, nudos); si falta, automática
     hora_hasta: datetime | None = None
     posicion_hasta: str | None = None
     ajustes: dict = {}
@@ -110,9 +111,10 @@ def _zona(nombre, capa, z):
 
 @app.post("/api/calcular")
 def calcular_caso(entrada: Entrada):
-    caso = entrada.caso()
+    caso, avisos = completar(entrada.caso())
     with TURNO:
         r = calcular(caso)
+    r.avisos[:0] = avisos
     signo = "-" if caso.ajustes.hacia_atras else "+"
     horizontes = []
     for h in r.horizontes:
@@ -123,10 +125,11 @@ def calcular_caso(entrada: Entrada):
                           "error": m["error_probable_mn"]})
         horizontes.append({
             "etiqueta": f"{signo}{h.horas:g} h", "instante": h.instante.isoformat() + "Z", "varadas": h.varadas,
-            "zonas": zonas, "gpx": gpx(h, signo),
+            "viento": h.viento, "corriente": h.corriente, "zonas": zonas,
+            "flechas": flechas(caso, h), "gpx": gpx(h, signo),
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None,
-            "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto()}
+            "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes()}
 
 
 @app.get("/")
