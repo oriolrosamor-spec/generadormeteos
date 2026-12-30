@@ -67,8 +67,11 @@ def _modelo(caso, rng, total):
     return LeewayConError(loglevel=logging.ERROR)
 
 
-def calcular(caso):
-    """Posiciones de las partículas: {horizonte: {objeto: (lat, lon, varada)}}."""
+def calcular(caso, nacer=None):
+    """Posiciones de las partículas: {horizonte: {objeto: (lat, lon, varada)}}.
+
+    Si la hora es incierta o hay derrota, añade a `nacer` los marcos de `_nacer`.
+    """
     a = caso.ajustes
     rng = np.random.default_rng(a.semilla)
     variantes = [(obj, p) for obj in caso.objetos for p in propiedades(obj, a.abatimientos)]
@@ -108,11 +111,17 @@ def calcular(caso):
         signo = -1 if a.hacia_atras else 1
         fin = caso.instante(a.horizontes_h[-1])
         horas = int(np.ceil(abs(fin - caso.t0) / timedelta(hours=1)))
-        o.run(duration=timedelta(hours=horas), time_step=signo * a.paso_min * 60, time_step_output=3600,
+        o.run(duration=timedelta(hours=horas), time_step=signo * a.paso_min * 60, time_step_output=_salida_s(caso),
               export_variables=["lon", "lat", "status"])
     finally:
         np.random.set_state(estado)
-    return _extraer(o, caso, grupos)
+    return _extraer(o, caso, grupos, [] if nacer is None else nacer)
+
+
+def _salida_s(caso):
+    """Cada hora; si se sueltan a lo largo del tiempo, cada cuarto de hora más o menos, para verlas nacer."""
+    paso = caso.ajustes.paso_min * 60
+    return 3600 if caso.t1 == caso.t0 or 3600 % paso else max(1, 900 // paso) * paso
 
 
 def _lector(caso):
@@ -154,11 +163,27 @@ def _arrastrar(m):
     return np.take_along_axis(m, ultimo, axis=1)
 
 
-def _extraer(o, caso, grupos):
+def _nacer(caso, s, lat, lon, marcos=36, lotes=14):
+    """[(instante, lat, lon, lote)] desde la primera hora posible: en cada marco, solo las partículas ya soltadas."""
+    nace = np.argmax(~np.isnan(lat), axis=1)
+    lote = (nace / max(nace.max(), 1) * (lotes - 1)).astype(int)
+    cerca = [h for h in caso.ajustes.horizontes_h if h <= 6] or [caso.ajustes.horizontes_h[0]]
+    fin = (caso.instante(cerca[-1]) - caso.t0) / timedelta(hours=1)
+    salida = []
+    for j in np.unique(np.linspace(0, min(np.searchsorted(s, fin), len(s) - 1), marcos).astype(int)):
+        ya = nace <= j
+        if ya.any():
+            salida.append((caso.t0 + timedelta(hours=float(s[j])), lat[ya, j], lon[ya, j], lote[ya]))
+    return salida
+
+
+def _extraer(o, caso, grupos, nacer):
     r = o.result.transpose("trajectory", "time")
     t = (r.time.values.astype("datetime64[s]") - np.datetime64(caso.t0, "s")).astype(float) / 3600
     s = np.abs(t)
     lat, lon, estado = (_arrastrar(r[v].values.astype(float)) for v in ("lat", "lon", "status"))
+    if caso.t1 > caso.t0:
+        nacer += _nacer(caso, s, lat, lon)
     nombres = list(o.status_categories)
     if "missing_data" in nombres and (estado == nombres.index("missing_data")).any():
         raise RuntimeError("OpenDrift se quedó sin datos de viento o corriente en parte del cálculo")

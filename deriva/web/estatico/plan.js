@@ -260,7 +260,28 @@ function resumen(r) {
   a /= s; b /= s;
   return { la: a, lo: b, sla: Math.sqrt(aa / s - a * a), slo: Math.sqrt(bb / s - b * b), r };
 }
+/** Derrota u hora incierta: los marcos vienen calculados, desde la primera hora posible. */
+function prepararNacimiento() {
+  const n = resultado.nacimiento, fin = Date.parse(n.marcos.at(-1).t);
+  // Solo llega a las primeras horas; más allá, la vista normal del horizonte.
+  if (Date.parse(resultado.horizontes[elegido].instante) > fin + 9e5) return null;
+  const marcos = n.marcos.map(m => ({ t: Date.parse(m.t), valores: m.valores })), t0 = Date.parse(resultado.caso.inicio);
+  return { horizonte: elegido, de: resultado, marcos, r: n, t: t0, t0, t1: Date.parse(resultado.horizontes[elegido].instante) };
+}
+function escenaNacimiento() {
+  const { marcos, r, t } = deriva, i = marcos.findIndex(m => m.t >= t), B = marcos.at(i), A = marcos[Math.max(0, i - 1)];
+  const f = B.t > A.t ? Math.min(1, Math.max(0, (t - A.t) / (B.t - A.t))) : 1, valores = A.valores.map((v, k) => mitad(v, B.valores[k], f));
+  deriva.pico = Math.max(...valores) / 1000 * r.maximo;
+  const van = [], ultima = Date.parse(resultado.caso.ultima);
+  if (resultado.hasta && t <= ultima) {
+    const [[a, b], [c, d]] = [resultado.lkp, resultado.hasta], g = (t - deriva.t0) / (ultima - deriva.t0);
+    van.push({ nombre: "Aquí iría a esta hora", aerea: false, lat: mitad(a, c, g), lon: mitad(b, d, g), rumbo: Math.atan2((d - b) * Math.cos(a * Math.PI / 180), c - a), buscando: false });
+  }
+  return { r: { ...r, valores }, sinZonas: true, van, giro: 0,
+    nota: "La probabilidad nace a lo largo de la ruta según la hora posible, y desde ahí deriva y se extiende." };
+}
 function prepararDeriva() {
+  if (resultado.nacimiento) return prepararNacimiento();
   const hs = resultado.horizontes.slice(0, elegido + 1);
   if (resultado.hasta || hs.some(h => !h.relieve)) return null;
   const pasos = hs.map(h => ({ ...resumen(h.relieve), t: Date.parse(h.instante) })), p = pasos[0], ini = Date.parse(resultado.caso.inicio);
@@ -287,6 +308,7 @@ function escenaDeriva() {
   if (!en3d || !resultado || plan) return null;
   deriva ??= prepararDeriva();
   if (!deriva || $("#tiempo").value >= 1000) return null;   // al final, la vista normal del horizonte
+  if (deriva.marcos) return escenaNacimiento();
   const { pasos, r, t } = deriva, atras = deriva.t1 < deriva.t0 ? -1 : 1;
   const k = Math.max(1, pasos.findIndex(p => (p.t - t) * atras >= 0)), A = pasos[k - 1], B = pasos[k], f = (t - A.t) / (B.t - A.t);
   const la = mitad(A.la, B.la, f), lo = mitad(A.lo, B.lo, f), sla = mitad(A.sla, B.sla, f), slo = mitad(A.slo, B.slo, f);

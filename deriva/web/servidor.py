@@ -119,19 +119,29 @@ def _zona(nombre, capa, z):
             "vertices": z.vertices, "vertices_texto": [texto_posicion(*v) for v in z.vertices]}
 
 
-def _relieve(r):
+def _relieve(r, maximo=None):
     """Densidad en milésimas del máximo y tierra (1) o mar (0) en cada punto."""
     if r is None:
         return None
     from opendrift.readers.reader_global_landmask import get_mask
     lats, lons = r.centros
     lo, la = np.meshgrid(lons, lats)
-    maximo = float(r.densidad.max())
+    maximo = maximo or float(r.densidad.max())
     tierra = np.asarray(get_mask().contains_many(lo.ravel(), la.ravel()))
     return {"sur": r.sur, "norte": r.norte, "oeste": r.oeste, "este": r.este, "maximo": maximo,
             "filas": r.densidad.shape[0], "columnas": r.densidad.shape[1],
             "valores": np.rint(r.densidad.ravel() / maximo * 1000).astype(int).tolist(),
             "tierra": "".join("1" if t else "0" for t in tierra)}
+
+
+def _nacimiento(marcos):
+    """Los relieves de una derrota, en milésimas del máximo de todos y con la malla una sola vez."""
+    if not marcos:
+        return None
+    maximo = max(float(r.densidad.max()) for _, r in marcos)
+    return {**_relieve(marcos[0][1], maximo), "valores": None,
+            "marcos": [{"t": t.isoformat() + "Z", "valores": np.rint(r.densidad.ravel() / maximo * 1000).astype(int).tolist()}
+                       for t, r in marcos]}
 
 
 @app.post("/api/calcular")
@@ -158,8 +168,8 @@ def calcular_caso(entrada: Entrada):
     return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),
-            "calidad": valorar(caso, campos, entrada.experiencia), "sugerencia": sugerir(caso, campos, entrada.experiencia),
-            "caso": {"inicio": caso.t0.isoformat() + "Z", "abatimientos": caso.ajustes.abatimientos, **r.fuentes_sru(),
+            "nacimiento": _nacimiento(r.nacimiento), "calidad": valorar(caso, campos, entrada.experiencia), "sugerencia": sugerir(caso, campos, entrada.experiencia),
+            "caso": {"inicio": caso.t0.isoformat() + "Z", "ultima": caso.t1.isoformat() + "Z", "abatimientos": caso.ajustes.abatimientos, **r.fuentes_sru(),
                      "error_deriva": caso.ajustes.error_deriva, "fs": caso.ajustes.fs, "error_posicion": caso.ajustes.x_mn}}
 
 

@@ -5,7 +5,7 @@ from datetime import datetime
 import numpy as np
 
 from . import iamsar, montecarlo
-from .areas import Relieve, Zona, mapa_probabilidad, rectangulo_de_particulas, relieve
+from .areas import Relieve, Zona, cresta, mapa_probabilidad, rectangulo_de_particulas, relieve
 from .caso import Conjunto, combinaciones, flujo
 from .geo import rumbo, texto_posicion
 from .unidades import distancia
@@ -38,6 +38,7 @@ class Resultado:
     caso: object
     horizontes: list
     avisos: list
+    nacimiento: list = field(default_factory=list)  # [(instante, Relieve)] mientras se van soltando
 
     def geojson(self):
         """Capas listas para el mapa. Las coordenadas van en orden longitud, latitud."""
@@ -128,7 +129,8 @@ def calcular(caso):
     a = caso.ajustes
     avisos = _avisos(caso)
     horizontes = [Horizonte(h, caso.instante(h)) for h in a.horizontes_h]
-    nubes = montecarlo.calcular(caso) if "montecarlo" in a.metodos else {}
+    nacer = []
+    nubes = montecarlo.calcular(caso, nacer) if "montecarlo" in a.metodos else {}
     if nubes:
         combos, cual = combinaciones(caso), montecarlo.reparto(caso)
         for h in horizontes:
@@ -173,7 +175,7 @@ def calcular(caso):
     if flojos:
         avisos.append(f"El área IAMSAR contiene menos del 50 % de las partículas (desde {min(flojos):g} h): "
                       "con estos datos se queda pequeña; subir el error de deriva o usar la zona Monte Carlo")
-    return Resultado(caso, horizontes, avisos)
+    return Resultado(caso, horizontes, avisos, [(m[0], r) for m, r in zip(nacer, cresta([m[1:] for m in nacer]))] if nacer else [])
 
 
 def _avisos(caso):

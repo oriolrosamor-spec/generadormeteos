@@ -57,6 +57,8 @@ POC, con opacidad regulable. El botón 3D la levanta como relieve: sin despliegu
 (interpolada entre horizontes; con «Salida cada» 15 minutos, cada paso está calculado); con él, las unidades la barren y se hunde según `(1 − POD)·POC`. La POD de cada punto sale
 de la ley del cubo inverso, `1 − exp(−k/x²)` con `k = W²/4π`, sumando pasadas y ajustada para que la media sea la del plan.
 Es una curva teórica, no medida para cada unidad.
+En una derrota o con hora incierta, la animación enseña cómo nace la probabilidad: cada partícula aparece a la hora y en
+el punto de la ruta en que pudo ocurrir.
 
 ## Métodos
 

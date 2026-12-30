@@ -162,7 +162,6 @@ function Monte(lienzo) {
   });
   new ResizeObserver(repintar).observe(lienzo);
   return {
-    girar: mover,
     pintar(h, lkp, visibles, sim) {
       datos = { r: sim?.r ?? h.relieve, sim, lkp, zonas: sim?.sinZonas ? [] : h.zonas.filter(z => z.capa !== "iamsar" && visibles.has(z.capa)) };
       repintar();

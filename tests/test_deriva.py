@@ -174,6 +174,18 @@ class MonteCarlo(unittest.TestCase):
             self.assertAlmostEqual(np.median(x), ex, delta=0.25)
             self.assertAlmostEqual(np.median(y), ey, delta=0.25)
 
+    def test_derrota_nace_por_la_ruta(self):
+        r = calcular(caso(horas=(1,), fin=(LAT + 0.5, LON), hora_hasta=HORA + timedelta(hours=5),
+                          viento=Serie.constante(0, 0), corriente=Serie.constante(0, 0)))
+        masa = [z.densidad.sum() * z.lado_mn ** 2 for _, z in r.nacimiento]
+        self.assertTrue(all(b >= a - 0.01 for a, b in zip(masa, masa[1:])))
+        self.assertAlmostEqual(masa[-1], 1, delta=0.03)
+        # A mitad de camino, la mitad de la probabilidad y nada por delante del barco.
+        t, z = min(r.nacimiento, key=lambda m: abs(m[0] - caso().t0 - timedelta(hours=2.5)))
+        self.assertAlmostEqual(z.densidad.sum() * z.lado_mn ** 2, 0.5, delta=0.08)
+        lats = z.centros[0]
+        self.assertLess(z.densidad[lats > LAT + 0.33].sum() / z.densidad.sum(), 0.02)
+
     def test_derrota_reparte_a_lo_largo(self):
         x, y = nube(caso(horas=(1,), fin=(LAT + 0.5, LON), hora_hasta=HORA + timedelta(hours=5),
                          error_posicion_mn=0, objeto="boya de deriva", **SIN_ERROR), 1)

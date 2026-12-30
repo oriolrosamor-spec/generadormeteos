@@ -100,6 +100,35 @@ class Relieve:
                 self.oeste + (np.arange(m) + 0.5) * (self.este - self.oeste) / m)
 
 
+def cresta(marcos, puntos=110):
+    """[(lat, lon, lote)] con una malla común -> [Relieve]. En cada marco, solo las partículas ya soltadas.
+
+    Cada lote (las soltadas casi a la vez) se suaviza con su propio ancho: lo recién soltado queda en pico
+    y lo antiguo, disperso. Con un ancho común se borraría la cabeza de la derrota.
+    """
+    from scipy.ndimage import gaussian_filter
+    total = max(len(m[0]) for m in marcos)
+    lat0, lon0 = float(np.median(marcos[-1][0])), float(np.median(marcos[-1][1]))
+    planos = [np.array(a_plano(la, lo, lat0, lon0)) for la, lo, _ in marcos]
+    todo = np.concatenate(planos, axis=1)
+    bajo, alto = np.quantile(todo, 0.002, axis=1), np.quantile(todo, 0.998, axis=1)
+    margen = max(0.12 * (alto - bajo).max(), 0.5)
+    lado = ((alto - bajo).max() + 2 * margen) / puntos
+    x0, y0 = bajo - margen
+    nx, ny = (np.ceil((alto - bajo + 2 * margen) / lado)).astype(int)
+    (sur, norte), (oeste, este) = a_geo(np.array([x0, x0 + nx * lado]), np.array([y0, y0 + ny * lado]), lat0, lon0)
+    salida = []
+    for (x, y), (_, _, lote) in zip(planos, marcos):
+        suma = np.zeros((ny, nx))
+        for k in np.unique(lote):
+            de = lote == k
+            cuenta, _, _ = np.histogram2d(y[de], x[de], bins=(ny, nx), range=((y0, y0 + ny * lado), (x0, x0 + nx * lado)))
+            ancho = [max(c.std() * de.sum() ** (-1 / 6) / lado, 1.3) for c in (y[de], x[de])]
+            suma += gaussian_filter(cuenta, ancho, mode="constant")
+        salida.append(Relieve(float(sur), float(norte), float(oeste), float(este), float(lado), suma / (total * lado ** 2)))
+    return salida
+
+
 def relieve(lat, lon, puntos=96):
     """Núcleo gaussiano con el ancho de Scott: detalle fino sin el grano de las partículas.
 
