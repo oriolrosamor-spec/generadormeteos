@@ -54,9 +54,9 @@ summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .tres input { font-size: 14px; padding: 6px; }
 
 main { position: relative; display: flex; flex-direction: column; min-width: 0; }
-#pestanas { display: flex; gap: 6px; padding: 8px; }
+#pestanas { display: flex; gap: 6px; padding: 8px; overflow-x: auto; }
 #pestanas:empty { display: none; }
-#pestanas button { flex: 1; line-height: 1.25; padding: 6px 4px; }
+#pestanas button { flex: 1 0 84px; line-height: 1.25; padding: 6px 4px; }
 #pestanas span { white-space: nowrap; }
 #pestanas b { display: block; font-size: 18px; }
 #pestanas span { font-size: 13px; color: var(--tinta2); font-weight: 400; }
@@ -114,8 +114,6 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
   body { display: block; }
   #caso { border: 0; }
   main { height: 75dvh; }
-  #pestanas { overflow-x: auto; }
-  #pestanas button { min-width: 84px; }
 }
 @media print {
   body { display: block; height: auto; }
@@ -153,3 +151,16 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #leyenda .deslumbra { background: #ffd23f99; border: 1px solid #8a6a00; }
 .medio { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 600; font-size: 13px; color: #16222b; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .medio svg { flex: none; }
+#leyenda .huella { background: #19c8e6; border: 2px solid #fff; outline: 1px solid #55646f; }
+
+/* Semáforo de fuentes: siempre con forma y palabra, no solo color */
+#sugerencia p { margin: 4px 0; font-size: 14.5px; }
+#sugerencia button { width: 100%; margin: 6px 0; font-weight: 600; }
+#calidad h4 { margin: 12px 0 2px; font-size: 14.5px; }
+.fuente { border-top: 1px solid var(--linea); padding: 8px 0; }
+.fuente p { margin: 0; font-size: 14.5px; }
+.fuente small { margin: 2px 0 6px; min-height: 0; }
+.fuente select { min-height: 34px; padding: 3px 8px; font-size: 14px; }
+.luz { color: #16222b; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.luz.buena { background: #a9e0b9; } .luz.regular { background: #ffdf7a; } .luz.mala { background: #ffb3ab; }
+.muestra.combinaciones { width: 14px; height: 14px; margin: 0 6px; border-radius: 50%; background: #0b7a75; }

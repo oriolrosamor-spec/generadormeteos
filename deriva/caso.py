@@ -1,5 +1,5 @@
 """Entrada del motor. `Caso` es lo que se teclea en un minuto; `Ajustes`, lo avanzado."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -62,6 +62,38 @@ class Serie:
             raise ValueError("Los datos de viento o corriente no cubren todo el caso: "
                              f"hacen falta de {min(tiempos):%d/%m %H:%M} a {max(tiempos):%d/%m %H:%M} UTC")
         return np.interp(t, ts, u), np.interp(t, ts, v)
+
+
+@dataclass(frozen=True)
+class Conjunto:
+    """Varios modelos del mismo flujo. Cada partícula vive en uno; quien pide un solo valor recibe la media."""
+    miembros: tuple
+    pesos: tuple
+
+    es_constante = False
+
+    @property
+    def nombre(self):
+        return "Combinación de " + ", ".join(m.corto for m in self.miembros)
+
+    def cubre(self, t):
+        return all(m.cubre(t) for m in self.miembros)
+
+    def dentro(self, lat, lon):
+        return np.all([m.dentro(lat, lon) for m in self.miembros], axis=0)
+
+    def en(self, t, lat, lon):
+        uv = np.array([m.en(t, lat, lon) for m in self.miembros])
+        return tuple(np.average(uv, axis=0, weights=self.pesos))
+
+
+def combinaciones(caso):
+    """[(nombre, peso, caso con un solo viento y una sola corriente)]. Los pesos suman 1."""
+    def partes(f):
+        return [(f, 1.0)] if not isinstance(f, Conjunto) else list(zip(f.miembros, np.array(f.pesos) / sum(f.pesos)))
+    nombre = lambda f: getattr(f, "corto", "a mano" if f else "sin datos")
+    return [(f"{nombre(v)} + {nombre(c)}", float(pv * pc), replace(caso, viento=v, corriente=c))
+            for v, pv in partes(caso.viento) for c, pc in partes(caso.corriente)]
 
 
 def flujo(fuente, tiempos, desde=False):

@@ -47,6 +47,11 @@
     </fieldset>
   </div>
 
+  <div class="campo">
+    <label for="fuentes">Fuentes automáticas</label>
+    <select id="fuentes"><option value="">La recomendada</option><option value="1">Combinar todas</option></select>
+  </div>
+
   <small id="nota-datos">Vacíos, se bajan solos. Si los escribes, valen para todo el caso.</small>
 
   <button id="calcular" type="submit">Calcular zonas</button>
@@ -58,6 +63,7 @@
       <h2>Cálculo</h2>
       <label>Sentido<select name="a_hacia_atras" data-tipo="si"><option value="">Hacia delante</option><option value="1">Hacia atrás (¿de dónde vino?)</option></select></label>
       <label>Horizontes, en horas<input name="a_horizontes_h" data-tipo="lista" placeholder="6 12 24 48 72"></label>
+      <label>Salida cada, en minutos<input name="cada_min" inputmode="numeric" placeholder="solo en los horizontes"></label>
       <label>Método<select name="a_metodos" data-tipo="metodos"><option value="">Monte Carlo e IAMSAR</option><option value="montecarlo">Solo Monte Carlo</option><option value="iamsar">Solo IAMSAR</option></select></label>
       <label>Partículas por objeto<input name="a_particulas" data-tipo="n" inputmode="numeric" placeholder="5000"></label>
       <label>Paso de tiempo, en minutos<input name="a_paso_min" data-tipo="n" inputmode="numeric" placeholder="10"></label>
@@ -99,7 +105,7 @@
     <button type="button" id="marcha" aria-label="Reproducir">▶</button>
     <input id="tiempo" type="range" min="0" max="1000" value="0" aria-label="Hora de la simulación">
     <p id="estado"></p>
-    <p id="leyenda"><i class="visto"></i>Barrido <i class="falta"></i>Sin mirar <i class="deslumbra"></i>Sol de cara</p>
+    <p id="leyenda"><i class="huella"></i>Huella <i class="visto"></i>Barrido <i class="falta"></i>Sin mirar <i class="deslumbra"></i>Sol de cara</p>
   </div>
   <p id="viejo" role="status" hidden>Has cambiado datos. Vuelve a calcular: el mapa es del caso anterior.</p>
 </main>
@@ -119,6 +125,11 @@
     <div id="ambiente"></div>
     <div id="zonas"></div>
     <div id="avisos"></div>
+    <details id="fuentes-panel" open>
+      <summary>Calidad de viento y corriente</summary>
+      <div id="sugerencia"></div>
+      <div id="calidad"></div>
+    </details>
     <details id="plan">
       <summary>Unidades y despliegue</summary>
       <label>Zona a buscar<select id="plan-zona"></select></label>
@@ -147,6 +158,7 @@
   <p id="pie">Apoyo y formación, sin validar con casos reales. No sustituye a los procedimientos en vigor.</p>
 </aside>
 <script src="leaflet/leaflet.js"></script>
+<script src="siluetas.js"></script>
 <script src="monte.js"></script>
 <script src="app.js"></script>
 <script src="plan.js"></script>

@@ -14,11 +14,12 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ..caso import Ajustes, Caso, Serie
-from ..datos import completar
+from ..datos import preparar
 from ..geo import leer_posicion, texto_posicion
 from ..gpx import gpx
 from ..motor import calcular, flechas
 from ..objetos import NOMBRES, tabla
+from ..semaforo import sugerir, valorar
 from .plan import ruta
 
 ESTATICO = Path(__file__).parent / "estatico"
@@ -55,6 +56,8 @@ class Entrada(BaseModel):
     hora_hasta: datetime | None = None
     posicion_hasta: str | None = None
     ajustes: dict = {}
+    combinar: bool = False                         # todas las fuentes en vez de la recomendada
+    experiencia: dict[str, str] = {}               # {fuente: fiable, normal, dudosa o no_usar}
 
     def caso(self):
         desconocidos = set(self.ajustes) - set(Ajustes.__dataclass_fields__)
@@ -105,6 +108,11 @@ def posicion(texto: str):
     return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon)}
 
 
+def _etiqueta(signo, horas):
+    h, m = divmod(round(horas * 60), 60)
+    return f"{signo}{h} h" if not m else f"{signo}{h}:{m:02d} h"
+
+
 def _zona(nombre, capa, z):
     return {"nombre": nombre, "capa": capa, "lat": z.lat, "lon": z.lon, "centro": texto_posicion(z.lat, z.lon),
             "largo": z.largo_mn, "ancho": z.ancho_mn, "eje": z.eje, "area": z.area_mn2, "poc": z.poc,
@@ -128,7 +136,7 @@ def _relieve(r):
 
 @app.post("/api/calcular")
 def calcular_caso(entrada: Entrada):
-    caso, avisos = completar(entrada.caso())
+    caso, avisos, campos = preparar(entrada.caso(), entrada.combinar, entrada.experiencia)
     with TURNO:
         r = calcular(caso)
     r.avisos[:0] = avisos
@@ -141,14 +149,16 @@ def calcular_caso(entrada: Entrada):
             zonas.append({**_zona(f"IAMSAR · {objeto}", "iamsar", m["zona"]), "datums": m["datums"],
                           "error": m["error_probable_mn"]})
         horizontes.append({
-            "etiqueta": f"{signo}{h.horas:g} h", "instante": h.instante.isoformat() + "Z", "varadas": h.varadas,
+            "etiqueta": _etiqueta(signo, h.horas), "instante": h.instante.isoformat() + "Z", "varadas": h.varadas,
             "viento": h.viento, "corriente": h.corriente, "zonas": zonas,
-            "flechas": flechas(caso, h), "gpx": gpx(h, signo),
+            "flechas": flechas(caso, h), "separacion": h.separacion_mn,
+            "combinaciones": [{"nombre": n, "peso": p, "lat": la, "lon": lo} for n, p, la, lo in h.combinaciones], "gpx": gpx(h, signo),
             "relieve": _relieve(h.relieve),
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),
+            "calidad": valorar(caso, campos, entrada.experiencia), "sugerencia": sugerir(caso, campos, entrada.experiencia),
             "caso": {"inicio": caso.t0.isoformat() + "Z", "abatimientos": caso.ajustes.abatimientos, **r.fuentes_sru(),
                      "error_deriva": caso.ajustes.error_deriva, "fs": caso.ajustes.fs, "error_posicion": caso.ajustes.x_mn}}
 

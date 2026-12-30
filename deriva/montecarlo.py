@@ -4,12 +4,29 @@ from datetime import timedelta
 
 import numpy as np
 
-from .caso import flujo
+from .caso import Conjunto, combinaciones, flujo
 from .geo import KT, a_geo
 from .objetos import propiedades
 
 # Radio que contiene el 50 % de una normal circular: 1,1774 sigmas (Manual SAR II, 4.6).
 SIGMAS_ERROR_PROBABLE = np.sqrt(2 * np.log(2))
+
+
+def _cuantas(caso):
+    """{objeto: partículas de cada variante}"""
+    a = caso.ajustes
+    return {obj: a.particulas // len(propiedades(obj, a.abatimientos)) for obj in caso.objetos}
+
+
+def reparto(caso):
+    """{objeto: índice de `combinaciones(caso)` en que vive cada partícula}, en proporción a los pesos."""
+    rng, pesos = np.random.default_rng([caso.ajustes.semilla, 1]), np.cumsum([p for _, p, _ in combinaciones(caso)])
+    salida = {}
+    for obj, n in _cuantas(caso).items():
+        trozos = [np.searchsorted(pesos, (rng.permutation(n) + 0.5) / n).clip(max=len(pesos) - 1)
+                  for _ in propiedades(obj, caso.ajustes.abatimientos)]
+        salida[obj] = np.concatenate(trozos)
+    return salida
 
 
 def _modelo(caso, rng, total):
@@ -20,6 +37,12 @@ def _modelo(caso, rng, total):
         for nombre, probable in (("wind", a.error_viento_kt), ("sea_water_velocity", a.error_corriente_kt))
     }
 
+    ini, fin = sorted((caso.t0, caso.instante(a.horizontes_h[-1])))
+    combos, cual = combinaciones(caso), np.concatenate(list(reparto(caso).values()))
+    varios = [(n, desde, [getattr(c, f) for *_, c in combos])
+              for n, f, desde in (("wind", "viento", True), ("sea_water_velocity", "corriente", False))
+              if isinstance(getattr(caso, f), Conjunto)]
+
     class LeewayConError(Leeway):
         """Cada partícula vive en un viento y una corriente con su propio error fijo.
 
@@ -27,6 +50,15 @@ def _modelo(caso, rng, total):
         """
         def update(self):
             ids = np.asarray(self.elements.ID).astype(int)
+            t = min(max(self.time, ini), fin)
+            for nombre, desde, fuentes in varios:
+                # Cada modelo una vez, con todas las partículas que viven en él.
+                for f in {id(f): f for f in fuentes}.values():
+                    suyas = np.isin(cual[ids], [i for i, g in enumerate(fuentes) if g is f])
+                    if suyas.any():
+                        u, v = flujo(f, [t], desde)(0, self.elements.lat[suyas], self.elements.lon[suyas])
+                        self.environment[f"x_{nombre}"][suyas] = u * KT
+                        self.environment[f"y_{nombre}"][suyas] = v * KT
             for nombre, (ex, ey) in errores.items():
                 self.environment[f"x_{nombre}"] += ex[ids]
                 self.environment[f"y_{nombre}"] += ey[ids]
@@ -40,7 +72,7 @@ def calcular(caso):
     a = caso.ajustes
     rng = np.random.default_rng(a.semilla)
     variantes = [(obj, p) for obj in caso.objetos for p in propiedades(obj, a.abatimientos)]
-    por_variante = {obj: a.particulas // len(propiedades(obj, a.abatimientos)) for obj in caso.objetos}
+    por_variante = _cuantas(caso)
     total = sum(por_variante[obj] for obj, _ in variantes)
 
     # OpenDrift usa el generador global de NumPy: se fija para que el caso sea
@@ -87,7 +119,9 @@ def _lector(caso):
     """Viento y corriente del caso, en el punto y el instante que pida OpenDrift."""
     from opendrift.readers.basereader.continuous import ContinuousReader
     ini, fin = sorted((caso.t0, caso.instante(caso.ajustes.horizontes_h[-1])))
-    fuentes = {"wind": (caso.viento, True), "sea_water_velocity": (caso.corriente, False)}
+    # Con varios modelos aquí basta el primero: `LeewayConError` pone a cada partícula el suyo.
+    uno = lambda f: f.miembros[0] if isinstance(f, Conjunto) else f
+    fuentes = {"wind": (uno(caso.viento), True), "sea_water_velocity": (uno(caso.corriente), False)}
     for fuente, desde in fuentes.values():
         flujo(fuente, [ini, fin], desde)  # falla ya si una serie no cubre el caso
 

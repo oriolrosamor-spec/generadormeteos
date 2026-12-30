@@ -41,8 +41,22 @@ Cubren más o menos los últimos 6 días y los horizontes de hasta 10 días. Si 
 nunca calcula en silencio sin viento. Al servidor de datos se le pide un recuadro de varios grados, no la
 posición del caso.
 
+### Combinar, semáforo y sugerencia
+
+- **Combinar todas** (o `--combinar`): vientos AROME, ARPEGE y ECMWF por corrientes SOCIB, SMOC y ECMWF, hasta 9
+  combinaciones. En Monte Carlo cada partícula vive siempre en una; en IAMSAR cada una da sus dátums y el área
+  los encierra a todos. AROME y ARPEGE son de la misma casa: que coincidan prueba menos que si fueran independientes.
+- **Semáforo**: datos para el sitio y la hora, acuerdo con las demás fuentes, antigüedad de la pasada y malla gruesa
+  junto a la costa. La experiencia del usuario sube o baja la luz, cambia el peso (2, 1, 0,5 o 0) y decide cuál
+  manda; se guarda solo en ese navegador. Los umbrales son supuestos, sin validar.
+- **Sugerencia**: si en ese objeto manda la corriente o el viento, y cuántas millas puede mover la zona lo que
+  difieren los modelos, hacia delante o hacia atrás. Es un tope: supone que la diferencia empuja siempre igual.
+
 En el mapa, la probabilidad se ve como degradado fino (suavizado, solo para la vista) o en celdas con su
-POC, con opacidad regulable. El botón 3D la levanta como relieve.
+POC, con opacidad regulable. El botón 3D la levanta como relieve: sin despliegue, la barra de tiempo anima la deriva
+(interpolada entre horizontes; con «Salida cada» 15 minutos, cada paso está calculado); con él, las unidades la barren y se hunde según `(1 − POD)·POC`. La POD de cada punto sale
+de la ley del cubo inverso, `1 − exp(−k/x²)` con `k = W²/4π`, sumando pasadas y ajustada para que la media sea la del plan.
+Es una curva teórica, no medida para cada unidad.
 
 ## Métodos
 
@@ -56,7 +70,7 @@ POC, con opacidad regulable. El botón 3D la levanta como relieve.
 | SARMAP | `Ajustes` o `Caso` |
 |---|---|
 | Forward / Backtrack | `hacia_atras` |
-| Simulation length, Output interval | `horizontes_h` |
+| Simulation length, Output interval | `horizontes_h` («Salida cada» en pantalla) |
 | Navigational method, Error | `navegacion`, `error_posicion_mn` |
 | Dead reckoning distance, error | `estima_mn`, `error_estima` |
 | Track line LKP | `lat_hasta`, `lon_hasta`, `hora_hasta` |
@@ -89,11 +103,10 @@ No tiene en cuenta que el objeto sigue derivando mientras se busca, ni la separa
 
 ### Siguientes módulos
 
-1. Combinar varios vientos y corrientes en un cálculo; semáforo de calidad por fuente y sugerencia según objeto y duración.
-2. Traza para el AW139 (shapefile).
-3. Trazas AIS: ruta pedida frente a la hecha, y barcos de paso que descuentan esfuerzo; POC actualizada tras cada búsqueda.
-4. SAR REPORT y estadísticas en PDF: al volver cada unidad, al final de cada guardia (08, 15 y 22 h locales) y del día.
-5. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
+1. Traza para el AW139 (shapefile).
+2. Trazas AIS: ruta pedida frente a la hecha, y barcos de paso que descuentan esfuerzo; POC actualizada tras cada búsqueda.
+3. SAR REPORT y estadísticas en PDF: al volver cada unidad, al final de cada guardia (08, 15 y 22 h locales) y del día.
+4. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
 
 Pendientes: corriente de arrastre calculada con el viento de
 48 h, dos lugares de siniestro en un mismo caso, wet/dry y escenario aeronáutico.

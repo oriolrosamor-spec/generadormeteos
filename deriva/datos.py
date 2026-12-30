@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
+from .caso import Conjunto
 from .geo import KT
 
 RAIZ = "https://openmeteo.s3.amazonaws.com/data_spatial/"
@@ -40,7 +41,8 @@ class Modelo:
 
 AROME = Modelo("meteofrance_arome_france0025", "AROME 2,5 km (Météo-France)", 37.5, -12, 0.025, 717, 1121, 3, 1, 2)
 ECMWF = Modelo("ecmwf_ifs025", "ECMWF IFS 0,25°", -90, -180, 0.25, 721, 1440, 6, 3, 4)
-SMOC = Modelo("meteofrance_currents", "Copernicus/Mercator SMOC 1/12°", -80, -180, 1 / 12, 2041, 4320, 24, 1, 4)
+ARPEGE = Modelo("meteofrance_arpege_europe", "ARPEGE 0,1° (Météo-France)", 20, -32, 0.1, 521, 741, 6, 1, 3)
+SMOC = Modelo("meteofrance_currents", "SMOC 1/12° (Copernicus/Mercator)", -80, -180, 1 / 12, 2041, 4320, 24, 1, 4)
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,10 @@ class Campo:
     v: np.ndarray
 
     es_constante = False
+
+    @property
+    def corto(self):
+        return self.nombre.split()[0]
 
     def cubre(self, t):
         return self.tiempos[0] <= t <= self.tiempos[-1]
@@ -97,6 +103,10 @@ class Relevo:
     @property
     def nombre(self):
         return f"{self.fino.nombre}; desde {self.fino.tiempos[-1]:%d/%m %H:%M} UTC, {self.largo.nombre}"
+
+    @property
+    def corto(self):
+        return self.fino.corto
 
     @property
     def pasada(self):
@@ -338,69 +348,102 @@ def _ventana(caso):
     return a, b
 
 
+# De más fino a más largo: ese es el orden de preferencia (Taskbook: SOCIB en Baleares, Copernicus en mar abierto).
+FUENTES = {"viento": {"arome": AROME, "arpege": ARPEGE, "ecmwf": ECMWF},
+           "corriente": {"socib": None, "smoc": SMOC, "ecmwf_mar": ECMWF}}
+# Para cuando el fino ya no llega.
+LARGOS = {"viento": ("ecmwf", "arpege"), "corriente": ("smoc", "ecmwf_mar")}
+PESOS = {"fiable": 2.0, "normal": 1.0, "dudosa": 0.5, "no_usar": 0.0}
+
+
 def completar(caso):
     """(caso con los datos que faltaban, avisos). Lo que se haya puesto a mano se respeta."""
-    if caso.viento is not None and caso.corriente is not None:
-        return caso, []
+    return preparar(caso)[:2]
+
+
+def bajar(caso):
+    """{magnitud: {clave: Campo o None}} de lo que falte en el caso."""
     t0, t1 = _ventana(caso)
     if t0 < datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=6):
         raise SinDatos("Los datos automáticos solo llegan a los últimos 6 días: pon viento y corriente a mano")
-    pedidos = {}
+    faltan = [m for m in FUENTES if getattr(caso, m) is None]
+    variables = {"viento": VIENTO, "corriente": CORRIENTE}
     # Dos niveles de hilos: uno por modelo y otro, común, por fichero.
-    with ThreadPoolExecutor(5) as modelos, ThreadPoolExecutor(32) as hilos:
-        def pedir(modelo, variables):
-            return modelos.submit(descargar, modelo, variables, t0, t1, caso.lat, caso.lon, hilos)
-        if caso.viento is None:
-            pedidos["arome"], pedidos["ecmwf"] = pedir(AROME, VIENTO), pedir(ECMWF, VIENTO)
-        if caso.corriente is None:
-            pedidos["socib"] = modelos.submit(descargar_wmop, t0, t1, caso.lat, caso.lon, hilos)
-            pedidos["smoc"], pedidos["ecmwf_mar"] = pedir(SMOC, CORRIENTE), pedir(ECMWF, CORRIENTE)
-        campos = {}
-        for nombre, futuro in pedidos.items():
+    with ThreadPoolExecutor(6) as modelos, ThreadPoolExecutor(32) as hilos:
+        def pedir(magnitud, modelo):
+            if modelo is None:
+                return modelos.submit(descargar_wmop, t0, t1, caso.lat, caso.lon, hilos)
+            return modelos.submit(descargar, modelo, variables[magnitud], t0, t1, caso.lat, caso.lon, hilos)
+        pedidos = {m: {k: pedir(m, x) for k, x in FUENTES[m].items()} for m in faltan}
+
+        def recoger(futuro):
             try:
                 campo = futuro.result()
             except (OSError, SinDatos):
-                campo = None
+                return None
             # Un recuadro que solo roza el modelo no vale: el caso tiene que caer dentro.
-            campos[nombre] = campo if campo and campo.dentro(caso.lat, caso.lon) else None
+            return campo if campo and campo.dentro(caso.lat, caso.lon) else None
+        return {m: {k: recoger(f) for k, f in p.items()} for m, p in pedidos.items()}
 
-    avisos, cambios = [], {}
-    if caso.viento is None:
-        fino, largo = campos["arome"], campos["ecmwf"]
-        if fino and largo and fino.cubre(t0):
-            cambios["viento"] = Relevo(fino, largo)
-        elif largo or fino:
-            cambios["viento"] = largo or fino
-            avisos.append(f"Viento solo de {(largo or fino).nombre}: el otro modelo no está disponible aquí")
-    if caso.corriente is None:
-        socib, largo = campos["socib"], campos["smoc"] or campos["ecmwf_mar"]
-        # SOCIB en Baleares; donde o cuando no llega, SMOC.
-        cambios["corriente"] = Relevo(socib, largo) if socib and largo and socib.cubre(t0) else largo or socib
-        disponibles = [c for c in (socib, campos["smoc"], campos["ecmwf_mar"]) if c]
-        if len(disponibles) > 1:
-            avisos += _contrastar(*disponibles[:2], caso)
-        elif disponibles:
-            avisos.append(f"Corriente solo de {disponibles[0].nombre}: no se ha podido contrastar")
-    for nombre in [n for n in ("viento", "corriente") if getattr(caso, n) is None]:
-        campo = cambios.get(nombre)
-        if not campo:
-            raise SinDatos(f"No se han podido bajar los datos de {nombre}. Ponlos a mano o inténtalo otra vez")
-        if not (campo.cubre(t0) and campo.cubre(t1)):
-            raise SinDatos(f"Los datos automáticos de {nombre} no cubren todo el caso: acorta los horizontes "
+
+def preparar(caso, combinar=False, experiencia=None):
+    """(caso completo, avisos, campos bajados). `experiencia`: {clave de fuente: una de PESOS}."""
+    if caso.viento is not None and caso.corriente is not None:
+        return caso, [], {}
+    experiencia = experiencia or {}
+    if malas := {f"{k}: {v}" for k, v in experiencia.items()
+                 if v not in PESOS or not any(k in f for f in FUENTES.values())}:
+        raise ValueError(f"Valoración de fuentes no válida: {', '.join(sorted(malas))}")
+    t0, t1 = _ventana(caso)
+    peso = lambda k: PESOS[experiencia.get(k, "normal")]
+    campos, avisos, cambios = bajar(caso), [], {}
+    for magnitud, todos in campos.items():
+        if not any(peso(k) for k in todos):
+            raise ValueError(f"Has descartado todas las fuentes de {magnitud}")
+        valen = {k: c for k, c in todos.items() if c and peso(k)}
+        # Manda la experiencia y, a igualdad, el orden de FUENTES.
+        orden = sorted((k for k in valen if valen[k].cubre(t0)), key=lambda k: -peso(k))
+        if not orden:
+            raise SinDatos(f"No se han podido bajar los datos de {magnitud}. Ponlos a mano o inténtalo otra vez")
+        largos = [k for k in LARGOS[magnitud] if k in orden and valen[k].cubre(t1)]
+        largo = largos[0] if largos else None
+
+        def entero(k):
+            """El modelo k, relevado por el largo donde o cuando no llega; None si aun así no cubre el caso."""
+            c = valen[k]
+            if k in LARGOS[magnitud] and c.cubre(t1) or not largo or k == largo:
+                return c if c.cubre(t1) else None
+            return Relevo(c, valen[largo])
+        enteros = {k: c for k in orden if (c := entero(k))}
+        if not enteros:
+            raise SinDatos(f"Los datos automáticos de {magnitud} no cubren todo el caso: acorta los horizontes "
                            "o ponlos a mano")
-    return replace(caso, **cambios), avisos
+        cambios[magnitud] = next(iter(enteros.values()))
+        if combinar and len(enteros) > 1:
+            cambios[magnitud] = Conjunto(tuple(enteros.values()), tuple(peso(k) for k in enteros))
+        elif len(valen) == 1:
+            solo = next(iter(valen.values())).nombre
+            avisos.append(f"{magnitud.capitalize()} solo de {solo}: no se ha podido contrastar")
+        elif magnitud == "corriente":
+            avisos += _contrastar(*list(valen.values())[:2], caso)
+    return replace(caso, **cambios), avisos, campos
 
 
-def _contrastar(a, b, caso):
+def discrepancia(a, b, caso):
+    """Diferencia media en nudos entre dos campos en la posición del caso; None si no coinciden en el tiempo."""
     t0, t1 = _ventana(caso)
     horas = [t0 + i * 3 * HORA for i in range(int((t1 - t0) / (3 * HORA)) + 1)]
     horas = [t for t in horas if a.cubre(t) and b.cubre(t)]
     if not horas:
-        return []
+        return None
     ua, ub = (np.array([np.ravel(c.en(t, caso.lat, caso.lon)) for t in horas]) for c in (a, b))
-    diferencia = float(np.hypot(*(ua - ub).T).mean())
-    if diferencia <= caso.ajustes.error_corriente_kt:
+    return float(np.hypot(*(ua - ub).T).mean())
+
+
+def _contrastar(a, b, caso):
+    diferencia = discrepancia(a, b, caso)
+    if diferencia is None or diferencia <= caso.ajustes.error_corriente_kt:
         return []
     cifra = f"{diferencia:.1f}".replace(".", ",")
     return [f"{a.nombre} y {b.nombre} difieren {cifra} kt de media en la corriente: "
-            "contrastar con una observación o subir el error de la corriente"]
+            "combinar fuentes, contrastar con una observación o subir el error de la corriente"]

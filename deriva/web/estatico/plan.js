@@ -123,7 +123,7 @@ function planHorizonte() {
 }
 function quitarPlan() {
   plan = null; parar(); capaPlan.clearLayers(); capaMovil.clearLayers();
-  $("#reloj").hidden = true; $("#plan-resultado").replaceChildren(); mapa.invalidateSize();
+  $("#plan-resultado").replaceChildren(); verReloj();
 }
 const numeroDe = (id, nombre) => {
   const t = $(id).value.trim().replace(",", "."); if (!t) return null;
@@ -178,15 +178,14 @@ function pintarPlan() {
   }
   caja.append(total);
   if (!plan.van.length) return;
-  if (en3d) ver3d(false);
   for (const u of plan.van) {
     for (const x of u.traza) x[0] = Date.parse(x[0]);
     for (const x of u.sol) x[0] = Date.parse(x[0]);
     u.t0 = Date.parse(u.entrada); u.t1 = Date.parse(u.fin);
   }
   plan.t0 = Math.min(...plan.van.map(u => u.traza[0][0])); plan.t1 = Math.max(...plan.van.map(u => u.traza.at(-1)[0]));
-  $("#reloj").hidden = false; $("#tiempo").value = 0;
-  mapa.invalidateSize();
+  $("#tiempo").value = 0;
+  verReloj();
   fijo(); mover();
   mapa.fitBounds(L.latLngBounds(plan.van.flatMap(u => [...u.vertices, ...plan.zona.vertices])), { padding: [24, 24], animate: false });
 }
@@ -207,9 +206,10 @@ const desde = ([la, lo], rumbo, mn) => [la + mn * Math.cos(rumbo) / 60, lo + mn 
 const hacia = (a, b) => Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]);
 
 function mover() {
-  if (!plan) return;
+  if (!plan) return moverDeriva();
   const t = mitad(plan.t0, plan.t1, $("#tiempo").value / 1000);
   let pos = 0, area = 0;
+  plan.t = t; plan.donde = [];
   capaMovil.clearLayers();
   for (const u of plan.van) {
     const tr = u.traza; let k = tr.findIndex(x => x[0] > t); if (k < 0) k = tr.length;
@@ -221,13 +221,17 @@ function mover() {
       const p = [tr[j - 1][1], tr[j - 1][2]], q = tr[j][0] <= t ? [tr[j][1], tr[j][2]] : aqui, r = hacia(p, q), w = u.barrido / 2, d = Math.PI / 2;
       verde.push([[desde(p, r - d, w), desde(q, r - d, w), desde(q, r + d, w), desde(p, r + d, w)]]);
     }
-    if (verde.length) L.polygon(verde, { color: "#0c4a27", weight: 1, fillColor: "#1c8a4c", fillOpacity: 0.8, interactive: false }).addTo(capaMovil);
+    if (verde.length) L.polygon(verde, { color: "#0c4a27", weight: 1, fillColor: "#1c8a4c", fillOpacity: 0.8, fillRule: "nonzero", interactive: false }).addTo(capaMovil);
     const hecho = Math.max(0, Math.min(1, (t - u.t0) / (u.t1 - u.t0)));
     pos += u.pos * hecho; area += u.area * Math.min(u.cobertura, 1) * hecho;
     const rumbo = b === a ? 0 : hacia([a[1], a[2]], [b[1], b[2]]);
     if (t >= u.t0 && t <= u.t1) {
       const alcance = Math.min(u.horizonte, plan.visibilidad ?? Infinity);
       L.circle(aqui, { radius: alcance * 1852, color: "#0f4a96", weight: 1.5, dashArray: "3 5", fill: false, interactive: false }).addTo(capaMovil);
+      // Huella: la franja que barre ahora mismo, un ancho de barrido centrado en la unidad.
+      const w = u.barrido / 2, largo = Math.max(w, 0.12), q = Math.PI / 2, morro = desde(aqui, rumbo, largo), cola = desde(aqui, rumbo, -largo);
+      L.polygon([desde(cola, rumbo - q, w), desde(morro, rumbo - q, w), desde(morro, rumbo + q, w), desde(cola, rumbo + q, w)],
+        { color: "#fff", weight: 3, fillColor: "#19c8e6", fillOpacity: 0.75, interactive: false }).addTo(capaMovil);
       const m = +(t > u.sol[1][0]), [s0, s1] = [u.sol[m], u.sol[m + 1]], g = Math.max(0, Math.min(1, (t - s0[0]) / (s1[0] - s0[0])));
       const alto = mitad(s0[1], s1[1], g), az = mitad(s0[2], s1[2], g) * Math.PI / 180;
       if (alto > 0 && alto < 30) {
@@ -235,13 +239,151 @@ function mover() {
         L.polygon([aqui, ...arco], { color: "#8a6a00", weight: 1, fillColor: "#ffd23f", fillOpacity: 0.45, interactive: false }).addTo(capaMovil);
       }
     }
-    const e = nodo("div", null, "medio"), forma = u.aerea ? "M0 -10L3 -2L10 3L3 3L2 9L-2 9L-3 3L-10 3L-3 -2Z" : "M0 -10L5 -2V9H-5V-2Z";
-    e.innerHTML = `<svg width="28" height="28" viewBox="-14 -14 28 28"><path transform="rotate(${+(rumbo * 180 / Math.PI)})" d="${forma}" fill="#ffd23f" stroke="#16222b" stroke-width="2"/></svg>`;
-    e.append(nodo("span", u.nombre));
-    L.marker(aqui, { icon: L.divIcon({ html: e, className: "", iconSize: [28, 28] }), interactive: false, zIndexOffset: 1000 }).addTo(capaMovil);
+    plan.donde.push({ nombre: u.nombre, aerea: u.aerea, lat: aqui[0], lon: aqui[1], rumbo, barrido: u.barrido, buscando: t >= u.t0 && t <= u.t1 });
+    const e = nodo("div", null, "medio");
+    e.innerHTML = plantaUnidad(u.aerea, rumbo * 180 / Math.PI, t / 7e2 % 360);
+    e.append(nodo("span", t >= u.t0 && t <= u.t1 ? `${u.nombre} · huella ${cifra(u.barrido, 2)} mn` : u.nombre));
+    L.marker(aqui, { icon: L.divIcon({ html: e, className: "", iconSize: [64, 64] }), interactive: false, zIndexOffset: 1000 }).addTo(capaMovil);
   }
   $("#estado").textContent = `${hora(t)} UTC · barrido ${cifra(area / plan.zona_area * 100, 1)} % de la zona · POS acumulada ${cifra(pos * 100, 1)} %`;
+  if (en3d) pintar3d();
 }
+/* ---------- Deriva hacia el horizonte elegido, en 3D y sin unidades ---------- */
+let deriva = null;
+/** Centro y anchura de la nube de un horizonte, en grados. */
+function resumen(r) {
+  let s = 0, a = 0, b = 0, aa = 0, bb = 0;
+  for (let i = 0; i < r.filas; i++) for (let j = 0; j < r.columnas; j++) {
+    const v = r.valores[i * r.columnas + j], la = r.sur + (i + .5) * (r.norte - r.sur) / r.filas, lo = r.oeste + (j + .5) * (r.este - r.oeste) / r.columnas;
+    s += v; a += v * la; b += v * lo; aa += v * la * la; bb += v * lo * lo;
+  }
+  a /= s; b /= s;
+  return { la: a, lo: b, sla: Math.sqrt(aa / s - a * a), slo: Math.sqrt(bb / s - b * b), r };
+}
+function prepararDeriva() {
+  const hs = resultado.horizontes.slice(0, elegido + 1);
+  if (resultado.hasta || hs.some(h => !h.relieve)) return null;
+  const pasos = hs.map(h => ({ ...resumen(h.relieve), t: Date.parse(h.instante) })), p = pasos[0], ini = Date.parse(resultado.caso.inicio);
+  // Al empezar, la primera nube encogida al error de la última posición (la mitad cae dentro de ese radio).
+  const cero = Math.max(resultado.caso.error_posicion, 0.05) / 1.177 / 60, sla = Math.min(p.sla, cero), slo = Math.min(p.slo, cero / Math.cos(p.la * Math.PI / 180));
+  for (const q of pasos) q.pico = q.r.maximo;
+  pasos.unshift({ ...p, la: resultado.lkp[0], lo: resultado.lkp[1], sla, slo, pico: p.pico * p.sla * p.slo / (sla * slo), t: ini, origen: p });
+  const N = 96, cos = Math.cos(p.la * Math.PI / 180), lim = (k, s) => [Math.min(...pasos.map(q => q[k] - 2.6 * q[s])), Math.max(...pasos.map(q => q[k] + 2.6 * q[s]))];
+  const [sur, norte] = lim("la", "sla"), [oeste, este] = lim("lo", "slo"), alto = norte - sur, ancho = (este - oeste) * cos;
+  const filas = Math.max(8, Math.round(N * alto / Math.max(alto, ancho))), columnas = Math.max(8, Math.round(N * ancho / Math.max(alto, ancho)));
+  let tierra = "";
+  for (let i = 0; i < filas; i++) for (let j = 0; j < columnas; j++) {
+    const la = sur + (i + .5) * alto / filas, lo = oeste + (j + .5) * (este - oeste) / columnas;
+    tierra += +hs.some(({ relieve: r }) => {
+      const a = Math.floor((la - r.sur) / (r.norte - r.sur) * r.filas), b = Math.floor((lo - r.oeste) / (r.este - r.oeste) * r.columnas);
+      return a >= 0 && b >= 0 && a < r.filas && b < r.columnas && r.tierra[a * r.columnas + b] === "1";
+    });
+  }
+  return { horizonte: elegido, de: resultado, pasos, r: { sur, norte, oeste, este, filas, columnas, tierra, maximo: 1 }, t: ini, t0: ini, t1: pasos.at(-1).t };
+}
+/** Densidad entre dos horizontes: cada nube se lleva al centro y la anchura intermedios y se funde con la otra. */
+function escenaDeriva() {
+  if (deriva && (deriva.horizonte !== elegido || deriva.de !== resultado)) { parar(); deriva = null; $("#tiempo").value = 1000; }
+  if (!en3d || !resultado || plan) return null;
+  deriva ??= prepararDeriva();
+  if (!deriva || $("#tiempo").value >= 1000) return null;   // al final, la vista normal del horizonte
+  const { pasos, r, t } = deriva, atras = deriva.t1 < deriva.t0 ? -1 : 1;
+  const k = Math.max(1, pasos.findIndex(p => (p.t - t) * atras >= 0)), A = pasos[k - 1], B = pasos[k], f = (t - A.t) / (B.t - A.t);
+  const la = mitad(A.la, B.la, f), lo = mitad(A.lo, B.lo, f), sla = mitad(A.sla, B.sla, f), slo = mitad(A.slo, B.slo, f);
+  const leer = (P, x, y) => {
+    const o = P.origen ?? P, q = P.r, i = (o.la + y * o.sla - q.sur) / (q.norte - q.sur) * q.filas - .5, j = (o.lo + x * o.slo - q.oeste) / (q.este - q.oeste) * q.columnas - .5;
+    const a = Math.floor(i), b = Math.floor(j);
+    if (a < 0 || b < 0 || a >= q.filas - 1 || b >= q.columnas - 1) return 0;
+    const v = (m, n) => q.valores[m * q.columnas + n];
+    return mitad(mitad(v(a, b), v(a, b + 1), j - b), mitad(v(a + 1, b), v(a + 1, b + 1), j - b), i - a);
+  };
+  const valores = new Float64Array(r.filas * r.columnas); let tope = 1;
+  for (let i = 0; i < r.filas; i++) for (let j = 0; j < r.columnas; j++) {
+    const y = (r.sur + (i + .5) * (r.norte - r.sur) / r.filas - la) / sla, x = (r.oeste + (j + .5) * (r.este - r.oeste) / r.columnas - lo) / slo;
+    const v = mitad(leer(A, x, y), leer(B, x, y), f); valores[i * r.columnas + j] = v; tope = Math.max(tope, v);
+  }
+  // El pico sale del cálculo: sube o baja con él, comprimido para que el más bajo siga viéndose.
+  const pico = deriva.pico = A.pico ** (1 - f) * B.pico ** f, altura = (pico / Math.max(...pasos.map(q => q.pico))) ** 0.2;
+  return { r: { ...r, valores: valores.map(v => v / tope * 1000 * altura) }, sinZonas: true,
+    nota: `La altura sigue al pico de probabilidad, comprimida. ${pasos.length - 1} pasos calculados; entre ellos, interpolada.` };
+}
+function moverDeriva() {
+  if (!deriva) return;
+  deriva.t = mitad(deriva.t0, deriva.t1, $("#tiempo").value / 1000);
+  const h = (deriva.t - deriva.t0) / 36e5;
+  $("#estado").textContent = `${h < 0 ? "−" : "+"}${cifra(Math.abs(h), 1)} h · ${hora(deriva.t)} UTC · deriva ${h < 0 ? "hacia atrás" : "hacia delante"}`;
+  pintar3d();
+  $("#estado").textContent += deriva?.pico > 1 ? " · concentrada en menos de 1 mn²" : ` · pico ${cifra((deriva?.pico ?? 0) * 100, 1)} % por mn²`;
+}
+/** La barra de tiempo sale con un despliegue o, sin él, en 3D. */
+function verReloj() {
+  if (!plan && en3d) { $("#tiempo").value = 1000; escenaDeriva(); }
+  $("#leyenda").hidden = !plan;
+  $("#reloj").hidden = !(plan || en3d && deriva);
+  if (!plan && en3d) moverDeriva();
+  mapa.invalidateSize();
+}
+
+/* ---------- La misma simulación en 3D ---------- */
+/* Alcance lateral por el cubo inverso: p(x) = 1 − exp(−k/x²), con k = W²/4π para que el área de la campana sea W.
+   En pasadas paralelas los k/x² se suman, y la media da la POD ideal del manual, erf(√π/2·C). */
+/** Relieve recortado a la zona y con más detalle, y qué pasadas ve cada punto: [hora, 1/x²]. */
+function prepararEscena() {
+  const r = resultado.horizontes[plan.horizonte].relieve, N = 150;
+  if (!r) return null;
+  const [las, los] = [0, 1].map(k => plan.zona.vertices.map(v => v[k])), aire = 0.22;
+  const borde = (a, i, f) => { const [m, M] = [Math.min(...a), Math.max(...a)]; return i ? M + (M - m) * f : m - (M - m) * f; };
+  const sur = borde(las, 0, aire), norte = borde(las, 1, aire), oeste = borde(los, 0, aire), este = borde(los, 1, aire);
+  const cos = Math.cos((sur + norte) / 2 * Math.PI / 180), alto = (norte - sur) * 60, ancho = (este - oeste) * 60 * cos;
+  const filas = Math.max(2, Math.round(N * alto / Math.max(alto, ancho))), columnas = Math.max(2, Math.round(N * ancho / Math.max(alto, ancho)));
+  const base = new Float64Array(filas * columnas), pasadas = [], k = new Float64Array(filas * columnas);
+  const dentroZona = new Uint8Array(filas * columnas); let tierra = "";
+  const xy = ([la, lo]) => [(lo - oeste) * 60 * cos, (la - sur) * 60];
+  const dentro = (x, y, vs) => { const s = vs.map((a, i) => { const b = vs[(i + 1) % 4]; return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]); }); return s.every(q => q >= 0) || s.every(q => q <= 0); };
+  const zona = plan.zona.vertices.map(xy), van = plan.van.map(u => {
+    const b = u.traza.filter(x => x[3] === "busca");
+    return { pod: u.pod, k0: u.barrido ** 2 / 4 / Math.PI, suyos: [], vs: u.vertices.map(xy), tramos: b.slice(1).map((q, i) => [...xy([b[i][1], b[i][2]]), ...xy([q[1], q[2]]), b[i][0], q[0]]) };
+  });
+  for (let i = 0; i < filas; i++) for (let j = 0; j < columnas; j++) {
+    const c = i * columnas + j, la = sur + (i + .5) * (norte - sur) / filas, lo = oeste + (j + .5) * (este - oeste) / columnas;
+    const fi = (la - r.sur) / (r.norte - r.sur) * r.filas - .5, fj = (lo - r.oeste) / (r.este - r.oeste) * r.columnas - .5;
+    const a = Math.floor(fi), b = Math.floor(fj), v = (p, q) => p >= 0 && q >= 0 && p < r.filas && q < r.columnas ? r.valores[p * r.columnas + q] : 0;
+    base[c] = mitad(mitad(v(a, b), v(a, b + 1), fj - b), mitad(v(a + 1, b), v(a + 1, b + 1), fj - b), fi - a);
+    tierra += r.tierra[Math.max(0, Math.min(r.filas - 1, Math.round(fi))) * r.columnas + Math.max(0, Math.min(r.columnas - 1, Math.round(fj)))];
+    const [x, y] = xy([la, lo]);
+    dentroZona[c] = +dentro(x, y, zona);
+    const u = van.find(w => dentro(x, y, w.vs));
+    if (!u) continue;
+    pasadas[c] = u.tramos.map(([x0, y0, x1, y1, t0, t1]) => {
+      const l2 = (x1 - x0) ** 2 + (y1 - y0) ** 2, f = l2 ? Math.max(0, Math.min(1, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / l2)) : 0;
+      return [t0 + f * (t1 - t0), 1 / Math.max(1e-6, (x - x0 - f * (x1 - x0)) ** 2 + (y - y0 - f * (y1 - y0)) ** 2)];
+    }).filter(q => u.k0 * q[1] > 1e-3).sort((a, b) => a[0] - b[0]);
+    u.suyos.push(c);
+  }
+  // La media de cada unidad tiene que ser su POD: con mal tiempo es la normal, menor que la del cubo inverso.
+  for (const u of van) {
+    const suma = u.suyos.map(c => pasadas[c].reduce((a, q) => a + q[1], 0)), media = f => suma.reduce((a, v) => a + 1 - Math.exp(-u.k0 * f * v), 0) / suma.length;
+    let a = 1e-3, b = 1e3;
+    for (let n = 0; n < 40; n++) { const m = Math.sqrt(a * b); media(m) < u.pod ? a = m : b = m; }
+    for (const c of u.suyos) k[c] = u.k0 * a;
+  }
+  const tope = Math.max(...base) || 1;
+  return { r: { sur, norte, oeste, este, filas, columnas, tierra, maximo: r.maximo }, base: base.map(v => v / tope * 1000), pasadas, k, dentroZona };
+}
+function escena3d() {
+  if (!plan?.donde || plan.horizonte !== elegido) return escenaDeriva();
+  const e = plan.escena ??= prepararEscena();
+  if (!e) return null;
+  const valores = new Float64Array(e.base.length), visto = new Float64Array(e.base.length);
+  for (let c = 0; c < valores.length; c++) {
+    let suma = 0;
+    for (const [t, q] of e.pasadas[c] ?? []) { if (t > plan.t) break; suma += q; }
+    visto[c] = 1 - Math.exp(-e.k[c] * suma);
+    valores[c] = e.base[c] * (1 - visto[c]);
+  }
+  return { r: { ...e.r, valores, visto, zona: e.dentroZona, base: e.base }, van: plan.donde, giro: plan.t / 4e4 };
+}
+
 function parar() { cancelAnimationFrame(andando); andando = null; $("#marcha").textContent = "▶"; $("#marcha").setAttribute("aria-label", "Reproducir"); }
 $("#marcha").onclick = () => {
   if (andando) return parar();

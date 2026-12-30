@@ -7,7 +7,7 @@ const ESTILO = {
   iamsar: { color: "#6a4ce2", weight: 2.5, dashArray: "7 6", fill: false },
 };
 const CAPAS = { celdas: "Mapa de probabilidad", prioritaria: "Zona prioritaria", amplia: "Zona amplia", iamsar: "Área IAMSAR y dátums",
-  viento: "Viento", corriente: "Corriente" };
+  combinaciones: "Centro según cada combinación", viento: "Viento", corriente: "Corriente" };
 const visibles = new Set(Object.keys(CAPAS));
 let resultado = null, elegido = 0, marca = null, detalle = "fino", opacidad = 0.7, en3d = false;
 
@@ -141,12 +141,53 @@ function leerCaso() {
         })
       : numero(c);
   }
+  const cada = numero(form.cada_min);
+  if (cada != null) {
+    // Pasos calculados de verdad hasta el último horizonte escrito; sin horizontes, 6 h.
+    const fin = Math.max(...(ajustes.horizontes_h ?? [6])) * 60, n = fin / cada;
+    if (!(cada >= 5) || n > 72) throw Error("Salida cada: mínimo 5 minutos y como mucho 72 pasos hasta el último horizonte");
+    ajustes.horizontes_h = [...Array.from({ length: Math.ceil(n) - 1 }, (_, i) => (i + 1) * cada / 60), fin / 60];
+  }
   const abatimientos = [1, 2].map(f => [0, 1, 2].map(i => numero(form[`ab${f}_${i}`]))).filter(f => f.some(x => x != null));
   if (abatimientos.some(f => f[0] == null)) throw Error("Abatimiento: falta el multiplicador");
   if (abatimientos.length) ajustes.abatimientos = abatimientos.map(f => f.map(x => x ?? 0));
   const utc = v => v ? v + "Z" : null;
   return { posicion: form.posicion.value, hora: utc(form.hora.value), objetos, viento: flujo("viento"), corriente: flujo("corriente"),
-    hora_hasta: utc(form.hora_hasta.value), posicion_hasta: form.posicion_hasta.value.trim() || null, ajustes };
+    hora_hasta: utc(form.hora_hasta.value), posicion_hasta: form.posicion_hasta.value.trim() || null, ajustes, combinar: !!$("#fuentes").value, experiencia };
+}
+
+/* ---------- Semáforo de fuentes ---------- */
+const NOTAS = { fiable: "Fiable", normal: "Sin opinión", dudosa: "Dudosa", no_usar: "No usar" };
+const LUZ = { buena: "●", regular: "▲", mala: "■" };
+let experiencia = {};
+try {
+  const guardada = Object.entries(JSON.parse(localStorage.getItem("deriva-fuentes")) ?? {});
+  experiencia = Object.fromEntries(guardada.filter(([, v]) => v in NOTAS));
+} catch { /* sin valoración guardada */ }
+function pintarCalidad() {
+  const { calidad, sugerencia } = resultado, combinado = resultado.horizontes.some(h => h.combinaciones.length);
+  $("#sugerencia").replaceChildren(...sugerencia.textos.map(t => nodo("p", t)));
+  if (sugerencia.combinar && !combinado) {
+    const b = nodo("button", "Combinar y recalcular"); b.type = "button";
+    b.onclick = () => { $("#fuentes").value = "1"; cambio(); form.requestSubmit(); };
+    $("#sugerencia").append(b);
+  }
+  $("#calidad").replaceChildren(...["viento", "corriente"].flatMap(m => {
+    const suyas = calidad.filter(f => f.magnitud === m);
+    if (!suyas.length) return [];
+    return [nodo("h4", m === "viento" ? "Viento" : "Corriente"), ...suyas.map(f => {
+      const d = nodo("div", null, "fuente"), s = document.createElement("select");
+      const cab = nodo("p"); cab.append(nodo("b", `${LUZ[f.luz]} ${f.luz[0].toUpperCase()}${f.luz.slice(1)}`, "luz " + f.luz), ` ${f.nombre}${f.usada ? " · en uso" : ""}`);
+      for (const [v, t] of Object.entries(NOTAS)) s.append(new Option(t, v));
+      s.value = f.experiencia; s.setAttribute("aria-label", `Tu experiencia con ${f.nombre}, ${m}`);
+      s.onchange = () => {
+        experiencia[f.clave] = s.value; cambio();
+        try { localStorage.setItem("deriva-fuentes", JSON.stringify(experiencia)); } catch { /* solo esta sesión */ }
+      };
+      d.append(cab, nodo("small", f.motivos.join(" · ")), s);
+      return d;
+    })];
+  }));
 }
 
 const error = t => { $("#error").textContent = t || ""; $("#error").hidden = !t; };
@@ -170,7 +211,8 @@ form.addEventListener("submit", async e => {
     if (!r.ok) throw Error(d.error || "El cálculo ha fallado. Revisa los datos y prueba otra vez.");
     resultado = d;
     planNuevoCaso();
-    elegido = Math.min(elegido, d.horizontes.length - 1);
+    // Con salida cada pocos minutos interesa el final: desde ahí la barra recorre todos los pasos.
+    elegido = d.horizontes.length > 10 ? d.horizontes.length - 1 : Math.min(elegido, d.horizontes.length - 1);
     // Si se tocó algo mientras calculaba, el resultado ya nace viejo.
     $("#viejo").hidden = deEsta === version;
     mostrar(true);
@@ -190,6 +232,7 @@ function mostrar(encuadrar) {
     const b = nodo("button"); b.type = "button"; b.setAttribute("aria-pressed", i === elegido);
     b.append(nodo("b", x.etiqueta), nodo("span", utc(x.instante, { weekday: "short", hour: "2-digit", minute: "2-digit" })));
     b.onclick = () => { elegido = i; mostrar(true); $("#pestanas").children[i].focus(); };
+    if (i === elegido) setTimeout(() => b.scrollIntoView({ block: "nearest", inline: "nearest" }));
     return b;
   }));
   mapa.invalidateSize();
@@ -202,9 +245,11 @@ function mostrar(encuadrar) {
   $("#ambiente").replaceChildren(...dato("Viento", "desde", h.viento, 0), ...dato("Corriente", "hacia", h.corriente, 1));
   $("#zonas").replaceChildren(...h.zonas.map(tarjeta));
   const textos = [...resultado.avisos];
+  if (h.combinaciones.length) textos.push(`${h.combinaciones.length} combinaciones: sus centros se separan hasta ${cifra(h.separacion, 1)} mn a las ${h.etiqueta}.`);
   if (h.varadas >= 0.005 && elegido < resultado.horizontes.length - 1) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad está ya en la costa a las ${h.etiqueta}.`);
   $("#avisos").replaceChildren(...textos.map(t => nodo("p", "⚠ " + t)));
-  const hay = new Set(["viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
+  pintarCalidad();
+  const hay = new Set([...(h.combinaciones.length ? ["combinaciones"] : []), "viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
   $("#ajuste-prob").hidden = !hay.has("celdas");
   $("#boton3d").hidden = !h.relieve;
   if (!h.relieve) ver3d(false);
@@ -221,7 +266,7 @@ function mostrar(encuadrar) {
   }));
   dibujar(h);
   planHorizonte();
-  if (encuadrar) mapa.fitBounds(L.latLngBounds([resultado.lkp, ...h.zonas.flatMap(z => z.vertices)]), { padding: [24, 24], maxZoom: 12, animate: false });
+  if (encuadrar) mapa.fitBounds(L.latLngBounds([resultado.lkp, ...h.zonas.flatMap(z => z.vertices)]), { padding: [24, 24], maxZoom: 14, animate: false });
 }
 
 function tarjeta(z) {
@@ -229,7 +274,7 @@ function tarjeta(z) {
   cab.append(nodo("span", null, "muestra " + z.capa), nodo("span", z.nombre));
   if (z.poc != null) { const p = nodo("b", porcentaje(z.poc)); p.title = "Probabilidad de contener el objeto (POC)"; cab.append(p); }
   t.append(cab, nodo("p", z.centro),
-    nodo("p", `${cifra(z.largo, 1)} × ${cifra(z.ancho, 1)} mn · eje ${String(Math.round(z.eje) % 180).padStart(3, "0")}° · ${cifra(z.area)} mn²`));
+    nodo("p", `${cifra(z.largo, 1)} × ${cifra(z.ancho, 1)} mn · eje ${String(Math.round(z.eje) % 180).padStart(3, "0")}° · ${cifra(z.area, z.area < 10 ? 1 : 0)} mn²`));
   const d = nodo("details"), ol = nodo("ol");
   ol.append(...z.vertices_texto.map(v => nodo("li", v)));
   const b = nodo("button", "Copiar vértices"); b.type = "button";
@@ -303,19 +348,21 @@ mapa.on("mousemove", e => {
   p.textContent = `Aquí: ${cifra(v * r.maximo * 100, 2)} % por mn²`;
 });
 const monte = Monte($("#monte"));
+const pintar3d = () => monte.pintar(resultado.horizontes[elegido], resultado.lkp, visibles, escena3d());
 function ver3d(si) {
   en3d = si;
   $("#monte").hidden = !si;
   $("#boton3d").setAttribute("aria-pressed", si);
   $("#lectura").hidden = true;
-  if (si) monte.pintar(resultado.horizontes[elegido], resultado.lkp, visibles);
+  if (si) pintar3d();
+  verReloj();
 }
 $("#boton3d").addEventListener("click", () => ver3d(!en3d));
 
 function dibujar(h) {
   capa.clearLayers();
   $("#lectura").hidden = true;
-  if (en3d) monte.pintar(h, resultado.lkp, visibles);
+  if (en3d) pintar3d();
   if (visibles.has("celdas") && h.relieve && detalle === "fino") {
     imagen = L.imageOverlay(degradado(h.relieve), [[h.relieve.sur, h.relieve.oeste], [h.relieve.norte, h.relieve.este]],
       { opacity: opacidad }).addTo(capa);
@@ -339,6 +386,10 @@ function dibujar(h) {
       L.circleMarker(d, { radius: 5, color: "#fff", weight: 2, fillColor: "#6a4ce2", fillOpacity: 1 })
         .bindTooltip(`Dátum · ${z.nombre}`).addTo(capa);
     }
+  }
+  if (visibles.has("combinaciones")) for (const c of h.combinaciones) {
+    L.circleMarker([c.lat, c.lon], { radius: 4 + 6 * Math.sqrt(c.peso), color: "#fff", weight: 2, fillColor: "#0b7a75", fillOpacity: 1 })
+      .bindTooltip(`${c.nombre} · peso ${porcentaje(c.peso)}`).addTo(capa);
   }
   simbolos(h);
   marcar(...resultado.lkp);

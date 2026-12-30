@@ -6,8 +6,9 @@ import numpy as np
 
 from . import iamsar, montecarlo
 from .areas import Relieve, Zona, mapa_probabilidad, rectangulo_de_particulas, relieve
-from .caso import flujo
+from .caso import Conjunto, combinaciones, flujo
 from .geo import rumbo, texto_posicion
+from .unidades import distancia
 
 
 @dataclass
@@ -23,6 +24,13 @@ class Horizonte:
     iamsar: dict = field(default_factory=dict)      # {objeto: resultado del método manual}
     viento: tuple = (0.0, 0.0)                      # (desde, nudos) en el centro de la zona
     corriente: tuple = (0.0, 0.0)                   # (hacia, nudos)
+    combinaciones: list = field(default_factory=list)  # [(nombre, peso, lat, lon)]: centro según cada una
+
+    @property
+    def separacion_mn(self):
+        """Lo que se alejan entre sí los centros de las combinaciones."""
+        c = [x[2:] for x in self.combinaciones]
+        return max((distancia((a, b)) for a in c for b in c), default=0.0)
 
 
 @dataclass
@@ -60,6 +68,8 @@ class Resultado:
         def una(f):
             if f is None:
                 return "sin datos"
+            if isinstance(f, Conjunto):
+                return f.nombre
             return f"{f.nombre}, pasada {f.pasada:%d/%m %H} UTC" if hasattr(f, "pasada") else "a mano"
         return {"Viento": una(self.caso.viento), "Corriente": una(self.caso.corriente)}
 
@@ -81,6 +91,8 @@ class Resultado:
                     lineas.append(f"  {nombre:<12}{_describir(zona)}")
             for objeto, r in h.iamsar.items():
                 lineas.append(f"  {'IAMSAR':<12}{_describir(r['zona'])} · {objeto} · E {r['error_probable_mn']:.1f} mn")
+            if h.combinaciones:
+                lineas.append(f"  {len(h.combinaciones)} combinaciones: centros separados hasta {h.separacion_mn:.1f} mn")
             if h.varadas >= 0.005:
                 lineas.append(f"  En la costa: {h.varadas:.0%}")
         formula = "E = √(De²+X²+Y²), Manual SAR II" if a.formula_error == "manual" else "E = De + X, SARMAP"
@@ -118,6 +130,7 @@ def calcular(caso):
     horizontes = [Horizonte(h, caso.instante(h)) for h in a.horizontes_h]
     nubes = montecarlo.calcular(caso) if "montecarlo" in a.metodos else {}
     if nubes:
+        combos, cual = combinaciones(caso), montecarlo.reparto(caso)
         for h in horizontes:
             for objeto, (lat, lon, _) in nubes[h.horas].items():
                 h.por_objeto[objeto] = tuple(rectangulo_de_particulas(lat, lon, p)
@@ -128,6 +141,10 @@ def calcular(caso):
             h.celdas = mapa_probabilidad(lat, lon)
             h.relieve = relieve(lat, lon)
             h.varadas = float(varada.mean())
+            if len(combos) > 1:
+                de = np.concatenate([cual[objeto] for objeto in nubes[h.horas]])
+                h.combinaciones = [(nombre, peso, float(np.median(lat[de == k])), float(np.median(lon[de == k])))
+                                   for k, (nombre, peso, _) in enumerate(combos) if (de == k).any()]
         for nombre, campo in (("viento", caso.viento), ("corriente", caso.corriente)):
             if hasattr(campo, "dentro") and not np.all(campo.dentro(lat, lon)):
                 avisos.append(f"Parte de la deriva sale de la zona con datos de {nombre}: "

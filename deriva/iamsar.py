@@ -4,7 +4,7 @@ from datetime import timedelta
 import numpy as np
 
 from .areas import rectangulo_de_circulos
-from .caso import flujo
+from .caso import combinaciones, flujo
 from .geo import a_geo, componentes, rumbo
 from .objetos import abatimiento_kt, propiedades
 
@@ -41,8 +41,9 @@ def calcular(caso):
     inicios = sorted({caso.t0, caso.t1})
     for objeto in caso.objetos:
         # Con hora incierta: un dátum para la deriva más larga y otro para la más corta.
-        ramas = [[recorrido(caso, p, lado, t) for lado in "LR"]
-                 for p in propiedades(objeto, a.abatimientos) for t in inicios]
+        # Con varios modelos, un par de dátums por combinación: el área los encierra a todos.
+        ramas = [[recorrido(c, p, lado, t) for lado in "LR"]
+                 for *_, c in combinaciones(caso) for p in propiedades(objeto, a.abatimientos) for t in inicios]
         for h in a.horizontes_h:
             instante = caso.instante(h)
             circulos, datums, errores = [], [], []

@@ -2,6 +2,7 @@
 import importlib.util
 import sys
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -13,7 +14,7 @@ if importlib.util.find_spec("opendrift") is None:
 
 import numpy as np
 
-from deriva import Ajustes, Caso, Serie, calcular, datos, iamsar, montecarlo
+from deriva import Ajustes, Caso, Serie, calcular, datos, iamsar, montecarlo, semaforo
 from deriva.geo import a_plano
 
 HORA = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
@@ -149,6 +150,50 @@ class Completar(unittest.TestCase):
         s = Serie.constante(0, 0)
         c = Caso(LAT, LON, HORA, viento=s, corriente=s, ajustes=MEDIO)
         self.assertIs(datos.completar(c)[0], c)
+
+    def combinado(self, experiencia=None, combinar=True, **ajustes):
+        """Dos vientos nulos y dos corrientes opuestas de medio nudo."""
+        cero = campo(lambda *_: 0, lambda *_: 0, nombre="AROME x")
+        este, oeste = (campo(lambda *_, s=s: s, lambda *_: 0, nombre=n) for s, n in ((0.5, "SMOC x"), (-0.5, "ECMWF x")))
+        todo = {(datos.AROME.clave, datos.VIENTO): cero, (datos.SMOC.clave, datos.CORRIENTE): este,
+                (datos.ECMWF.clave, datos.VIENTO): cero, (datos.ECMWF.clave, datos.CORRIENTE): oeste}
+        with mock.patch.object(datos, "descargar", lambda m, v, *_: todo.get((m.clave, v))), \
+                mock.patch.object(datos, "descargar_wmop", lambda *_: None):
+            return datos.preparar(Caso(LAT, LON, HORA, ajustes=replace(MEDIO, **ajustes)), combinar, experiencia)
+
+    def test_cada_combinacion_llega_a_su_sitio(self):
+        for atras in (False, True):
+            caso, _, _ = self.combinado(hacia_atras=atras, horizontes_h=(1,))
+            h = calcular(caso).horizontes[0]
+            self.assertEqual(len(h.combinaciones), 4)
+            self.assertAlmostEqual(h.separacion_mn, 1, delta=0.05)
+            for nombre, peso, lat, lon in h.combinaciones:
+                self.assertAlmostEqual(peso, 0.25)
+                x = float(a_plano(lat, lon, LAT, LON)[0])
+                self.assertEqual(x > 0, ("SMOC" in nombre) != atras, nombre)
+            self.assertEqual(len({round(d[1], 3) for d in h.iamsar["persona"]["datums"]}), 2)
+
+    def test_la_experiencia_manda(self):
+        caso, _, _ = self.combinado({"smoc": "dudosa", "ecmwf_mar": "fiable"})
+        self.assertEqual(caso.corriente.pesos, (2.0, 0.5))
+        caso, _, campos = self.combinado({"smoc": "no_usar"})
+        self.assertEqual(caso.corriente.corto, "ECMWF")
+        fichas = {f["clave"]: f for f in semaforo.valorar(caso, campos, {"smoc": "no_usar"})}
+        self.assertFalse(fichas["smoc"]["usada"])
+        self.assertTrue(fichas["ecmwf_mar"]["usada"])
+        for mala in ({"smoc": "no_usar", "ecmwf_mar": "no_usar", "socib": "no_usar"}, {"smoc": "regular"}, {"otra": "fiable"}):
+            with self.assertRaises(ValueError):
+                self.combinado(mala)
+
+    def test_semaforo_y_sugerencia(self):
+        caso, _, campos = self.combinado(combinar=False)
+        luces = {(f["magnitud"], f["clave"]): f["luz"] for f in semaforo.valorar(caso, campos)}
+        self.assertEqual(luces["corriente", "smoc"], "buena" if caso.ajustes.error_corriente_kt >= 1 else "mala")
+        self.assertEqual(luces["corriente", "socib"], "mala")
+        self.assertEqual(luces["viento", "arome"], "buena")
+        s = semaforo.sugerir(caso, campos)
+        self.assertTrue(s["combinar"])
+        self.assertIn("24 mn por la corriente", " ".join(s["textos"]))
 
     def test_caso_antiguo(self):
         with self.assertRaisesRegex(datos.SinDatos, "6 días"):
