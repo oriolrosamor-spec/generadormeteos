@@ -28,13 +28,14 @@ caso. OpenSeaMap es solo de referencia, no una carta oficial. Sin internet se ca
 
 ## Viento y corriente automáticos
 
-Salen del [archivo público de Open-Meteo](https://github.com/open-meteo/open-data) (CC BY 4.0), sin cuenta:
+El viento y SMOC salen del [archivo público de Open-Meteo](https://github.com/open-meteo/open-data) (CC BY 4.0), y WMOP del
+servidor de [SOCIB](https://thredds.socib.es). No hace falta cuenta:
 
 - **Viento**: AROME de Météo-France a 2,5 km hasta donde llega (unas 48 h) y después ECMWF a 0,25°.
   No es AEMET HARMONIE, el que indica el Taskbook cerca de costa: aquí no hay acceso directo a él.
-- **Corriente**: SMOC de Copernicus/Mercator a 1/12°, que ya suma circulación, marea y oleaje: no hay
-  que añadirle arrastre del viento. Se contrasta con la de ECMWF y avisa si no coinciden.
-  Pendiente: SOCIB y observaciones de Puertos del Estado.
+- **Corriente**: SOCIB WMOP a 2 km en Baleares (72 h desde las 00 UTC del día); donde o cuando no llega,
+  SMOC de Copernicus/Mercator a 1/12°. Los dos ya incluyen el efecto del viento: no hay que añadirles
+  arrastre. Se contrastan entre sí y avisa si no coinciden. Pendiente: observaciones (boyas y radar HF).
 
 Cubren más o menos los últimos 6 días y los horizontes de hasta 10 días. Si la descarga falla, da error:
 nunca calcula en silencio sin viento. Al servidor de datos se le pide un recuadro de varios grados, no la
@@ -70,7 +71,8 @@ Propios: `error_viento_kt`, `error_corriente_kt`, `error_medio_mn`, `prob_traslu
 ### Siguientes módulos
 
 1. Unidades SAR: alta, base, velocidad, autonomía y disponibilidad; cuál llega antes.
-2. Despliegue: hora de entrada y salida de zona, ruta en el mapa, altura y azimut del sol.
+2. Despliegue: hora de entrada y salida de zona, ruta en el mapa, altura y azimut del sol. Huella de cada
+   tipo de unidad según altura y visibilidad, y simulación en el tiempo: verde lo visto, rojo lo que falta.
 3. POC, POD, POS y esfuerzo de búsqueda con el Manual SAR; POC actualizada tras cada búsqueda.
 4. Salida SRUtxt y traza para el AW139 (el conversor, integrado).
 5. Ruta pedida frente a la hecha según AIS: separación, desvío, cobertura y POD reales.

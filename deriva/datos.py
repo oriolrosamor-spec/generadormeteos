@@ -1,4 +1,4 @@
-"""Viento y corriente automáticos, del archivo público de Open-Meteo (CC BY 4.0).
+"""Viento y corriente automáticos: SOCIB y el archivo público de Open-Meteo (CC BY 4.0).
 
 Se pide siempre un recuadro de grados enteros alrededor de la zona, nunca la posición
 del caso. El archivo guarda más o menos la última semana.
@@ -45,7 +45,7 @@ SMOC = Modelo("meteofrance_currents", "Copernicus/Mercator SMOC 1/12°", -80, -1
 
 @dataclass(frozen=True)
 class Campo:
-    """Flujo en nudos, HACIA donde va, en una malla regular: u y v son [hora, lat, lon]."""
+    """Flujo en nudos, HACIA donde va, en una malla de latitudes y longitudes: u y v son [hora, lat, lon]."""
     nombre: str
     pasada: datetime
     tiempos: tuple
@@ -80,7 +80,7 @@ class Campo:
 
 
 def _indice(eje, valor):
-    f = np.clip((np.atleast_1d(valor) - eje[0]) / (eje[1] - eje[0]), 0, len(eje) - 1)
+    f = np.interp(np.atleast_1d(valor), eje, np.arange(len(eje)))  # fuera, el valor del borde
     i = np.minimum(f.astype(int), len(eje) - 2)
     return i, f - i
 
@@ -198,8 +198,8 @@ def _recorte(modelo, pasada, t, variables, caja):
     raiz = OmFileReader.from_fsspec(_fichero(url), url)
     valor = np.stack([raiz.get_child_by_name(v)[i0:i1, j0:j1] for v in variables]).astype("float32") / KT
     with _candado:
-        if len(_memoria) > 1500:
-            for vieja in list(_memoria)[:500]:
+        if len(_memoria) > 600:
+            for vieja in list(_memoria)[:200]:
                 del _memoria[vieja]
         _memoria[clave] = valor
     return valor
@@ -260,6 +260,79 @@ def descargar(modelo, variables, t0, t1, lat, lon, hilos):
                  modelo.oeste + np.arange(*caja[2:]) * modelo.malla, u, v)
 
 
+# ---------- SOCIB ----------
+WMOP = "SOCIB WMOP 2 km"
+WMOP_RAIZ = "https://thredds.socib.es/thredds/dodsC/operational_models/oceanographical/hydrodynamics/wmop_surface/"
+WMOP_EPOCA = datetime(1968, 5, 23)
+WMOP_MARGEN = 2  # grados; más allá sigue SMOC
+
+
+def _opendap(url, *pedidos):
+    """Matrices de un servidor OPeNDAP. `pedidos`: (expresión, forma, tipo big-endian)."""
+    r = _sesion().get(f"{url}.dods?" + ",".join(p[0] for p in pedidos).replace("[", "%5B").replace("]", "%5D"),
+                      timeout=30)
+    r.raise_for_status()
+    _, _, crudo = r.content.partition(b"\nData:\n")
+    salida, pos = [], 0
+    for expresion, forma, tipo in pedidos:
+        n = int(np.prod(forma))
+        # XDR repite la longitud dos veces delante de cada matriz.
+        if crudo[pos:pos + 8] != n.to_bytes(4, "big") * 2:
+            raise OSError(f"Respuesta inesperada de {url} para {expresion}")
+        pos += 8
+        salida.append(np.frombuffer(crudo, tipo, n, pos).reshape(forma))
+        pos += n * np.dtype(tipo).itemsize
+    return salida
+
+
+def _wmop_dia(dia, lat, lon, pasos):
+    """(tiempos, lats, lons, [hora, 2, lat, lon] en nudos) de la pasada de un día."""
+    clave = ("wmop", dia, np.floor(lat), np.floor(lon), pasos)
+    with _candado:
+        if clave in _memoria:
+            return _memoria[clave]
+    url = f"{WMOP_RAIZ}{dia:%Y/%m}/roms_wmop_surface_{dia:%Y%m%d}.nc"
+    s, lats, lons = _opendap(url, (f"ocean_time[0:1:{pasos - 1}]", (pasos,), ">f8"),
+                             ("lat_uv", (539,), ">f8"), ("lon_uv", (631,), ">f8"))
+
+    def tramo(eje, valor):
+        a = np.floor(valor) - WMOP_MARGEN
+        dentro = np.flatnonzero((eje >= a) & (eje <= a + 2 * WMOP_MARGEN + 1))
+        return (dentro[0], dentro[-1]) if len(dentro) > 1 else None
+    lats, lons = lats.astype(float), lons.astype(float)
+    i, j = tramo(lats, lat), tramo(lons, lon)
+    if not i or not j:
+        raise SinDatos(f"{WMOP} no cubre esta zona")
+    forma = (pasos, i[1] - i[0] + 1, j[1] - j[0] + 1)
+    corte = f"[0:1:{pasos - 1}][{i[0]}:1:{i[1]}][{j[0]}:1:{j[1]}]"
+    uv = np.stack(_opendap(url, *((f"{c}.{c}{corte}", forma, ">f4") for c in "uv")), 1).astype("float32") / KT
+    valor = ([WMOP_EPOCA + timedelta(seconds=float(x)) for x in s], lats[i[0]:i[1] + 1], lons[j[0]:j[1] + 1], uv)
+    with _candado:
+        _memoria[clave] = valor
+    return valor
+
+
+def descargar_wmop(t0, t1, lat, lon, hilos):
+    """Corriente de SOCIB. Cada día pasado sale de su propia pasada; lo demás, de la última."""
+    dia = lambda t: datetime(t.year, t.month, t.day)
+    ultima, final = dia(datetime.now(timezone.utc).replace(tzinfo=None)), None
+    for _ in range(2):  # la de hoy sale a media mañana
+        try:
+            final = _wmop_dia(ultima, lat, lon, 25)
+            break
+        except OSError:
+            ultima -= timedelta(days=1)
+    if final is None:
+        return None
+    dias = [dia(t0) + timedelta(days=k) for k in range((ultima - dia(t0)).days)]
+    partes = [*hilos.map(lambda d: _wmop_dia(d, lat, lon, 8), dias), final]
+    tiempos = tuple(t for p in partes for t in p[0])
+    if max(b - a for a, b in zip(tiempos, tiempos[1:])) > 6 * HORA:
+        return None
+    u, v = np.moveaxis(_rellenar(np.concatenate([p[3] for p in partes])), 1, 0)
+    return Campo(WMOP, ultima, tiempos, final[1], final[2], u, v)
+
+
 def _ventana(caso):
     a, b = sorted((caso.t0, caso.instante(caso.ajustes.horizontes_h[-1])))
     return a, b
@@ -274,19 +347,22 @@ def completar(caso):
         raise SinDatos("Los datos automáticos solo llegan a los últimos 6 días: pon viento y corriente a mano")
     pedidos = {}
     # Dos niveles de hilos: uno por modelo y otro, común, por fichero.
-    with ThreadPoolExecutor(4) as modelos, ThreadPoolExecutor(32) as hilos:
+    with ThreadPoolExecutor(5) as modelos, ThreadPoolExecutor(32) as hilos:
         def pedir(modelo, variables):
             return modelos.submit(descargar, modelo, variables, t0, t1, caso.lat, caso.lon, hilos)
         if caso.viento is None:
             pedidos["arome"], pedidos["ecmwf"] = pedir(AROME, VIENTO), pedir(ECMWF, VIENTO)
         if caso.corriente is None:
-            pedidos["smoc"], pedidos["contraste"] = pedir(SMOC, CORRIENTE), pedir(ECMWF, CORRIENTE)
+            pedidos["socib"] = modelos.submit(descargar_wmop, t0, t1, caso.lat, caso.lon, hilos)
+            pedidos["smoc"], pedidos["ecmwf_mar"] = pedir(SMOC, CORRIENTE), pedir(ECMWF, CORRIENTE)
         campos = {}
         for nombre, futuro in pedidos.items():
             try:
-                campos[nombre] = futuro.result()
+                campo = futuro.result()
             except (OSError, SinDatos):
-                campos[nombre] = None
+                campo = None
+            # Un recuadro que solo roza el modelo no vale: el caso tiene que caer dentro.
+            campos[nombre] = campo if campo and campo.dentro(caso.lat, caso.lon) else None
 
     avisos, cambios = [], {}
     if caso.viento is None:
@@ -297,11 +373,14 @@ def completar(caso):
             cambios["viento"] = largo or fino
             avisos.append(f"Viento solo de {(largo or fino).nombre}: el otro modelo no está disponible aquí")
     if caso.corriente is None:
-        cambios["corriente"] = campos["smoc"] or campos["contraste"]
-        if campos["smoc"] and campos["contraste"]:
-            avisos += _contrastar(campos["smoc"], campos["contraste"], caso)
-        elif cambios["corriente"]:
-            avisos.append(f"Corriente solo de {cambios['corriente'].nombre}: no se ha podido contrastar")
+        socib, largo = campos["socib"], campos["smoc"] or campos["ecmwf_mar"]
+        # SOCIB en Baleares; donde o cuando no llega, SMOC.
+        cambios["corriente"] = Relevo(socib, largo) if socib and largo and socib.cubre(t0) else largo or socib
+        disponibles = [c for c in (socib, campos["smoc"], campos["ecmwf_mar"]) if c]
+        if len(disponibles) > 1:
+            avisos += _contrastar(*disponibles[:2], caso)
+        elif disponibles:
+            avisos.append(f"Corriente solo de {disponibles[0].nombre}: no se ha podido contrastar")
     for nombre in [n for n in ("viento", "corriente") if getattr(caso, n) is None]:
         campo = cambios.get(nombre)
         if not campo:
@@ -323,5 +402,5 @@ def _contrastar(a, b, caso):
     if diferencia <= caso.ajustes.error_corriente_kt:
         return []
     cifra = f"{diferencia:.1f}".replace(".", ",")
-    return [f"Los dos modelos de corriente difieren {cifra} kt de media en la zona: "
+    return [f"{a.nombre} y {b.nombre} difieren {cifra} kt de media en la corriente: "
             "contrastar con una observación o subir el error de la corriente"]

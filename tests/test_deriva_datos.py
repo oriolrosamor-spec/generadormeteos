@@ -56,6 +56,22 @@ class Interpolacion(unittest.TestCase):
             datos._rellenar(np.full((1, 2, 3, 3), np.nan))
 
 
+class Opendap(unittest.TestCase):
+    def respuesta(self, *matrices):
+        cuerpo = b"".join(m.size.to_bytes(4, "big") * 2 + m.tobytes() for m in matrices)
+        return mock.Mock(content=b"Dataset {} x;\nData:\n" + cuerpo)
+
+    def test_lee_varias_matrices(self):
+        a, b = np.arange(3, dtype=">f8"), np.arange(6, dtype=">f4").reshape(2, 3)
+        sesion = mock.Mock(get=lambda *_, **__: self.respuesta(a, b))
+        with mock.patch.object(datos, "_sesion", lambda: sesion):
+            x, y = datos._opendap("u", ("a", (3,), ">f8"), ("b", (2, 3), ">f4"))
+            np.testing.assert_array_equal(x, a)
+            np.testing.assert_array_equal(y, b)
+            with self.assertRaises(OSError):
+                datos._opendap("u", ("a", (4,), ">f8"))
+
+
 class EnElMotor(unittest.TestCase):
     def test_campo_uniforme_da_lo_mismo_que_a_mano(self):
         a_mano = Caso(LAT, LON, HORA, "persona", Serie.constante(270, 20), Serie.constante(0, 0.5), ajustes=MEDIO)
@@ -90,13 +106,14 @@ class EnElMotor(unittest.TestCase):
 class Completar(unittest.TestCase):
     caso = Caso(LAT, LON, HORA, ajustes=MEDIO)
 
-    def con(self, respuestas, caso=None):
+    def con(self, respuestas, caso=None, socib=None):
         def descargar(modelo, variables, *_):
             r = respuestas.get((modelo.clave, variables))
             if isinstance(r, Exception):
                 raise r
             return r
-        with mock.patch.object(datos, "descargar", descargar):
+        with mock.patch.object(datos, "descargar", descargar), \
+                mock.patch.object(datos, "descargar_wmop", lambda *_: socib):
             return datos.completar(caso or self.caso)
 
     def test_todo_disponible(self):
@@ -108,6 +125,15 @@ class Completar(unittest.TestCase):
         self.assertEqual(avisos, [])
         todo[datos.ECMWF.clave, datos.CORRIENTE] = campo(lambda *_: -0.5, lambda *_: 0)
         self.assertIn("difieren 1,0 kt", self.con(todo)[1][0])
+        caso, _ = self.con(todo, socib=campo(lambda *_: 0.5, lambda *_: 0, nombre="SOCIB"))
+        self.assertIn("SOCIB", caso.corriente.nombre)
+        self.assertIn("prueba", caso.corriente.nombre)
+
+    def test_modelo_que_no_llega_al_punto_no_se_anuncia(self):
+        c = campo(lambda *_: 0.5, lambda *_: 0)
+        lejos = datos.Campo("SOCIB", T0, c.tiempos, c.lats, c.lons + 10, c.u, c.v)
+        caso, _ = self.con({(datos.ECMWF.clave, datos.VIENTO): c, (datos.SMOC.clave, datos.CORRIENTE): c}, socib=lejos)
+        self.assertEqual(caso.corriente.nombre, "prueba")
 
     def test_sin_red_no_calcula_en_calma(self):
         with self.assertRaisesRegex(datos.SinDatos, "viento"):
