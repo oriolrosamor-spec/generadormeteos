@@ -5,7 +5,7 @@ from datetime import datetime
 import numpy as np
 
 from . import iamsar, montecarlo
-from .areas import Zona, mapa_probabilidad, rectangulo_de_particulas
+from .areas import Relieve, Zona, mapa_probabilidad, rectangulo_de_particulas, relieve
 from .caso import flujo
 from .geo import rumbo, texto_posicion
 
@@ -17,6 +17,7 @@ class Horizonte:
     prioritaria: Zona | None = None             # Monte Carlo, todos los objetos juntos
     amplia: Zona | None = None
     celdas: list = field(default_factory=list)
+    relieve: Relieve | None = None              # la misma probabilidad, suavizada para verla
     varadas: float = 0.0                        # fracción de partículas en la costa
     por_objeto: dict = field(default_factory=dict)  # {objeto: (prioritaria, amplia)}
     iamsar: dict = field(default_factory=dict)      # {objeto: resultado del método manual}
@@ -122,6 +123,7 @@ def calcular(caso):
             h.prioritaria = rectangulo_de_particulas(lat, lon, a.poc_prioritaria)
             h.amplia = rectangulo_de_particulas(lat, lon, a.poc_amplia)
             h.celdas = mapa_probabilidad(lat, lon)
+            h.relieve = relieve(lat, lon)
             h.varadas = float(varada.mean())
         for nombre, campo in (("viento", caso.viento), ("corriente", caso.corriente)):
             if hasattr(campo, "dentro") and not np.all(campo.dentro(lat, lon)):

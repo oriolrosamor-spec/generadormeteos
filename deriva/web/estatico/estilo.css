@@ -60,7 +60,14 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #pestanas span { white-space: nowrap; }
 #pestanas b { display: block; font-size: 18px; }
 #pestanas span { font-size: 13px; color: var(--tinta2); font-weight: 400; }
-#mapa { flex: 1; min-height: 0; background: #dbe7ee; cursor: crosshair; }
+#vista { flex: 1; min-height: 0; position: relative; }
+#mapa, #monte { position: absolute; inset: 0; width: 100%; height: 100%; }
+#monte { z-index: 1001; background: var(--fondo); cursor: grab; touch-action: none; }
+#monte:active { cursor: grabbing; }
+#boton3d { position: absolute; z-index: 1002; left: 10px; top: 84px; width: 34px; min-height: 34px; padding: 0; font-weight: 700; font-size: 14px; background: #fff; color: #16222b; border: 2px solid rgba(0,0,0,.25); }
+#boton3d[aria-pressed=true] { background: #0f4a96; color: #fff; }
+#lectura { position: absolute; z-index: 950; left: 10px; bottom: 42px; margin: 0; padding: 3px 8px; font-size: 13px; background: #ffffffe0; color: #16222b; border-radius: 4px; pointer-events: none; }
+#mapa { background: #dbe7ee; cursor: crosshair; }
 #viejo { position: absolute; z-index: 1000; bottom: 28px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; margin: 0; padding: 10px 14px; border-radius: 6px; background: var(--aviso); border: 1px solid var(--linea); }
 
 #nota-datos { margin: -10px 0 14px; }
@@ -86,10 +93,10 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #capas input { width: 18px; min-height: 18px; height: 18px; }
 #escala { display: flex; gap: 2px; align-items: center; font-size: 13px; color: var(--tinta2); margin-top: 4px; }
 #escala span { margin: 0 4px; }
-#escala i { flex: 1; height: 12px; }
-#escala i:nth-of-type(1) { background: #fbd5bf; } #escala i:nth-of-type(2) { background: #f8a77a; }
-#escala i:nth-of-type(3) { background: #f47230; } #escala i:nth-of-type(4) { background: #c04d10; }
-#escala i:nth-of-type(5) { background: #7e2f06; }
+#escala i { flex: 1; height: 12px; background: linear-gradient(90deg, #fde3d3, #fbc4a4, #f89a68, #f47230, #d2570f, #a53f08, #6b2705); }
+#ajuste-prob label { display: flex; justify-content: space-between; margin-top: 10px; font-size: 14.5px; }
+#ajuste-prob input { padding: 0; min-height: 28px; accent-color: var(--accion); }
+#detalle button { flex: 1; font-size: 14px; min-height: 36px; padding: 4px; }
 #avisos p { background: var(--aviso); border-radius: 6px; padding: 8px 10px; margin: 8px 0 0; font-size: 14.5px; }
 #pie { margin: auto 0 0; padding-top: 20px; }
 .leaflet-container { font: inherit; font-size: 13px; }

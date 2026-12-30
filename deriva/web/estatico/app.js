@@ -1,7 +1,6 @@
 "use strict";
 const $ = s => document.querySelector(s);
 const form = $("#caso");
-const RAMPA = ["#fbd5bf", "#f8a77a", "#f47230", "#c04d10", "#7e2f06"];
 const ESTILO = {
   amplia: { color: "#16222b", weight: 2, fill: false },
   prioritaria: { color: "#16222b", weight: 4, fill: false },
@@ -10,7 +9,7 @@ const ESTILO = {
 const CAPAS = { celdas: "Mapa de probabilidad", prioritaria: "Zona prioritaria", amplia: "Zona amplia", iamsar: "Área IAMSAR y dátums",
   viento: "Viento", corriente: "Corriente" };
 const visibles = new Set(Object.keys(CAPAS));
-let resultado = null, elegido = 0, marca = null;
+let resultado = null, elegido = 0, marca = null, detalle = "fino", opacidad = 0.7, en3d = false;
 
 const nodo = (tipo, texto, clase) => {
   const n = document.createElement(tipo);
@@ -202,10 +201,12 @@ function mostrar(encuadrar) {
   $("#ambiente").replaceChildren(...dato("Viento", "desde", h.viento, 0), ...dato("Corriente", "hacia", h.corriente, 1));
   $("#zonas").replaceChildren(...h.zonas.map(tarjeta));
   const textos = [...resultado.avisos];
-  if (h.varadas >= 0.005) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad está ya en la costa a las ${h.etiqueta}.`);
+  if (h.varadas >= 0.005 && elegido < resultado.horizontes.length - 1) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad está ya en la costa a las ${h.etiqueta}.`);
   $("#avisos").replaceChildren(...textos.map(t => nodo("p", "⚠ " + t)));
   const hay = new Set(["viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
-  $("#escala").hidden = !hay.has("celdas");
+  $("#ajuste-prob").hidden = !hay.has("celdas");
+  $("#boton3d").hidden = !h.relieve;
+  if (!h.relieve) ver3d(false);
   $("#capas").replaceChildren(...Object.entries(CAPAS).filter(([c]) => hay.has(c)).map(([c, t]) => {
     const l = nodo("label"), i = document.createElement("input");
     i.type = "checkbox"; i.checked = visibles.has(c);
@@ -262,17 +263,68 @@ function simbolos(h) {
   }
 }
 
+/* ---------- Probabilidad: degradado, opacidad y 3D ---------- */
+let imagen = null;
+function degradado(r) {
+  // Una fila de píxeles por cada escalón igual en Mercator, que es como la estira el mapa.
+  const merc = la => Math.asinh(Math.tan(la * Math.PI / 180)), alto = r.filas * 2;
+  const c = document.createElement("canvas"); c.width = r.columnas; c.height = alto;
+  const g = c.getContext("2d"), im = g.createImageData(c.width, alto), [a, b] = [merc(r.sur), merc(r.norte)];
+  for (let y = 0; y < alto; y++) {
+    const lat = Math.atan(Math.sinh(b - (y + 0.5) / alto * (b - a))) * 180 / Math.PI;
+    const f = Math.max(0, Math.min(r.filas - 1, (lat - r.sur) / (r.norte - r.sur) * r.filas - 0.5)), i = Math.min(Math.floor(f), r.filas - 2);
+    for (let x = 0; x < r.columnas; x++) {
+      const v = ((1 - f + i) * r.valores[i * r.columnas + x] + (f - i) * r.valores[(i + 1) * r.columnas + x]) / 1000;
+      im.data.set([...tono(v), 255 * Math.min(1, v / 0.06)], (y * c.width + x) * 4);
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return c.toDataURL();
+}
+$("#opacidad").addEventListener("input", e => {
+  opacidad = e.target.value / 100;
+  $("#opacidad-valor").textContent = `${e.target.value} %`;
+  if (detalle === "fino") imagen?.setOpacity(opacidad); else dibujar(resultado.horizontes[elegido]);
+});
+$("#detalle").addEventListener("click", e => {
+  if (!e.target.dataset.detalle) return;
+  detalle = e.target.dataset.detalle;
+  for (const b of $("#detalle").children) b.setAttribute("aria-pressed", b.dataset.detalle === detalle);
+  dibujar(resultado.horizontes[elegido]);
+});
+mapa.on("mousemove", e => {
+  const r = resultado?.horizontes[elegido].relieve, p = $("#lectura");
+  if (!r || detalle !== "fino" || !visibles.has("celdas")) return;
+  const i = Math.floor((e.latlng.lat - r.sur) / (r.norte - r.sur) * r.filas), j = Math.floor((e.latlng.lng - r.oeste) / (r.este - r.oeste) * r.columnas);
+  const v = i >= 0 && j >= 0 && i < r.filas && j < r.columnas ? r.valores[i * r.columnas + j] / 1000 : 0;
+  p.hidden = v < 0.01;
+  p.textContent = `Aquí: ${cifra(v * r.maximo * 100, 2)} % por mn²`;
+});
+const monte = Monte($("#monte"));
+function ver3d(si) {
+  en3d = si;
+  $("#monte").hidden = !si;
+  $("#boton3d").setAttribute("aria-pressed", si);
+  $("#lectura").hidden = true;
+  if (si) monte.pintar(resultado.horizontes[elegido], resultado.lkp, visibles);
+}
+$("#boton3d").addEventListener("click", () => ver3d(!en3d));
+
 function dibujar(h) {
   capa.clearLayers();
-  if (visibles.has("celdas") && h.celdas.length) {
+  $("#lectura").hidden = true;
+  if (en3d) monte.pintar(h, resultado.lkp, visibles);
+  if (visibles.has("celdas") && h.relieve && detalle === "fino") {
+    imagen = L.imageOverlay(degradado(h.relieve), [[h.relieve.sur, h.relieve.oeste], [h.relieve.norte, h.relieve.este]],
+      { opacity: opacidad }).addTo(capa);
+  } else if (visibles.has("celdas") && h.celdas.length) {
     const max = h.celdas[0].poc;
     // Las celdas sueltas del último 1 % ensucian el mapa sin ayudar a decidir.
     let suma = 0;
     for (const c of h.celdas) {
       if (suma > 0.99) break;
       suma += c.poc;
-      const color = RAMPA[Math.min(4, Math.floor(c.poc / max * 5))];
-      L.polygon(c.vertices, { stroke: false, fillColor: color, fillOpacity: 0.72 })
+      L.polygon(c.vertices, { stroke: false, fillColor: `rgb(${tono(c.poc / max)})`, fillOpacity: opacidad })
         .bindTooltip(`${cifra(c.poc * 100, 1)} % en esta celda`, { sticky: true }).addTo(capa);
     }
   }

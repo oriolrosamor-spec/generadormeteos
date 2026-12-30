@@ -1,0 +1,125 @@
+"use strict";
+/* Probabilidad como relieve sobre el mar y la costa. Lienzo 2D, sin bibliotecas. */
+const RAMPA = [[253, 227, 211], [251, 196, 164], [248, 154, 104], [244, 114, 48], [210, 87, 15], [165, 63, 8], [107, 39, 5]];
+/** Color de 0 (menos probable) a 1 (más), en un solo tono y sin escalones. */
+function tono(v) {
+  const f = Math.max(0, Math.min(1, v)) * (RAMPA.length - 1), i = Math.min(Math.floor(f), RAMPA.length - 2);
+  return RAMPA[i].map((c, k) => Math.round(c + (RAMPA[i + 1][k] - c) * (f - i)));
+}
+
+function Monte(lienzo) {
+  let giro = -0.5, alza = 0.75, zoom = 1, datos = null, pendiente = false;
+  const MAR = [173, 211, 240], TIERRA = [226, 219, 200], ALTURA = 0.55;
+
+  function repintar() {
+    if (pendiente || !datos) return;
+    pendiente = true;
+    requestAnimationFrame(() => { pendiente = false; if (!lienzo.hidden) trazar(); });
+  }
+
+  function trazar() {
+    const { r, lkp, zonas } = datos, n = r.filas, m = r.columnas, lado = Math.max(n, m);
+    const caja = lienzo.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    lienzo.width = caja.width * dpr; lienzo.height = caja.height * dpr;
+    const g = lienzo.getContext("2d"); g.scale(dpr, dpr); g.lineJoin = "round";
+    const tinta = getComputedStyle(document.body).color;
+    const [ca, sa, ce, se] = [Math.cos(giro), Math.sin(giro), Math.cos(alza), Math.sin(alza)];
+    const escala = Math.min(caja.width / 1.42, (caja.height - 90) / (1.2 * se + ALTURA * ce * 0.7)) * zoom;
+    const cx = caja.width / 2, cy = caja.height / 2 + ALTURA * ce * escala * 0.25;
+    // x al este, y al norte, z arriba; el lado mayor mide 1.
+    const punto = (x, y, z) => [cx + (x * ca - y * sa) * escala, cy - ((x * sa + y * ca) * se + z * ALTURA * ce) * escala];
+    const v = (i, j) => r.valores[Math.max(0, Math.min(n - 1, i)) * m + Math.max(0, Math.min(m - 1, j))] / 1000;
+    const px = j => (j - (m - 1) / 2) / lado, py = i => (i - (n - 1) / 2) / lado;
+
+    // De lejos a cerca, para que lo próximo tape lo que hay detrás.
+    const filas = [...Array(n - 1).keys()], cols = [...Array(m - 1).keys()];
+    if (ca > 0) filas.reverse();
+    if (sa > 0) cols.reverse();
+    const malla = Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => punto(px(j), py(i), v(i, j))));
+    for (const i of filas) for (const j of cols) {
+      const [a, b, c, d] = [v(i, j), v(i, j + 1), v(i + 1, j + 1), v(i + 1, j)], h = (a + b + c + d) / 4;
+      const base = r.tierra[i * m + j] === "1" ? TIERRA : MAR, peso = Math.min(1, h / 0.05), t = tono(h);
+      // Luz fija desde el noroeste: es lo que da volumen a la ladera.
+      const luz = Math.max(0.72, Math.min(1.18, 1 + ((b + c - a - d) * -0.5 + (c + d - a - b) * 0.5) * lado * -0.045));
+      const color = `rgb(${base.map((s, k) => Math.min(255, Math.round((s + (t[k] - s) * peso) * (peso ? 1 + (luz - 1) * peso : 1))))})`;
+      g.beginPath();
+      for (const p of [malla[i][j], malla[i][j + 1], malla[i + 1][j + 1], malla[i + 1][j]]) g.lineTo(...p);
+      g.closePath(); g.fillStyle = g.strokeStyle = color; g.lineWidth = 0.7; g.fill(); g.stroke();
+    }
+
+    const suave = (i, j) => {
+      const a = Math.floor(i), b = Math.floor(j), f = i - a, h = j - b;
+      return (1 - f) * ((1 - h) * v(a, b) + h * v(a, b + 1)) + f * ((1 - h) * v(a + 1, b) + h * v(a + 1, b + 1));
+    };
+    const situar = (lat, lon) => {
+      const i = (lat - r.sur) / (r.norte - r.sur) * n - 0.5, j = (lon - r.oeste) / (r.este - r.oeste) * m - 0.5;
+      return { dentro: i >= 0 && j >= 0 && i <= n - 1 && j <= m - 1, x: px(j), y: py(i), z: suave(i, j) };
+    };
+    for (const z of zonas) {
+      // La línea sigue la ladera; fuera de la malla no se dibuja.
+      const camino = new Path2D(); let dentro = false;
+      z.vertices.forEach((a, k) => {
+        const b = z.vertices[(k + 1) % 4];
+        for (let s = 0; s <= 60; s++) {
+          const q = situar(a[0] + (b[0] - a[0]) * s / 60, a[1] + (b[1] - a[1]) * s / 60);
+          if (q.dentro) camino[dentro ? "lineTo" : "moveTo"](...punto(q.x, q.y, q.z + 0.006));
+          dentro = q.dentro;
+        }
+      });
+      g.strokeStyle = "#ffffffc0"; g.lineWidth = z.capa === "prioritaria" ? 6 : 4; g.stroke(camino);
+      g.strokeStyle = "#16222b"; g.lineWidth = z.capa === "prioritaria" ? 3 : 1.5; g.stroke(camino);
+    }
+
+    const rotulo = (texto, x, y) => {
+      g.font = "600 14px system-ui, sans-serif"; g.textAlign = "center";
+      g.lineWidth = 4; g.strokeStyle = "#fff"; g.strokeText(texto, x, y); g.fillStyle = "#16222b"; g.fillText(texto, x, y);
+    };
+    const u = situar(...lkp);
+    if (u.dentro) {
+      const pie = punto(u.x, u.y, u.z), alto = [pie[0], pie[1] - 46];
+      g.strokeStyle = "#dc3c3d"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(...pie); g.lineTo(...alto); g.stroke();
+      g.beginPath(); g.arc(...alto, 6, 0, 7); g.fillStyle = "#dc3c3d"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
+      rotulo("Última posición", alto[0], alto[1] - 12);
+    }
+    const k = r.valores.indexOf(1000), cima = punto(px(k % m), py(Math.floor(k / m)), 1);
+    rotulo(`${(r.maximo * 100).toLocaleString("es-ES", { maximumSignificantDigits: 2 })} % por mn²`, cima[0], cima[1] - 12);
+
+    // Norte
+    const [nx, ny] = [-sa, -ca * se], l = Math.hypot(nx, ny) || 1, o = [caja.width - 46, 52];
+    const punta = [o[0] + nx / l * 24, o[1] + ny / l * 24];
+    g.strokeStyle = g.fillStyle = tinta; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(o[0] - nx / l * 16, o[1] - ny / l * 16); g.lineTo(...punta); g.stroke();
+    g.beginPath(); g.arc(...punta, 4, 0, 7); g.fill();
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("N", o[0] + nx / l * 38, o[1] + ny / l * 38); g.textBaseline = "alphabetic";
+    g.font = "13px system-ui, sans-serif"; g.textAlign = "left";
+    g.fillText("Arrastra para girar, rueda para acercar. La altura es relativa al máximo de este horizonte.", 12, caja.height - 14, caja.width - 24);
+  }
+
+  const mover = (dx, dy) => { giro += dx; alza = Math.max(0.25, Math.min(1.5, alza + dy)); repintar(); };
+  const acercar = f => { zoom = Math.max(0.6, Math.min(4, zoom * f)); repintar(); };
+  const dedos = new Map();
+  lienzo.addEventListener("pointerdown", e => { lienzo.setPointerCapture(e.pointerId); dedos.set(e.pointerId, e); });
+  lienzo.addEventListener("pointermove", e => {
+    const antes = dedos.get(e.pointerId); if (!antes) return;
+    if (dedos.size === 2) {
+      const otro = [...dedos.values()].find(d => d.pointerId !== e.pointerId), d = p => Math.hypot(p.clientX - otro.clientX, p.clientY - otro.clientY);
+      acercar(d(e) / (d(antes) || 1));
+    } else mover((e.clientX - antes.clientX) * 0.008, (e.clientY - antes.clientY) * 0.006);
+    dedos.set(e.pointerId, e);
+  });
+  for (const t of ["pointerup", "pointercancel"]) lienzo.addEventListener(t, e => dedos.delete(e.pointerId));
+  lienzo.addEventListener("wheel", e => { e.preventDefault(); acercar(Math.exp(-e.deltaY * 0.0012)); }, { passive: false });
+  lienzo.addEventListener("keydown", e => {
+    const t = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[e.key];
+    if (t) { mover(...t); e.preventDefault(); }
+    if (e.key === "+") acercar(1.15);
+    if (e.key === "-") acercar(1 / 1.15);
+  });
+  new ResizeObserver(repintar).observe(lienzo);
+  return {
+    pintar(h, lkp, visibles) {
+      datos = { r: h.relieve, lkp, zonas: h.zonas.filter(z => z.capa !== "iamsar" && visibles.has(z.capa)) };
+      repintar();
+    },
+  };
+}

@@ -89,7 +89,12 @@
 
 <main>
   <div id="pestanas" role="group" aria-label="Horizonte"></div>
-  <div id="mapa" aria-label="Mapa"></div>
+  <div id="vista">
+    <div id="mapa" aria-label="Mapa"></div>
+    <canvas id="monte" tabindex="0" role="img" aria-label="Probabilidad en tres dimensiones. Flechas para girar, más y menos para acercar." hidden></canvas>
+    <button type="button" id="boton3d" aria-pressed="false" hidden>3D</button>
+    <p id="lectura" hidden></p>
+  </div>
   <p id="viejo" role="status" hidden>Has cambiado datos. Vuelve a calcular: el mapa es del caso anterior.</p>
 </main>
 
@@ -110,11 +115,20 @@
     <div id="avisos"></div>
     <h3>Capas</h3>
     <div id="capas"></div>
-    <div id="escala"><span>Menos probable</span><i></i><i></i><i></i><i></i><i></i><span>Más</span></div>
+    <div id="ajuste-prob">
+      <div id="escala"><span>Menos probable</span><i></i><span>Más</span></div>
+      <label for="opacidad">Opacidad <output id="opacidad-valor">70 %</output></label>
+      <input id="opacidad" type="range" min="10" max="100" step="5" value="70">
+      <div class="fila" id="detalle" role="group" aria-label="Detalle">
+        <button type="button" data-detalle="fino" aria-pressed="true">Degradado fino</button>
+        <button type="button" data-detalle="celdas" aria-pressed="false">Celdas con su POC</button>
+      </div>
+    </div>
   </div>
   <p id="pie">Apoyo y formación, sin validar con casos reales. No sustituye a los procedimientos en vigor.</p>
 </aside>
 <script src="leaflet/leaflet.js"></script>
+<script src="monte.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

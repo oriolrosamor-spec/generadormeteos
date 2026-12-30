@@ -41,6 +41,9 @@ Cubren más o menos los últimos 6 días y los horizontes de hasta 10 días. Si 
 nunca calcula en silencio sin viento. Al servidor de datos se le pide un recuadro de varios grados, no la
 posición del caso.
 
+En el mapa, la probabilidad se ve como degradado fino (suavizado, solo para la vista) o en celdas con su
+POC, con opacidad regulable. El botón 3D la levanta como relieve.
+
 ## Métodos
 
 - **Monte Carlo** (OpenDrift, modelo Leeway): mapa de probabilidad, zona prioritaria (50 %) y amplia (90 %).

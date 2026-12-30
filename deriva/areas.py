@@ -80,3 +80,44 @@ def mapa_probabilidad(lat, lon, celdas=20):
         la, lo = a_geo((i + 0.5) * lado, (j + 0.5) * lado, lat0, lon0)
         salida.append(Zona(float(la), float(lo), lado, lado, 0.0, float(cuenta / len(x))))
     return salida
+
+
+@dataclass(frozen=True)
+class Relieve:
+    """Densidad de probabilidad suavizada, en fracción por mn², de sur a norte y de oeste a este."""
+    sur: float
+    norte: float
+    oeste: float
+    este: float
+    lado_mn: float
+    densidad: np.ndarray
+
+    @property
+    def centros(self):
+        """(latitudes, longitudes) del centro de cada fila y columna."""
+        n, m = self.densidad.shape
+        return (self.sur + (np.arange(n) + 0.5) * (self.norte - self.sur) / n,
+                self.oeste + (np.arange(m) + 0.5) * (self.este - self.oeste) / m)
+
+
+def relieve(lat, lon, puntos=96):
+    """Núcleo gaussiano con el ancho de Scott: detalle fino sin el grano de las partículas.
+
+    Solo sirve para ver la forma; las zonas y su POC salen de las partículas sin suavizar.
+    """
+    from scipy.ndimage import gaussian_filter
+    lat0, lon0 = float(np.median(lat)), float(np.median(lon))
+    ejes, anchos = a_plano(lat, lon, lat0, lon0), []
+    for c in ejes:
+        cuartiles = np.subtract(*np.quantile(c, (0.75, 0.25))) / 1.349
+        # El menor de los dos: unas pocas partículas lejanas no deben emborronar el resto.
+        anchos.append(max(min(c.std(), cuartiles or c.std()) * len(c) ** (-1 / 6), 0.02))
+    limites = [(np.quantile(c, 0.003) - 4 * a, np.quantile(c, 0.997) + 4 * a) for c, a in zip(ejes, anchos)]
+    lado = max(b - a for a, b in limites) / puntos
+    (x0, nx), (y0, ny) = ((a, max(int(np.ceil((b - a) / lado)), 2)) for a, b in limites)
+    cuenta, _, _ = np.histogram2d(ejes[1], ejes[0], bins=(ny, nx),
+                                  range=((y0, y0 + ny * lado), (x0, x0 + nx * lado)))
+    densidad = gaussian_filter(cuenta, (anchos[1] / lado, anchos[0] / lado), mode="constant")
+    (sur, norte), (oeste, este) = a_geo(np.array([x0, x0 + nx * lado]), np.array([y0, y0 + ny * lado]), lat0, lon0)
+    return Relieve(float(sur), float(norte), float(oeste), float(este), float(lado),
+                   densidad / (len(lat) * lado ** 2))

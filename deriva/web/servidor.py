@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
@@ -109,6 +110,21 @@ def _zona(nombre, capa, z):
             "vertices": z.vertices, "vertices_texto": [texto_posicion(*v) for v in z.vertices]}
 
 
+def _relieve(r):
+    """Densidad en milésimas del máximo y tierra (1) o mar (0) en cada punto."""
+    if r is None:
+        return None
+    from opendrift.readers.reader_global_landmask import get_mask
+    lats, lons = r.centros
+    lo, la = np.meshgrid(lons, lats)
+    maximo = float(r.densidad.max())
+    tierra = np.asarray(get_mask().contains_many(lo.ravel(), la.ravel()))
+    return {"sur": r.sur, "norte": r.norte, "oeste": r.oeste, "este": r.este, "maximo": maximo,
+            "filas": r.densidad.shape[0], "columnas": r.densidad.shape[1],
+            "valores": np.rint(r.densidad.ravel() / maximo * 1000).astype(int).tolist(),
+            "tierra": "".join("1" if t else "0" for t in tierra)}
+
+
 @app.post("/api/calcular")
 def calcular_caso(entrada: Entrada):
     caso, avisos = completar(entrada.caso())
@@ -127,6 +143,7 @@ def calcular_caso(entrada: Entrada):
             "etiqueta": f"{signo}{h.horas:g} h", "instante": h.instante.isoformat() + "Z", "varadas": h.varadas,
             "viento": h.viento, "corriente": h.corriente, "zonas": zonas,
             "flechas": flechas(caso, h), "gpx": gpx(h, signo),
+            "relieve": _relieve(h.relieve),
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes()}

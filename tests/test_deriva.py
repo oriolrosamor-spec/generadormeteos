@@ -14,7 +14,7 @@ if importlib.util.find_spec("opendrift") is None:
 import numpy as np
 
 from deriva import Ajustes, Caso, Serie, calcular, iamsar, montecarlo
-from deriva.areas import mapa_probabilidad, rectangulo_de_circulos, rectangulo_de_particulas
+from deriva.areas import mapa_probabilidad, rectangulo_de_circulos, rectangulo_de_particulas, relieve
 from deriva.geo import a_plano, leer_coordenada, texto_posicion
 from deriva.objetos import NOMBRES, abatimiento_kt, propiedades, tabla
 
@@ -60,6 +60,18 @@ class Geometria(unittest.TestCase):
             self.assertAlmostEqual(z.poc, poc, delta=0.005)
             self.assertLess(min(z.eje, 180 - z.eje), 3)  # eje norte-sur
         self.assertAlmostEqual(sum(c.poc for c in mapa_probabilidad(lat, lon)), 1)
+
+    def test_relieve_conserva_la_probabilidad_y_la_forma(self):
+        rng = np.random.default_rng(2)
+        coseno = np.cos(np.radians(LAT))
+        lat, lon = LAT + rng.normal(0, 6 / 60, 5000), LON + rng.normal(0, 2 / 60 / coseno, 5000)
+        r = relieve(lat, lon)
+        self.assertAlmostEqual(r.densidad.sum() * r.lado_mn ** 2, 1, delta=0.01)
+        self.assertAlmostEqual(r.densidad.max() * 2 * np.pi * 6 * 2, 1, delta=0.12)
+        lats, lons = r.centros
+        i, j = np.unravel_index(r.densidad.argmax(), r.densidad.shape)
+        self.assertLess(abs(lats[i] - LAT) * 60, 2)
+        self.assertLess(abs(lons[j] - LON) * 60 * coseno, 1)
 
 
 class Abatimiento(unittest.TestCase):
