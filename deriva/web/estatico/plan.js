@@ -268,15 +268,22 @@ function prepararNacimiento() {
   const marcos = n.marcos.map(m => ({ t: Date.parse(m.t), valores: m.valores })), t0 = Date.parse(resultado.caso.inicio);
   return { horizonte: elegido, de: resultado, marcos, r: n, t: t0, t0, t1: Date.parse(resultado.horizontes[elegido].instante) };
 }
+/** El barco abre camino: por delante de él aún no ha podido ocurrir nada, así que ahí no vale el paso siguiente. */
+function barcoPerdido(valores, antes, r, g) {
+  const [[a, b], [c, d]] = [resultado.lkp, resultado.hasta], cos = Math.cos(a * Math.PI / 180), lat = mitad(a, c, g), lon = mitad(b, d, g);
+  const rumbo = Math.atan2((d - b) * cos, c - a), [n, e] = [Math.cos(rumbo), Math.sin(rumbo) * cos];
+  for (let i = 0; i < r.filas; i++) for (let j = 0; j < r.columnas; j++) {
+    const la = r.sur + (i + .5) * (r.norte - r.sur) / r.filas, lo = r.oeste + (j + .5) * (r.este - r.oeste) / r.columnas, k = i * r.columnas + j;
+    if ((la - lat) * n + (lo - lon) * e > 0) valores[k] = Math.min(valores[k], antes[k]);
+  }
+  return { nombre: "Aquí iría a esta hora", aerea: false, porPopa: true, lat, lon, rumbo, buscando: false };
+}
 function escenaNacimiento() {
   const { marcos, r, t } = deriva, i = marcos.findIndex(m => m.t >= t), B = marcos.at(i), A = marcos[Math.max(0, i - 1)];
   const f = B.t > A.t ? Math.min(1, Math.max(0, (t - A.t) / (B.t - A.t))) : 1, valores = A.valores.map((v, k) => mitad(v, B.valores[k], f));
-  deriva.pico = Math.max(...valores) / 1000 * r.maximo;
   const van = [], ultima = Date.parse(resultado.caso.ultima);
-  if (resultado.hasta && t <= ultima) {
-    const [[a, b], [c, d]] = [resultado.lkp, resultado.hasta], g = (t - deriva.t0) / (ultima - deriva.t0);
-    van.push({ nombre: "Aquí iría a esta hora", aerea: false, lat: mitad(a, c, g), lon: mitad(b, d, g), rumbo: Math.atan2((d - b) * Math.cos(a * Math.PI / 180), c - a), buscando: false });
-  }
+  if (resultado.hasta && t <= ultima) van.push(barcoPerdido(valores, A.valores, r, (t - deriva.t0) / (ultima - deriva.t0)));
+  deriva.pico = Math.max(...valores) / 1000 * r.maximo;
   return { r: { ...r, valores }, sinZonas: true, van, giro: 0,
     nota: "La probabilidad nace a lo largo de la ruta según la hora posible, y desde ahí deriva y se extiende." };
 }

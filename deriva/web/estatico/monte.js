@@ -146,8 +146,9 @@ function Monte(lienzo) {
       }
       // Silueta a tamaño fijo: a escala no se vería.
       const z = aqui.z + (u.aerea ? 0.36 : 0), k = u.aerea ? 0.026 : 0.02;
-      const ver = (a, e, h) => {
-        const x = aqui.x + (a * s + e * c) * k, y = aqui.y + (a * c - e * s) * k, alto = z + h * k / ALTURA, fondo = x * Math.sin(giro) + y * Math.cos(giro);
+      // El dibujo es mucho mayor que el barco: con `porPopa`, la posición es la popa y no tapa su propia estela.
+      const ver = (avante, e, h) => {
+        const a = avante + (u.porPopa ? 2.4 : 0), x = aqui.x + (a * s + e * c) * k, y = aqui.y + (a * c - e * s) * k, alto = z + h * k / ALTURA, fondo = x * Math.sin(giro) + y * Math.cos(giro);
         return [...punto(x, y, alto), fondo * Math.cos(alza) - alto * ALTURA * Math.sin(alza)];
       };
       dibujarUnidad(g, u.aerea ? "heli" : "barco", ver, sim.giro);

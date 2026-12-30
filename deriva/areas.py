@@ -123,7 +123,9 @@ def cresta(marcos, puntos=110):
         for k in np.unique(lote):
             de = lote == k
             cuenta, _, _ = np.histogram2d(y[de], x[de], bins=(ny, nx), range=((y0, y0 + ny * lado), (x0, x0 + nx * lado)))
-            ancho = [max(c.std() * de.sum() ** (-1 / 6) / lado, 1.3) for c in (y[de], x[de])]
+            # El ancho sale del través del lote: a lo largo de la ruta, estiraría la cresta por delante del barco.
+            menor = np.sqrt(max(np.linalg.eigvalsh(np.cov(x[de], y[de]))[0], 0)) if de.sum() > 2 else 0.0
+            ancho = max(menor * de.sum() ** (-1 / 6) / lado, 1.0)
             suma += gaussian_filter(cuenta, ancho, mode="constant")
         salida.append(Relieve(float(sur), float(norte), float(oeste), float(este), float(lado), suma / (total * lado ** 2)))
     return salida
