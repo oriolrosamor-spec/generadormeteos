@@ -58,3 +58,29 @@ def texto_posicion(lat, lon):
         decimas = round(abs(v) * 600)
         return f"{decimas // 600:0{ancho}d}°{decimas % 600 / 10:04.1f}'{letras[v < 0]}"
     return f"{uno(lat, 2, 'NS')} {uno(lon, 3, 'EW')}"
+
+
+def leer_posicion(texto):
+    """(lat, lon) de un solo texto: «39 10.0 N 2 20.0 E», «39,17 2,33», «N39°10' E002°20'»."""
+    trozos = str(texto).strip().upper().split()
+    if len(trozos) == 1:
+        trozos = trozos[0].replace(";", ",").split(",")
+        # «39,5,2,6»: no se sabe qué comas son decimales.
+        trozos = trozos if len(trozos) == 2 else []
+    trozos = [t.strip(",;/") for t in trozos if t.strip(",;/")]
+    letras = any(c in "NSEWO" for t in trozos for c in t)
+    validas = []
+    for i in range(1, len(trozos)):
+        a, b = " ".join(trozos[:i]), " ".join(trozos[i:])
+        if letras and not (set(a) & set("NS") and set(b) & set("EWO")):
+            continue
+        # Sin letras solo se acepta el reparto a partes iguales: lo demás es adivinar.
+        if not letras and i * 2 != len(trozos):
+            continue
+        try:
+            validas.append((leer_coordenada(a), leer_coordenada(b)))
+        except ValueError:
+            continue
+    if len(validas) != 1 or abs(validas[0][0]) > 90 or abs(validas[0][1]) > 180:
+        raise ValueError("Posición no reconocida. Ejemplo: 39 10.0 N 002 20.0 E")
+    return validas[0]

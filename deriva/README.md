@@ -14,6 +14,16 @@ python -m deriva "39 10.0 N" "2 20.0 E" "2026-12-30 08:00" --objeto persona --vi
 La hora es UTC. El viento va **desde** y la corriente **hacia**. La corriente es la total:
 si el dato ya incluye el efecto del viento, no hay que sumarlo otra vez.
 
+## Pantalla
+
+```bash
+python -m deriva.web
+```
+
+Se abre en http://127.0.0.1:8600, solo desde ese ordenador, y no guarda los casos. El mapa base se
+pide al IGN y las balizas a OpenSeaMap, así que esos servidores ven qué zona se mira, pero no el
+caso. OpenSeaMap es solo de referencia, no una carta oficial. Sin internet se calcula igual, sin fondo.
+
 ## Métodos
 
 - **Monte Carlo** (OpenDrift, modelo Leeway): mapa de probabilidad, zona prioritaria (50 %) y amplia (90 %).
@@ -56,4 +66,5 @@ El abatimiento sale de la tabla de OpenDrift. Para «persona» da menos que el e
 
 ```bash
 python -m unittest tests.test_deriva
+pip install httpx && python -m unittest tests.test_deriva_web
 ```

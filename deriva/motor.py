@@ -101,7 +101,7 @@ def calcular(caso):
                     lat, lon, _ = nubes[h.horas][objeto]
                     r["zona"] = replace(r["zona"], poc=float(r["zona"].contiene(lat, lon).mean()))
     if horizontes[-1].varadas > 0.05:
-        avisos.append(f"El {horizontes[-1].varadas:.0%} de las partículas acaba en la costa: "
+        avisos.append(f"A las {horizontes[-1].horas:g} h, el {horizontes[-1].varadas:.0%} de las partículas está en la costa: "
                       "incluir búsqueda por tierra")
         if any(h.iamsar for h in horizontes):
             avisos.append("El método IAMSAR no tiene en cuenta la costa: aquí manda la zona Monte Carlo")
@@ -115,12 +115,12 @@ def calcular(caso):
 
 def _avisos(caso):
     a, avisos = caso.ajustes, []
-    for nombre, serie in (("viento", caso.viento), ("corriente", caso.corriente)):
-        if serie is None:
-            avisos.append(f"Sin datos de {nombre}: se ha calculado como si no hubiera")
-        elif serie.es_constante and a.horizontes_h[-1] > 12:
-            avisos.append(f"Un solo dato de {nombre} para {a.horizontes_h[-1]:g} h: actualizarlo antes de fiarse "
-                          "de los horizontes largos")
+    series = {"viento": caso.viento, "corriente": caso.corriente}
+    avisos += [f"Sin datos de {n}: se ha calculado como si no hubiera" for n, s in series.items() if s is None]
+    fijas = [n for n, s in series.items() if s and s.es_constante]
+    if fijas and a.horizontes_h[-1] > 12:
+        avisos.append(f"Un solo dato de {' y de '.join(fijas)} para {a.horizontes_h[-1]:g} h: "
+                      "no fiarse de los horizontes largos")
     if caso.es_derrota and "iamsar" in a.metodos:
         avisos.append("El método IAMSAR no se aplica a una derrota: solo Monte Carlo")
         if "montecarlo" not in a.metodos:

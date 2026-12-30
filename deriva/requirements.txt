@@ -1,3 +1,6 @@
 # Motor de deriva. Aparte de la app de boletines, que no lo necesita.
 # OpenDrift tiene licencia GPL v2.
 opendrift>=1.14,<2
+# Pantalla (python -m deriva.web)
+fastapi>=0.115,<1
+uvicorn>=0.30,<1

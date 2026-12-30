@@ -1,0 +1,273 @@
+"use strict";
+const $ = s => document.querySelector(s);
+const form = $("#caso");
+const RAMPA = ["#fbd5bf", "#f8a77a", "#f47230", "#c04d10", "#7e2f06"];
+const ESTILO = {
+  amplia: { color: "#16222b", weight: 2, fill: false },
+  prioritaria: { color: "#16222b", weight: 4, fill: false },
+  iamsar: { color: "#6a4ce2", weight: 2.5, dashArray: "7 6", fill: false },
+};
+const CAPAS = { celdas: "Mapa de probabilidad", prioritaria: "Zona prioritaria", amplia: "Zona amplia", iamsar: "Área IAMSAR y dátums" };
+const visibles = new Set(Object.keys(CAPAS));
+let resultado = null, elegido = 0, marca = null;
+
+const nodo = (tipo, texto, clase) => {
+  const n = document.createElement(tipo);
+  if (texto != null) n.textContent = texto;
+  if (clase) n.className = clase;
+  return n;
+};
+const cifra = (v, d = 0) => v.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const porcentaje = v => `${cifra(v * 100)} %`;
+
+/* ---------- Mapa ---------- */
+const mapa = L.map("mapa", { preferCanvas: true }).setView([39.4, 2.6], 8);
+L.tileLayer("https://www.ign.es/wmts/ign-base?layer=IGNBaseTodo&style=default&tilematrixset=GoogleMapsCompatible" +
+  "&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}",
+  { maxZoom: 17, attribution: "© Instituto Geográfico Nacional" }).addTo(mapa);
+const marino = L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",
+  { maxZoom: 17, attribution: "© OpenSeaMap, de referencia" }).addTo(mapa);
+L.control.layers(null, { "Balizas y puertos (OpenSeaMap)": marino }, { collapsed: false }).addTo(mapa);
+const escala = L.control.scale({ imperial: false, maxWidth: 120 });
+escala._updateMetric = function (metros) {
+  const mn = metros / 1852, n = mn >= 1 ? this._getRoundNum(mn) : this._getRoundNum(mn * 10) / 10;
+  this._updateScale(this._mScale, `${cifra(n, n < 1 ? 1 : 0)} mn`, n / mn);
+};
+escala.addTo(mapa);
+const capa = L.layerGroup().addTo(mapa);
+
+function marcar(lat, lon) {
+  marca?.remove();
+  marca = L.circleMarker([lat, lon], { radius: 7, color: "#fff", weight: 2, fillColor: "#dc3c3d", fillOpacity: 1 })
+    .bindTooltip("Última posición conocida").addTo(mapa);
+}
+mapa.on("click", e => {
+  const { lat, lng } = e.latlng.wrap();
+  const uno = (v, ancho, letras) => {
+    const d = Math.round(Math.abs(v) * 600);
+    return `${String(Math.floor(d / 600)).padStart(ancho, "0")} ${(d % 600 / 10).toFixed(1).padStart(4, "0")} ${letras[+(v < 0)]}`;
+  };
+  form.posicion.value = `${uno(lat, 2, "NS")} ${uno(lng, 3, "EW")}`;
+  leerPosicion(false);
+  cambio();
+});
+
+/* ---------- Formulario ---------- */
+let turnoPosicion = 0;
+async function leerPosicion(mover) {
+  const nota = $("#posicion-nota"), texto = form.posicion.value.trim(), turno = ++turnoPosicion;
+  nota.className = "";
+  if (!texto) { nota.textContent = "Escríbela o pulsa en el mapa."; marca?.remove(); marca = null; return; }
+  const r = await fetch("api/posicion?texto=" + encodeURIComponent(texto)).catch(() => null);
+  const d = await r?.json().catch(() => null);
+  if (turno !== turnoPosicion || !d) return;
+  if (!r.ok) { nota.textContent = d.error; nota.className = "mal"; marca?.remove(); marca = null; return; }
+  nota.textContent = d.texto;
+  marcar(d.lat, d.lon);
+  if (mover) mapa.setView([d.lat, d.lon], Math.max(mapa.getZoom(), 9), { animate: false });
+}
+form.posicion.addEventListener("change", () => leerPosicion(true));
+
+function notaHora() {
+  const t = new Date(form.hora.value + "Z");
+  $("#hora-nota").textContent = isNaN(t) ? "" : "Hora peninsular y Baleares: " + t.toLocaleString("es-ES",
+    { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+const ponerHora = horas => { form.hora.value = new Date(Date.now() - horas * 36e5).toISOString().slice(0, 16); notaHora(); };
+$("#atajos-hora").addEventListener("click", e => {
+  if (e.target.dataset.h) { ponerHora(+e.target.dataset.h); cambio(); }
+});
+form.hora.addEventListener("input", notaHora);
+
+function boton(nombre, texto, pulsado) {
+  const b = nodo("button", texto);
+  b.type = "button"; b.dataset.objeto = nombre; b.setAttribute("aria-pressed", pulsado);
+  $("#objetos").append(b);
+}
+const FRECUENTES = { "persona": "Persona", "persona con chaleco, consciente": "Persona con chaleco", "balsa con lastre": "Balsa",
+  "kayak": "Kayak", "tabla de surf": "Tabla", "lancha": "Lancha", "velero": "Velero", "pesquero": "Pesquero" };
+for (const [n, t] of Object.entries(FRECUENTES)) boton(n, t, n === "persona");
+$("#objetos").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); cambio();
+});
+fetch("api/objetos").then(r => r.json()).then(d => {
+  const grupo = (titulo, lista) => {
+    const g = document.createElement("optgroup"); g.label = titulo;
+    for (const [v, t] of lista) g.append(new Option(t, v));
+    $("#otro").append(g);
+  };
+  grupo("Más objetos", d.nombres.filter(n => !(n in FRECUENTES)).map(n => [n, n[0].toUpperCase() + n.slice(1)]));
+  grupo("Tabla completa (en inglés)", d.tabla.map(o => [o.clave, o.texto]));
+}).catch(() => {});
+$("#otro").addEventListener("change", e => {
+  const o = e.target.selectedOptions[0];
+  if (o.value) {
+    const ya = [...document.querySelectorAll("#objetos button")].find(b => b.dataset.objeto === o.value);
+    ya ? ya.setAttribute("aria-pressed", true) : boton(o.value, o.text, true);
+  }
+  e.target.value = "";
+});
+
+const etiqueta = c => c.getAttribute("aria-label") || c.closest("label")?.firstChild.textContent.trim() || c.name;
+function numero(campo) {
+  const t = campo.value.trim().replace(",", ".");
+  if (!t) return null;
+  if (!/^-?\d+(\.\d+)?$/.test(t)) throw Error(`${etiqueta(campo)}: «${campo.value}» no es un número`);
+  return +t;
+}
+function flujo(cual) {
+  const [d, v] = [numero(form[cual + "_dir"]), numero(form[cual + "_kt"])];
+  if (d == null && v == null) return null;
+  if (v === 0) return [d ?? 0, 0];
+  if (d == null || v == null) throw Error(`Falta la ${d == null ? "dirección" : "velocidad"} ${cual === "viento" ? "del viento" : "de la corriente"}`);
+  return [d, v];
+}
+function leerCaso() {
+  if (!form.posicion.value.trim()) throw Error("Falta la última posición conocida");
+  if (!form.hora.value) throw Error("Falta la hora");
+  const objetos = [...document.querySelectorAll('#objetos [aria-pressed="true"]')].map(b => b.dataset.objeto);
+  if (!objetos.length) throw Error("Elige al menos un objeto");
+  const ajustes = {};
+  for (const c of form.querySelectorAll('[name^="a_"]')) {
+    const v = c.value.trim(); if (!v) continue;
+    const tipo = c.dataset.tipo;
+    ajustes[c.name.slice(2)] = tipo === "si" ? true : tipo === "t" ? v : tipo === "metodos" ? [v]
+      : tipo === "pct" ? numero(c) / 100
+      : tipo === "lista" ? v.split(/[\s;]+/).map(x => {
+          const n = +x.replace(",", ".").replace(/^\+|h$/gi, "");
+          if (!(n > 0)) throw Error(`Horizontes: «${x}» no es un número de horas`);
+          return n;
+        })
+      : numero(c);
+  }
+  const abatimientos = [1, 2].map(f => [0, 1, 2].map(i => numero(form[`ab${f}_${i}`]))).filter(f => f.some(x => x != null));
+  if (abatimientos.some(f => f[0] == null)) throw Error("Abatimiento: falta el multiplicador");
+  if (abatimientos.length) ajustes.abatimientos = abatimientos.map(f => f.map(x => x ?? 0));
+  const utc = v => v ? v + "Z" : null;
+  return { posicion: form.posicion.value, hora: utc(form.hora.value), objetos, viento: flujo("viento"), corriente: flujo("corriente"),
+    hora_hasta: utc(form.hora_hasta.value), posicion_hasta: form.posicion_hasta.value.trim() || null, ajustes };
+}
+
+const error = t => { $("#error").textContent = t || ""; $("#error").hidden = !t; };
+let calculando = false, version = 0;
+function cambio() { version++; error(); if (resultado) $("#viejo").hidden = false; }
+form.addEventListener("input", cambio);
+
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (calculando) return;
+  let caso;
+  error();
+  try { caso = leerCaso(); } catch (x) { return error(x.message); }
+  const b = $("#calcular"), t0 = Date.now(), deEsta = version;
+  calculando = b.disabled = true;
+  const reloj = setInterval(() => { b.textContent = `Calculando… ${Math.round((Date.now() - t0) / 1000)} s`; }, 250);
+  try {
+    const r = await fetch("api/calcular", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(caso) })
+      .catch(() => { throw Error("No hay conexión con el motor. ¿Sigue abierto?"); });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(d.error || "El cálculo ha fallado. Revisa los datos y prueba otra vez.");
+    resultado = d;
+    elegido = Math.min(elegido, d.horizontes.length - 1);
+    // Si se tocó algo mientras calculaba, el resultado ya nace viejo.
+    $("#viejo").hidden = deEsta === version;
+    mostrar(true);
+    if (matchMedia("(max-width: 760px)").matches) $("main").scrollIntoView({ behavior: "smooth" });
+  } catch (x) { error(x.message); }
+  clearInterval(reloj);
+  calculando = b.disabled = false; b.textContent = "Calcular zonas";
+});
+
+/* ---------- Resultado ---------- */
+const utc = (iso, op) => new Date(iso).toLocaleString("es-ES", { timeZone: "UTC", ...op });
+
+function mostrar(encuadrar) {
+  const h = resultado.horizontes[elegido];
+  $("#vacio").hidden = true; $("#lleno").hidden = false;
+  $("#pestanas").replaceChildren(...resultado.horizontes.map((x, i) => {
+    const b = nodo("button"); b.type = "button"; b.setAttribute("aria-pressed", i === elegido);
+    b.append(nodo("b", x.etiqueta), nodo("span", utc(x.instante, { weekday: "short", hour: "2-digit", minute: "2-digit" })));
+    b.onclick = () => { elegido = i; mostrar(true); $("#pestanas").children[i].focus(); };
+    return b;
+  }));
+  mapa.invalidateSize();
+  $("#titulo").textContent = `${h.etiqueta} · ${utc(h.instante, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} UTC`;
+  $("#zonas").replaceChildren(...h.zonas.map(tarjeta));
+  const textos = [...resultado.avisos];
+  if (h.varadas >= 0.005) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad está ya en la costa a las ${h.etiqueta}.`);
+  $("#avisos").replaceChildren(...textos.map(t => nodo("p", "⚠ " + t)));
+  const hay = new Set([...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
+  $("#escala").hidden = !hay.has("celdas");
+  $("#capas").replaceChildren(...Object.entries(CAPAS).filter(([c]) => hay.has(c)).map(([c, t]) => {
+    const l = nodo("label"), i = document.createElement("input");
+    i.type = "checkbox"; i.checked = visibles.has(c);
+    i.onchange = () => { i.checked ? visibles.add(c) : visibles.delete(c); dibujar(h); };
+    l.append(i); if (c !== "celdas") l.append(nodo("span", null, "muestra " + c)); l.append(t);
+    return l;
+  }));
+  dibujar(h);
+  if (encuadrar) mapa.fitBounds(L.latLngBounds([resultado.lkp, ...h.zonas.flatMap(z => z.vertices)]), { padding: [24, 24], maxZoom: 12, animate: false });
+}
+
+function tarjeta(z) {
+  const t = nodo("section", null, "zona"), cab = nodo("header");
+  cab.append(nodo("span", null, "muestra " + z.capa), nodo("span", z.nombre));
+  if (z.poc != null) { const p = nodo("b", porcentaje(z.poc)); p.title = "Probabilidad de contener el objeto (POC)"; cab.append(p); }
+  t.append(cab, nodo("p", z.centro),
+    nodo("p", `${cifra(z.largo, 1)} × ${cifra(z.ancho, 1)} mn · eje ${String(Math.round(z.eje) % 180).padStart(3, "0")}° · ${cifra(z.area)} mn²`));
+  const d = nodo("details"), ol = nodo("ol");
+  ol.append(...z.vertices_texto.map(v => nodo("li", v)));
+  const b = nodo("button", "Copiar vértices"); b.type = "button";
+  b.onclick = () => copiar(b, `${z.nombre} ${resultado.horizontes[elegido].etiqueta}\n${z.vertices_texto.join("\n")}`);
+  d.append(nodo("summary", "Vértices"), ol, b);
+  t.append(d);
+  return t;
+}
+
+function dibujar(h) {
+  capa.clearLayers();
+  if (visibles.has("celdas") && h.celdas.length) {
+    const max = h.celdas[0].poc;
+    // Las celdas sueltas del último 1 % ensucian el mapa sin ayudar a decidir.
+    let suma = 0;
+    for (const c of h.celdas) {
+      if (suma > 0.99) break;
+      suma += c.poc;
+      const color = RAMPA[Math.min(4, Math.floor(c.poc / max * 5))];
+      L.polygon(c.vertices, { stroke: false, fillColor: color, fillOpacity: 0.72 })
+        .bindTooltip(`${cifra(c.poc * 100, 1)} % en esta celda`, { sticky: true }).addTo(capa);
+    }
+  }
+  for (const z of [...h.zonas].reverse()) {
+    if (!visibles.has(z.capa)) continue;
+    // Borde blanco debajo para que la línea se lea sobre cualquier color.
+    L.polygon(z.vertices, { color: "#fff", weight: ESTILO[z.capa].weight + 3, opacity: .75, fill: false, interactive: false }).addTo(capa);
+    L.polygon(z.vertices, ESTILO[z.capa]).bindTooltip(z.nombre, { sticky: true }).addTo(capa);
+    for (const d of z.datums || []) {
+      L.circleMarker(d, { radius: 5, color: "#fff", weight: 2, fillColor: "#6a4ce2", fillOpacity: 1 })
+        .bindTooltip(`Dátum · ${z.nombre}`).addTo(capa);
+    }
+  }
+  marcar(...resultado.lkp);
+  if (resultado.hasta) L.polyline([resultado.lkp, resultado.hasta], { color: "#dc3c3d", weight: 3 }).bindTooltip("Derrota").addTo(capa);
+}
+
+async function copiar(b, texto) {
+  const antes = b.textContent;
+  try { await navigator.clipboard.writeText(texto); b.textContent = "Copiado"; }
+  catch { b.textContent = "No se pudo copiar"; }
+  setTimeout(() => { b.textContent = antes; }, 1500);
+}
+$("#acciones").addEventListener("click", e => {
+  const h = resultado.horizontes[elegido];
+  if (e.target.dataset.accion === "copiar") copiar(e.target, resultado.texto);
+  if (e.target.dataset.accion === "imprimir") print();
+  if (e.target.dataset.accion === "gpx") {
+    const a = nodo("a"), url = URL.createObjectURL(new Blob([h.gpx], { type: "application/gpx+xml" }));
+    a.href = url; a.download = `zonas_${h.etiqueta.replace(" ", "")}.gpx`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+});
+
+ponerHora(0);

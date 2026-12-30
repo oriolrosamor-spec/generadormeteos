@@ -1,0 +1,137 @@
+"""Sirve la pantalla y calcula. No guarda ningún caso."""
+import threading
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from ..caso import Ajustes, Caso, Serie
+from ..geo import leer_posicion, texto_posicion
+from ..gpx import gpx
+from ..motor import calcular
+from ..objetos import NOMBRES, tabla
+
+ESTATICO = Path(__file__).parent / "estatico"
+# OpenDrift usa el azar global de NumPy: los casos se calculan de uno en uno.
+TURNO = threading.Lock()
+
+
+def _preparar():
+    """Paga al arrancar los ~10 s de carga, para que el primer caso no los sufra."""
+    with TURNO:
+        from opendrift.models.leeway import Leeway  # noqa: F401
+        from opendrift.readers.reader_global_landmask import get_mask
+        get_mask()
+
+
+@asynccontextmanager
+async def _vida(_):
+    threading.Thread(target=_preparar, daemon=True).start()
+    yield
+
+
+app = FastAPI(lifespan=_vida, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(GZipMiddleware, minimum_size=2000)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+
+
+class Entrada(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    posicion: str
+    hora: datetime
+    objetos: list[str]
+    viento: tuple[float, float] | None = None      # (desde, nudos)
+    corriente: tuple[float, float] | None = None   # (hacia, nudos)
+    hora_hasta: datetime | None = None
+    posicion_hasta: str | None = None
+    ajustes: dict = {}
+
+    def caso(self):
+        desconocidos = set(self.ajustes) - set(Ajustes.__dataclass_fields__)
+        if desconocidos:
+            raise ValueError(f"Ajuste desconocido: {', '.join(sorted(desconocidos))}")
+        lat, lon = leer_posicion(self.posicion)
+        lat2, lon2 = leer_posicion(self.posicion_hasta) if self.posicion_hasta else (None, None)
+        try:
+            ajustes = Ajustes(**self.ajustes)
+        except TypeError as e:
+            raise ValueError("Hay un ajuste avanzado con un valor que no es del tipo esperado") from e
+        return Caso(lat, lon, self.hora, tuple(self.objetos),
+                    Serie.constante(*self.viento) if self.viento else None,
+                    Serie.constante(*self.corriente) if self.corriente else None,
+                    self.hora_hasta, lat2, lon2, ajustes)
+
+
+@app.middleware("http")
+async def _cabeceras(peticion, siguiente):
+    r = await siguiente(peticion)
+    r.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data: https://www.ign.es https://tiles.openseamap.org; style-src 'self' 'unsafe-inline'; "
+        "frame-ancestors 'none'")
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.exception_handler(ValueError)
+async def _dato_malo(_, e):
+    return JSONResponse({"error": str(e)}, 422)
+
+
+@app.exception_handler(RequestValidationError)
+async def _peticion_mala(_, e):
+    campos = sorted({str(x["loc"][1]) if len(x["loc"]) > 1 else "petición" for x in e.errors()})
+    return JSONResponse({"error": f"Revisar: {', '.join(campos)}"}, 422)
+
+
+@app.get("/api/objetos")
+def objetos():
+    return {"nombres": list(NOMBRES),
+            "tabla": [{"clave": k, "texto": p["Description"].lstrip("> ")} for k, p in tabla().items()]}
+
+
+@app.get("/api/posicion")
+def posicion(texto: str):
+    lat, lon = leer_posicion(texto)
+    return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon)}
+
+
+def _zona(nombre, capa, z):
+    return {"nombre": nombre, "capa": capa, "lat": z.lat, "lon": z.lon, "centro": texto_posicion(z.lat, z.lon),
+            "largo": z.largo_mn, "ancho": z.ancho_mn, "eje": z.eje, "area": z.area_mn2, "poc": z.poc,
+            "vertices": z.vertices, "vertices_texto": [texto_posicion(*v) for v in z.vertices]}
+
+
+@app.post("/api/calcular")
+def calcular_caso(entrada: Entrada):
+    caso = entrada.caso()
+    with TURNO:
+        r = calcular(caso)
+    signo = "-" if caso.ajustes.hacia_atras else "+"
+    horizontes = []
+    for h in r.horizontes:
+        zonas = [_zona(n, c, z) for n, c, z in (("Prioritaria", "prioritaria", h.prioritaria),
+                                                ("Amplia", "amplia", h.amplia)) if z]
+        for objeto, m in h.iamsar.items():
+            zonas.append({**_zona(f"IAMSAR · {objeto}", "iamsar", m["zona"]), "datums": m["datums"],
+                          "error": m["error_probable_mn"]})
+        horizontes.append({
+            "etiqueta": f"{signo}{h.horas:g} h", "instante": h.instante.isoformat() + "Z", "varadas": h.varadas,
+            "zonas": zonas, "gpx": gpx(h, signo),
+            "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
+    return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None,
+            "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto()}
+
+
+@app.get("/")
+def inicio():
+    return FileResponse(ESTATICO / "index.html")
+
+
+app.mount("/", StaticFiles(directory=ESTATICO))
