@@ -163,6 +163,16 @@ Pendiente, para más adelante: elegir el tipo de búsqueda. Hoy solo se reparten
 patrones del Manual SAR II: sectores (VS), cuadrado expansivo (SS), transversal (CS), derrota (TS), contorno (OS) y los
 coordinados entre buque y aeronave, cada uno con su separación, cobertura, POD, traza y plan de acción.
 
+Prioridades acordadas: a) datos disponibles 24 h, los 365 días, hacia delante y hacia atrás; b) su calidad; c) ajustar el modelo a la
+realidad; d) que la pantalla sea rápida; e) informes antes, durante y después de la búsqueda; f) datos externos (AIS) para evaluar lo
+buscado; g) informe final; h) valorar funciones nuevas.
+
+Disponibilidad en 2026, según los archivos (dice si el dato existe, no si llegó a su hora): corriente de SOCIB, 362 de 365 días (faltan el
+4 de junio, el 20 de julio y el 22 de diciembre); fichero del radar de Ibiza, prácticamente todas las horas (sin mirar cuánta zona cubre cada una);
+viento en boya, 99 % de las horas en Bahía de Palma, 84 % en Canal de Ibiza, 38 % en Sóller y 30 % en Porto Colom. De 188 pasadas
+de viento desde el 28 de septiembre faltan una de AROME, una de ECMWF y ninguna de ARPEGE. Por hacer: si falta un día de SOCIB dentro del caso, hoy se pierde
+SOCIB entero y entra SMOC; debería seguir con la pasada del día anterior. Y los datos automáticos solo llegan a 6 días atrás.
+
 ## Valores por revisar
 
 `error_corriente_kt` (0,4 kt), `memoria_corriente_h` (8 h) y `minimo_deriva_kt` (0,3 kt) salen de comparar con boyas de
