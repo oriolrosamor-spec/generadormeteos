@@ -153,7 +153,7 @@ function leerCaso() {
   if (abatimientos.length) ajustes.abatimientos = abatimientos.map(f => f.map(x => x ?? 0));
   const utc = v => v ? v + "Z" : null;
   return { posicion: form.posicion.value, hora: utc(form.hora.value), objetos, viento: flujo("viento"), corriente: flujo("corriente"),
-    hora_hasta: utc(form.hora_hasta.value), posicion_hasta: form.posicion_hasta.value.trim() || null, ajustes, combinar: !!$("#fuentes").value, experiencia };
+    hora_hasta: utc(form.hora_hasta.value), posicion_hasta: form.posicion_hasta.value.trim() || null, ajustes, combinar: $("#fuentes").value, experiencia };
 }
 
 /* ---------- Semáforo de fuentes ---------- */
@@ -183,11 +183,11 @@ try {
   experiencia = Object.fromEntries(guardada.filter(([, v]) => v in NOTAS));
 } catch { /* sin valoración guardada */ }
 function pintarCalidad() {
-  const { calidad, sugerencia } = resultado, combinado = resultado.horizontes.some(h => h.combinaciones.length);
+  const { calidad, sugerencia } = resultado;
   $("#sugerencia").replaceChildren(...sugerencia.textos.map(t => nodo("p", t)));
-  if (sugerencia.combinar && !combinado) {
+  if (sugerencia.combinar) {
     const b = nodo("button", "Combinar y recalcular"); b.type = "button";
-    b.onclick = () => { $("#fuentes").value = "1"; cambio(); form.requestSubmit(); };
+    b.onclick = () => { $("#fuentes").value = "todo"; cambio(); form.requestSubmit(); };
     $("#sugerencia").append(b);
   }
   $("#calidad").replaceChildren(...["viento", "corriente"].flatMap(m => {

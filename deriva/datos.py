@@ -731,8 +731,11 @@ def bajar(caso):
         return campos
 
 
-def preparar(caso, combinar=False, experiencia=None):
-    """(caso completo, avisos, campos bajados). `experiencia`: {clave de fuente: una de PESOS}."""
+COMBINAR = {"corriente": ("corriente",), "todo": ("viento", "corriente"), "nada": ()}  # qué magnitudes se combinan
+
+
+def preparar(caso, combinar="corriente", experiencia=None):
+    """(caso completo, avisos, campos bajados). `combinar`: una de COMBINAR. `experiencia`: {clave de fuente: una de PESOS}."""
     if caso.viento is not None and caso.corriente is not None:
         return caso, [], {}
     experiencia = experiencia or {}
@@ -769,7 +772,10 @@ def preparar(caso, combinar=False, experiencia=None):
         if magnitud == "corriente" and radar and peso("radar"):
             enteros = {k: ConRadar(c, radar, min(peso("radar"), 1.0)) for k, c in enteros.items()}
         cambios[magnitud] = next(iter(enteros.values()))
-        if combinar and len(enteros) > 1:
+        if magnitud in COMBINAR[combinar] and len(enteros) > 1:
+            # Con las boyas, la corriente de ECMWF no mejora la mezcla de las otras: solo entra si faltan o si el operador se fía.
+            if len(enteros) > 2 and peso("ecmwf_mar") <= 1:
+                enteros.pop("ecmwf_mar", None)
             cambios[magnitud] = Conjunto(tuple(enteros.values()), tuple(peso(k) for k in enteros))
         elif len(valen) == 1:
             solo = next(iter(valen.values())).nombre

@@ -3,6 +3,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 from fastapi import FastAPI
@@ -60,7 +61,7 @@ class Entrada(BaseModel):
     hora_hasta: datetime | None = None
     posicion_hasta: str | None = None
     ajustes: dict = {}
-    combinar: bool = False                         # todas las fuentes en vez de la recomendada
+    combinar: Literal["corriente", "todo", "nada"] = "corriente"  # lo que no se combina usa la fuente recomendada
     experiencia: dict[str, str] = {}               # {fuente: fiable, normal, dudosa o no_usar}
 
     def caso(self):

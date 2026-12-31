@@ -16,6 +16,7 @@ if importlib.util.find_spec("opendrift") is None:
 import numpy as np
 
 from deriva import Ajustes, Caso, Serie, calcular, datos, iamsar, montecarlo, semaforo, vigilancia
+from deriva.caso import Conjunto
 from deriva.geo import a_plano
 
 HORA = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
@@ -117,7 +118,7 @@ class EnElMotor(unittest.TestCase):
 class Completar(unittest.TestCase):
     caso = Caso(LAT, LON, HORA, ajustes=MEDIO)
 
-    def con(self, respuestas, caso=None, socib=None):
+    def con(self, respuestas, caso=None, socib=None, combinar="nada"):
         def descargar(modelo, variables, *_):
             r = respuestas.get((modelo.clave, variables))
             if isinstance(r, Exception):
@@ -125,7 +126,7 @@ class Completar(unittest.TestCase):
             return r
         with mock.patch.object(datos, "descargar", descargar), \
                 mock.patch.object(datos, "descargar_wmop", lambda *_: socib):
-            return datos.completar(caso or self.caso)
+            return datos.preparar(caso or self.caso, combinar)[:2]
 
     def test_todo_disponible(self):
         w, c = campo(lambda *_: 20, lambda *_: 0), campo(lambda *_: 0.5, lambda *_: 0)
@@ -161,7 +162,7 @@ class Completar(unittest.TestCase):
         c = Caso(LAT, LON, HORA, viento=s, corriente=s, ajustes=MEDIO)
         self.assertIs(datos.completar(c)[0], c)
 
-    def combinado(self, experiencia=None, combinar=True, **ajustes):
+    def combinado(self, experiencia=None, combinar="todo", **ajustes):
         """Dos vientos nulos y dos corrientes opuestas de medio nudo."""
         cero = campo(lambda *_: 0, lambda *_: 0, nombre="AROME x")
         este, oeste = (campo(lambda *_, s=s: s, lambda *_: 0, nombre=n) for s, n in ((0.5, "SMOC x"), (-0.5, "ECMWF x")))
@@ -196,7 +197,7 @@ class Completar(unittest.TestCase):
                 self.combinado(mala)
 
     def test_semaforo_y_sugerencia(self):
-        caso, _, campos = self.combinado(combinar=False)
+        caso, _, campos = self.combinado(combinar="nada")
         luces = {(f["magnitud"], f["clave"]): f["luz"] for f in semaforo.valorar(caso, campos)}
         self.assertEqual(luces["corriente", "smoc"], "buena" if caso.ajustes.error_corriente_kt >= 1 else "mala")
         self.assertEqual(luces["corriente", "socib"], "mala")
@@ -233,6 +234,31 @@ class Completar(unittest.TestCase):
             c = datos.descargar(datos.AROME, datos.VIENTO, t0, t1, LAT, LON, hilos)
         self.assertEqual({b - a for a, b in zip(c.tiempos, c.tiempos[1:])}, {timedelta(hours=1)})
         self.assertEqual((c.u[0, 0, 0], c.u[-1, 0, 0]), (1, 2))
+
+    def test_por_defecto_se_combinan_las_corrientes(self):
+        w, c = campo(lambda *_: 20, lambda *_: 0), campo(lambda *_: 0.5, lambda *_: 0)
+        lejos = campo(lambda *_: -20, lambda *_: 0)
+        todo = {(datos.AROME.clave, datos.VIENTO): w, (datos.ECMWF.clave, datos.VIENTO): lejos,
+                (datos.SMOC.clave, datos.CORRIENTE): c, (datos.ECMWF.clave, datos.CORRIENTE): campo(lambda *_: -0.5, lambda *_: 0)}
+        with mock.patch.object(datos, "descargar", lambda m, v, *_: todo.get((m.clave, v))), mock.patch.object(datos, "descargar_wmop", lambda *_: None):
+            caso, avisos, campos = datos.preparar(replace(self.caso, ajustes=replace(MEDIO, error_viento_kt=3)))
+        self.assertIsInstance(caso.corriente, Conjunto)
+        self.assertNotIsInstance(caso.viento, Conjunto)
+        self.assertEqual(avisos, [])
+        s = semaforo.sugerir(caso, campos)
+        self.assertTrue(s["combinar"])                       # queda el viento
+        self.assertIn("Los modelos de viento no coinciden", s["textos"][-1])
+
+    def test_ecmwf_solo_entra_en_la_mezcla_si_hace_falta(self):
+        w, c = campo(lambda *_: 20, lambda *_: 0), lambda n: campo(lambda *_: 0.5, lambda *_: 0, nombre=n)
+        todo = {(datos.ECMWF.clave, datos.VIENTO): w, (datos.SMOC.clave, datos.CORRIENTE): c("SMOC x"), (datos.ECMWF.clave, datos.CORRIENTE): c("ECMWF x")}
+
+        def mezcla(socib, experiencia=None):
+            with mock.patch.object(datos, "descargar", lambda m, v, *_: todo.get((m.clave, v))), mock.patch.object(datos, "descargar_wmop", lambda *_: socib):
+                return [m.corto for m in datos.preparar(self.caso, experiencia=experiencia)[0].corriente.miembros]
+        self.assertEqual(mezcla(c("SOCIB x")), ["SOCIB", "SMOC"])
+        self.assertEqual(mezcla(None), ["SMOC", "ECMWF"])
+        self.assertIn("ECMWF", mezcla(c("SOCIB x"), {"ecmwf_mar": "fiable"}))
 
     def test_antes_de_2024_manda_el_reanalisis(self):
         viejo, w = Caso(LAT, LON, HORA - timedelta(days=2000), ajustes=MEDIO), campo(lambda *_: 1, lambda *_: 0)
@@ -310,7 +336,7 @@ class RadarHF(unittest.TestCase):
                     mock.patch.object(datos, "descargar_wmop", lambda *_: None), \
                     mock.patch.object(datos, "descargar_boyas", lambda *_: []), \
                     mock.patch.object(datos, "descargar_radar", radar):
-                caso, _, campos = datos.preparar(Caso(38.9, lon, HORA, ajustes=MEDIO), False, experiencia)
+                caso, _, campos = datos.preparar(Caso(38.9, lon, HORA, ajustes=MEDIO), "nada", experiencia)
             fichas = {f["clave"]: f for f in semaforo.valorar(caso, campos, experiencia) if f["magnitud"] == "corriente"}
             self.assertTrue(semaforo.sugerir(caso, campos, experiencia)["textos"])
             return caso.corriente, fichas
@@ -396,7 +422,7 @@ class BoyasFijas(unittest.TestCase):
 
     def test_con_radar_a_la_vez(self):
         f, textos, caso = self.fichas(lambda *_: [self.boya(10 + 0j)], lat=38.9, lon=1.3)
-        self.assertIsInstance(caso.corriente, datos.ConRadar)
+        self.assertTrue(all(isinstance(c, datos.ConRadar) for c in caso.corriente.miembros))
         self.assertTrue(textos)
 
     def test_lejos_o_sin_red_no_estorba(self):

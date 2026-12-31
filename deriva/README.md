@@ -46,7 +46,7 @@ servidor de [SOCIB](https://thredds.socib.es). No hace falta cuenta:
 
 - **MEDSEA** (Copernicus Marine): corriente horaria de todo el Mediterráneo en malla de 4 km, con unos 9 días de previsión. Se lee sin
   usuario. Desde noviembre de 2023 es la serie de análisis y previsión; antes, el reanálisis, desde 1987. Frente a las boyas de 2026 es
-  la que menos falla (ver validación), pero la recomendada sigue siendo SOCIB, como dice el Taskbook; MEDSEA contrasta y entra al combinar.
+  la que menos falla (ver validación), y entra en la mezcla por defecto. Si no se combina, la recomendada sigue siendo SOCIB, como dice el Taskbook.
 
 Lo de los últimos 6 días sale de las pasadas, con horizontes de hasta 10 días. Lo anterior sale solo del archivo, hacia delante y hacia
 atrás: viento de AROME, ARPEGE y ECMWF desde finales de 2023, mayo de 2023 y enero de 2024, y de su reanálisis ERA5 desde 1940; corriente de SMOC desde
@@ -58,14 +58,15 @@ posición del caso.
 
 ### Combinar, semáforo y sugerencia
 
-- **Combinar todas** (o `--combinar`): vientos AROME, ARPEGE y ECMWF por corrientes SOCIB, MEDSEA, SMOC y ECMWF, hasta 12
-  combinaciones. En Monte Carlo cada partícula vive siempre en una; en IAMSAR cada una da sus dátums y el área
+- **Combinar**: por defecto se combinan las corrientes SOCIB, MEDSEA y SMOC, con el viento recomendado. Con las boyas de 2026 el centro queda
+  más cerca y la zona contiene más veces la boya que con SOCIB solo (ver validación). La de ECMWF solo entra si falta alguna o si se marca
+  «Fiable». Se puede combinar también el viento (AROME, ARPEGE y ECMWF; `--combinar todo`) o usar una sola fuente (`--combinar nada`). En Monte Carlo cada partícula vive siempre en una; en IAMSAR cada una da sus dátums y el área
   los encierra a todos. AROME y ARPEGE son de la misma casa: que coincidan prueba menos que si fueran independientes.
 - **Semáforo**: datos para el sitio y la hora, acuerdo con las demás fuentes, antigüedad de la pasada y malla gruesa
   junto a la costa. La experiencia del usuario sube o baja la luz, cambia el peso (2, 1, 0,5 o 0) y decide cuál
   manda; se guarda solo en ese navegador. En la corriente, el color es acierto medido con boyas (fallar 0,3 nudos o menos):
   60 % o más, buena; de 40 a 59 %, regular; menos, mala. Sale del desvío respecto al radar en 24 h o, sin radar, de lo que
-  difieren SOCIB y SMOC: sin radar, nunca pasa del 50 % ni llega a verde. En el viento, acertar es fallar 5 nudos
+  difieren SOCIB y SMOC: sin radar, no pasan del 50 % ni llegan a verde; MEDSEA llega al 62 %. En el viento, acertar es fallar 5 nudos
   o menos: sale de lo que difieren los modelos y de lo que falla cada uno en la boya próxima.
 - **Sugerencia**: si en ese objeto manda la corriente o el viento, y cuántas millas puede mover la zona lo que
   difieren los modelos, hacia delante o hacia atrás. Es un tope: supone que la diferencia empuja siempre igual.

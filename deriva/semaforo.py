@@ -169,7 +169,7 @@ def _usa(fuente, campo):
 
 
 def sugerir(caso, campos, experiencia=None):
-    """{'textos', 'combinar'}: qué manda en este objeto y cuánto mueve la zona lo que no coinciden los modelos."""
+    """{'textos', 'combinar': si queda algo que convenga combinar}: qué manda en este objeto y cuánto mueve la zona lo que no coinciden los modelos."""
     a, experiencia = caso.ajustes, experiencia or {}
     t0, t1 = _ventana(caso)
     horas, signo = a.horizontes_h[-1], "-" if a.hacia_atras else "+"
@@ -215,9 +215,10 @@ def sugerir(caso, campos, experiencia=None):
     textos += [f"{r.fino.corto} hasta el {r.fino.tiempos[-1]:%d/%m %H:%M} UTC y después {r.largo.corto}" for r in relevos]
     if a.hacia_atras and campos:
         textos.append("Hacia atrás, cada hora sale de la pasada más próxima, no de una predicción larga")
-    combinar = any(separa.get(m) and separa[m] > e for m, e in _errores(caso).items())
+    distintos = [m for m, e in _errores(caso).items() if separa.get(m) and separa[m] > e]
+    sueltos = [m for m in distintos if not isinstance(getattr(caso, m), Conjunto)]
     if separa.get("viento") or separa.get("corriente"):
-        ya = any(isinstance(f, Conjunto) for f in (caso.viento, caso.corriente))
-        textos.append("Los modelos no coinciden: mejor combinarlos" + (", como en este cálculo" if ya else "") if combinar
-                      else "Los modelos coinciden: basta con las fuentes recomendadas")
-    return {"textos": textos, "combinar": combinar}
+        textos.append(f"Los modelos de {' y de '.join(sueltos)} no coinciden: mejor combinarlos" if sueltos
+                      else f"Los modelos de {' y de '.join(distintos)} no coinciden: ya van combinados" if distintos
+                      else "Los modelos coinciden")
+    return {"textos": textos, "combinar": bool(sueltos)}

@@ -137,8 +137,26 @@ Los valores por defecto se eligieron con esas mismas boyas; la prueba entre año
 
 - MEDSEA gana a los otros dos en cada uno de los tres meses. Es una sola primavera, sin otoño ni invierno.
 - No es una comparación del todo pareja: de MEDSEA y SMOC se usa su serie final, ya corregida con datos; de SOCIB, previsiones de 0 a 45 h.
-  Falta medir cuánto pierde MEDSEA como previsión, y las derivas de 24 y 48 h con el motor.
+  Falta medir cuánto pierde MEDSEA como previsión.
 - El color de MEDSEA en el semáforo sale de estos mismos tramos: 62, 58, 41 y 28 % según difiera de SOCIB hasta 0,3, 0,4, 0,6 nudos o más.
+
+### Combinar las corrientes
+
+El motor con SOCIB solo y con la mezcla, en 50 de las 99 salidas de 2026, con 1000 partículas (`m2_combinar.py`). Boya dentro de la zona:
+
+| | +6 h | +12 h | +24 h | +48 h |
+|---|---|---|---|---|
+| Del centro a la boya (mn), SOCIB / mezcla | 2,1 / 1,7 | 3,4 / 2,8 | 5,8 / 4,8 | 10,6 / 8,4 |
+| Zona amplia, SOCIB / mezcla | 90 / 98 % | 88 / 98 % | 90 / 94 % | 88 / 96 % |
+| Zona prioritaria, SOCIB / mezcla | 58 / 82 % | 60 / 80 % | 50 / 74 % | 54 / 66 % |
+| Área IAMSAR, SOCIB / mezcla | 52 / 90 % | 66 / 96 % | 70 / 92 % | 72 / 98 % |
+| Superficie de la amplia (mn²), SOCIB / mezcla | 48 / 58 | 166 / 194 | 473 / 541 | 1138 / 1388 |
+| Superficie IAMSAR (mn²), SOCIB / mezcla | 16 / 32 | 63 / 122 | 251 / 441 | 1004 / 1811 |
+
+- La amplia crece un 15-20 %; el área IAMSAR, casi el doble, porque encierra los dátums de las tres corrientes.
+- Añadir ECMWF no acerca el centro ni contiene más: se queda de reserva.
+- Con la mezcla, la prioritaria contiene la boya más del 50 % que promete: los errores se ajustaron con SOCIB solo y se podrían recortar.
+- Vale el mismo aviso: MEDSEA y SMOC van con su serie final, no con la previsión que habría aquel día.
 
 ## Oleaje frente a las boyas
 

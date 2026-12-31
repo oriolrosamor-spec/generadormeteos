@@ -4,7 +4,7 @@ import json
 from datetime import datetime, timezone
 
 from . import Ajustes, Caso, Serie, calcular
-from .datos import preparar
+from .datos import COMBINAR, preparar
 from .geo import leer_coordenada
 from .objetos import NOMBRES
 
@@ -27,7 +27,7 @@ def main():
     p.add_argument("--corriente", type=_serie, help="HACIA/nudos; si falta, automática")
     p.add_argument("--horas", type=float, nargs="+", default=Ajustes.horizontes_h)
     p.add_argument("--atras", action="store_true", help="de dónde pudo venir")
-    p.add_argument("--combinar", action="store_true", help="combinar todos los vientos y corrientes disponibles")
+    p.add_argument("--combinar", choices=tuple(COMBINAR), default="corriente", help="qué modelos se combinan, en vez de usar solo el recomendado")
     p.add_argument("--geojson", help="fichero de salida para el mapa")
     a = p.parse_args()
     try:
