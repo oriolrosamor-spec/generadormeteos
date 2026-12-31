@@ -46,14 +46,15 @@ async function decir(texto) {
     if (!mia.length) {
       const estado = () => fetch("api/claude/estado").then(r => r.json());
       let e = await estado(); if (!sigue()) return;
-      if (!e.dentro) {
+      if (!e.instalado) {   // con el programa puesto se pregunta sin más: si falta entrar, lo dice Claude al contestar
         const lista = nodo("button", "Preparar Claude", "principal"); lista.type = "button";
-        caja.replaceChildren(nodo("p", e.instalado ? "Falta entrar con tu cuenta de Claude. Se hace una sola vez." : "La primera vez hay que instalar el programa de Claude y entrar con tu cuenta Pro. Se hace una sola vez."), lista,
+        caja.replaceChildren(nodo("p", "La primera vez hay que instalar el programa de Claude y entrar con tu cuenta Pro. Se hace una sola vez."), lista,
           nodo("small", "Se abre una ventana de Terminal con el instalador oficial de Anthropic y luego tu navegador para entrar. GARBÍ no ve tu contraseña."));
         await new Promise(r => { lista.onclick = r; }); if (!sigue()) return;
         await pedir("claude/preparar", { preparar: true });
-        caja.replaceChildren(nodo("p", "Sigue los pasos de la ventana que se ha abierto. En cuanto entres, Claude contesta aquí."));
-        while (!(e = await estado()).dentro) { await espera(3000); if (!sigue()) return; }
+        const ya = nodo("button", "Ya he entrado"); let listo = false; ya.type = "button"; ya.onclick = () => { listo = true; ya.disabled = true; };
+        caja.replaceChildren(nodo("p", "Sigue los pasos de la ventana que se ha abierto. En cuanto entres, Claude contesta aquí."), ya);
+        while (!listo && !(e = await estado()).dentro) { for (let i = 0; i < 10 && !listo; i++) await espera(300); if (!sigue()) return; }
         pintarCharla(turnos, dice);
       }
     }

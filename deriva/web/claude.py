@@ -115,9 +115,12 @@ def estado():
     if not c:
         return {"instalado": False, "dentro": False}
     try:
-        dentro = subprocess.run([c, "auth", "status"], env=_entorno(), stdin=subprocess.DEVNULL, capture_output=True, timeout=20).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        dentro = False
+        r = subprocess.run([c, "auth", "status"], env=_entorno(), stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+        dentro, por = r.returncode == 0, f"código {r.returncode}"      # lo que escribe lleva el correo: no se apunta
+    except (OSError, subprocess.TimeoutExpired) as e:
+        dentro, por = False, type(e).__name__
+    if not dentro:
+        print("Claude, comprobación de la sesión: no,", por, file=sys.stderr, flush=True)
     return {"instalado": True, "dentro": dentro}
 
 

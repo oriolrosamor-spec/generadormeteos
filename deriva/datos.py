@@ -4,11 +4,13 @@ Se pide siempre un recuadro de grados enteros alrededor de la zona, nunca la pos
 del caso. Lo de los últimos días sale de las pasadas; lo anterior, del archivo (ver `ARCHIVO_DIAS`).
 """
 import json
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import numpy as np
 
@@ -967,8 +969,12 @@ def _insitu(url, leer, que="insitu"):
             return None
         r.raise_for_status()
         from netCDF4 import Dataset
-        with _netcdf, Dataset("memoria.nc", memory=r.content) as d:
-            return leer(d)
+        # Por un fichero de verdad: leído de la memoria, HDF5 llena el registro de avisos al no encontrar su nombre en el disco.
+        with tempfile.TemporaryDirectory(prefix="garbi-") as carpeta:
+            f = Path(carpeta, "insitu.nc")
+            f.write_bytes(r.content)
+            with _netcdf, Dataset(f) as d:
+                return leer(d)
     return _una_vez((que, url), bajar_y_leer, 600)
 
 
