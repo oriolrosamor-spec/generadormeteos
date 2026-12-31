@@ -285,3 +285,17 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #nota-ia { display: block; margin-bottom: 10px; }
 .consejo { display: block; margin: 3px 0 0; }
 #elegidos-lista p { margin: 0 0 8px; font-size: 15px; } #elegidos-lista small { display: block; }
+
+/* Supervivencia en el agua */
+#supervivencia p { margin: 5px 0; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+#supervivencia .pasa { background: var(--aviso); border-radius: 6px; padding: 6px 10px; }
+#supervivencia .nota-frio { font-weight: 600; }
+.curva-frio svg { width: 100%; height: auto; display: block; margin: 6px 0; }
+.curva-frio text { font-size: 11px; fill: var(--tinta2); }
+.curva-frio .fuerte { font-weight: 700; fill: var(--tinta); }
+.curva-frio .fuerte { paint-order: stroke; stroke: var(--fondo); stroke-width: 4px; }
+.curva-frio .reja { stroke: var(--linea); }
+.curva-frio .tope { fill: none; stroke: var(--accion); stroke-width: 2.4; }
+.curva-frio .hilo { stroke: #e8731a; stroke-dasharray: 3 3; }
+.curva-frio .margen { fill: #ffb27a; }
+.curva-frio .caso { fill: #e8731a; stroke: #fff; stroke-width: 1.5; }

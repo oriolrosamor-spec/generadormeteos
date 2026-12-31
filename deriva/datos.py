@@ -959,8 +959,8 @@ BOYAS_PUERTOS = {"6100197": "Mahón", "6100430": "Dragonera", "6100280": "Tarrag
 _netcdf = threading.Lock()  # la biblioteca de netCDF no admite dos lecturas a la vez
 
 
-def _insitu(url, leer):
-    """Lo que saque `leer` del fichero; None si no existe. Los de días pasados se guardan más rato que el de hoy."""
+def _insitu(url, leer, que="insitu"):
+    """Lo que saque `leer` del fichero, guardado como `que`; None si no existe. Los de días pasados se guardan más rato que el de hoy."""
     def bajar_y_leer():
         r = _sesion().get(url, timeout=30)
         if r.status_code in (403, 404):
@@ -969,7 +969,7 @@ def _insitu(url, leer):
         from netCDF4 import Dataset
         with _netcdf, Dataset("memoria.nc", memory=r.content) as d:
             return leer(d)
-    return _una_vez(("insitu", url), bajar_y_leer, 600)
+    return _una_vez((que, url), bajar_y_leer, 600)
 
 
 def _insitu_horas(d):

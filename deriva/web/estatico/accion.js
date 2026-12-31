@@ -40,7 +40,7 @@ function datosAccion(solo) {
   });
   return { caso: accion.nombre.trim() || "Caso " + hora(resultado.caso.inicio), objetos: resultado.objetos, lkp: resultado.lkp, hasta: resultado.hasta, inicio: resultado.caso.inicio,
     ultima: resultado.caso.ultima, aviso: plan.aviso, instante: h.instante, zona: { nombre: `${z.nombre} ${h.etiqueta}`, vertices: z.vertices, largo: z.largo, ancho: z.ancho, eje: z.eje, area: plan.zona_area },
-    unidades, poc: Math.min(plan.poc, 1), pos: Math.min(plan.pos, 1), campos: { ...accion.campos, mar: accion.campos.mar || marDelPlan(solo), alturas: accion.alturas }, simulacion: accion.simulacion, solo };
+    unidades, poc: Math.min(plan.poc, 1), pos: Math.min(plan.pos, 1), campos: { ...accion.campos, mar: accion.campos.mar || marDelPlan(solo), alturas: accion.alturas }, simulacion: accion.simulacion, solo, frio: frioDe(plan.horizonte) };
 }
 
 function botonAccion(texto, u) {
@@ -48,7 +48,7 @@ function botonAccion(texto, u) {
   b.onclick = async () => {
     const fallo = t => { const f = $(".hojas .fallo"); f.textContent = t || ""; f.hidden = !t; if (t) f.scrollIntoView({ block: "center" }); };
     b.disabled = true; fallo();
-    try { await bajarPdf("accion", datosAccion(u?.nombre ?? null), `${accion.simulacion ? "SIMULACION_" : ""}${u ? "Plan_accion_" + u.nombre : "SAR_Action"}_${plan.van[0].salida.slice(0, 10)}`); }
+    try { await frioListo; await bajarPdf("accion", datosAccion(u?.nombre ?? null), `${accion.simulacion ? "SIMULACION_" : ""}${u ? "Plan_accion_" + u.nombre : "SAR_Action"}_${plan.van[0].salida.slice(0, 10)}`); }
     catch (x) { fallo(x.message); } finally { b.disabled = false; }
   };
   return b;

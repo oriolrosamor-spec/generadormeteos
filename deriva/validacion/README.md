@@ -236,6 +236,14 @@ La de UKMO (10 km) frente a los METAR de siete aeropuertos, del 23 al 31 de dici
 - Medida por debajo de 5 km, 21 veces: el modelo la daba en 1. El modelo la dio 84 veces: acertó en 1. Por debajo de 10 km, 16 de 65 y 16 de 132.
 - Por eso GARBÍ no usa ningún modelo para la visibilidad, solo METAR y TAF. Son pocos días, en tierra y casi todos despejados. El acierto del TAF no se ha medido.
 
+## Temperatura del mar
+
+Frente a seis boyas de Puertos del Estado (sensor a 3 m), a mediodía, diez días de febrero, mayo, agosto y octubre de 2026 (`t1_agua.py`):
+
+- En las mismas 204 mediciones, SOCIB falla 0,39 °C de media y Copernicus 0,42. Copernicus cubre todo el Mediterráneo y no tiene sesgo: va primero.
+- El peor día, los dos fallan 3,7 °C. Por eso se enseña al lado la boya si está a menos de 40 mn, y se avisa si difieren más de 1,5 °C.
+- Peor en mayo (0,55) que en febrero (0,22 a 0,25), que es cuando más importa. Con 15 °C, medio grado son poco más de 1 h en la curva.
+
 ## Viento frente a las boyas fijas
 
 Medido pasado a 10 m. **Archivo**: de julio de 2025 a diciembre de 2026, la pasada más próxima a cada hora. **Previsiones**: las pasadas de las 00 y

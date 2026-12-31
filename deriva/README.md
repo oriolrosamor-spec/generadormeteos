@@ -161,6 +161,10 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 - **Ancho de barrido**: para persona en el agua, por visibilidad, altura y velocidad según el apéndice N del IAMSAR II (ed. 2025), con dos cautelas: en
   superficie nunca más de 0,3 mn, porque la tabla es de buques mercantes; y por debajo de su primera casilla baja en proporción hasta cero. Si el
   manual da cero, la unidad no se despliega. Para los demás objetos hay que escribirlo. Es visual y de día. Tripulación fatigada: 10 % menos, como SARMAP.
+- **Supervivencia en el agua** (solo persona): temperatura del mar de Copernicus y, si falla, SOCIB, un modelo mundial o la boya; límite realista del
+  IAMSAR II (figura N-14) y frío por viento (N-13), en pantalla, SAR Action y SAR Report. Las horas se cuentan desde la última posición: es lo más que puede
+  llevar. En una derrota salen el mínimo y el máximo. Es para ropa normal, no vale con traje, y por encima de 19,7 °C la curva no da límite. **Informa y nada
+  más**: no cambia zonas ni unidades, y el manual avisa de que no es un tiempo de búsqueda recomendado.
 - **Tablas del manual**: tienen derechos de autor y no están en el repositorio. Van en `deriva/privado/iamsar_n.json` (o donde diga `DERIVA_TABLAS`). Sin
   ellas se usan los ejemplos del Manual SAR II (0,1 mn aéreo, 0,3 mn de superficie), que no cuentan la visibilidad, y se avisa.
 - **Reparto**: rectángulo central con la forma de la zona, en franjas según el esfuerzo de cada unidad. Evita el sol de cara.
@@ -215,8 +219,7 @@ patrones del Manual SAR II: sectores (VS), cuadrado expansivo (SS), transversal 
 coordinados entre buque y aeronave, cada uno con su separación, cobertura, POD, traza y plan de acción.
 
 Pendiente, del apéndice N del IAMSAR II: qué fila de la tabla toca a cada objeto y su tamaño, con el ×4 de quien lleva chaleco a 150 m; el factor de búsqueda
-óptimo (figuras N-5 y N-6) para proponer el tamaño de zona según el esfuerzo; y, en persona al agua, el límite realista de supervivencia según la
-temperatura del mar (N-14) y el frío por viento (N-13) en los informes, que no son un tiempo de búsqueda recomendado.
+óptimo (figuras N-5 y N-6) para proponer el tamaño de zona según el esfuerzo.
 
 Prioridades acordadas: a) datos disponibles 24 h, los 365 días, hacia delante y hacia atrás; b) su calidad; c) ajustar el modelo a la
 realidad; d) que la pantalla sea rápida; e) informes antes, durante y después de la búsqueda; f) datos externos (AIS) para evaluar lo

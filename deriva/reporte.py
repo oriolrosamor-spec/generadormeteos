@@ -9,7 +9,7 @@ from datetime import datetime
 import numpy as np
 
 from .accion import (ANCHO, FALTA, GRIS, LINEA, NAVY, TIPO, _componer, _datos, _donde, _fichas, _fuentes, _grados, _hl, _lienzo, _ojo, _p, _par,
-                     _punto_partida, _tabla, _tarjeta, _titulo)
+                     _punto_partida, _tabla, _tarjeta, _titulo, NO_ES_BUSQUEDA, datos_frio, supervivencia)
 from .geo import texto_posicion
 from .informe import _horas, _n, _pct, local
 
@@ -31,6 +31,7 @@ class Busqueda:
     ultima: datetime | None = None
     tiempo: tuple = ()             # (hora, viento desde, kt, corriente hacia, kt)
     olas: tuple = ()
+    frio: object = None            # supervivencia.Frio a la hora de la zona, si es persona en el agua
 
     def cuentas(self, ahora):
         """Lo hecho hasta ahora. `faltan`: las que han salido y aún no se pueden calcular."""
@@ -153,6 +154,7 @@ def texto(r, ahora):
     lineas = [*(["SIMULACIÓN, NO OPERATIVO"] if r.simulacion else []), f"SITREP N.º {r.numero} · {r.tipo.upper()} · {r.nombre}", f"Emitido: {_dia(ahora)}", f"Estado: {ESTADOS[r.estado]}", "",
               "SITUACIÓN", f"Objeto: {r.objeto}", *(f"{a}: {b}" for a, b in _donde(ultima)), r.campo("resumen"), "",
               "TIEMPO Y MAR (previsión usada en el cálculo, horas locales)", *(f"{a}: {b}" for a, b in _condiciones(ultima)), "",
+              *(["SUPERVIVENCIA EN EL AGUA", *(f"{a}: {b}" for a, b in datos_frio(ultima.frio)), NO_ES_BUSQUEDA, ""] if ultima.frio else []),
               "RESULTADOS HASTA AHORA", f"{_horas(horas)} en zona, sumando unidades; {_n(area)} mn² buscadas, sumando búsquedas."]
     for i, b in enumerate(r.busquedas, 1):
         c = b.cuentas(ahora)
@@ -240,7 +242,7 @@ def _hoja_busqueda(numero, i, b, ahora):
 
 def _hoja(r, ahora):
     from reportlab.lib.colors import HexColor
-    from reportlab.platypus import KeepTogether, Spacer
+    from reportlab.platypus import CondPageBreak, KeepTogether, Spacer
     ultima, (horas, area) = r.busquedas[-1], _total(r, ahora)
     entradas = [s.real[1] for b in r.busquedas for s in b.salidas if s.real[1] and s.real[1] <= ahora]
     inicio = ("Inicio de la derrota", "Start of track") if ultima.hasta else ("Última posición", "Last known position")
@@ -262,11 +264,14 @@ def _hoja(r, ahora):
     n = 3
     if not r.final:
         partes += [Spacer(1, 7), _tarjeta("Próximos pasos", "NEXT STEPS", r.campo("planes"), NAVY, ANCHO)]
+    if ultima.frio:
+        partes += supervivencia(n, ultima.frio)
+        n += 1
     for i, b in enumerate(r.busquedas, 1):
         partes += _hoja_busqueda(n, i, b, ahora)
         n += 1
     sucesos = [[_p(_dia(t), 8, None, NAVY[0], "Inter-Bold"), _p(que)] for t, que in _sucesos(r, ahora)]
-    partes += [_titulo(n, "Cronología", "Timeline", NAVY), _rayada(("HORA LOCAL (UTC)", "SUCESO"), sucesos, (0.28, 0.72)),
+    partes += [CondPageBreak(110), _titulo(n, "Cronología", "Timeline", NAVY), _rayada(("HORA LOCAL (UTC)", "SUCESO"), sucesos, (0.28, 0.72)),
                _p("Horas anotadas en el registro de guardia. No sustituye al registro de SIGO.", 7, 9.5, GRIS, "Inter-Italic", spaceBefore=3)]
     if r.final:
         media = (ANCHO - 10) / 2

@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..accion import Caso, Unidad, sar_action
 from ..objetos import NOMBRES, tabla
+from .frio import Frio
 from .informes import Horas, _ahora
 from .plan import _utc
 
@@ -97,6 +98,7 @@ class Accion(BaseModel):
     campos: Campos = Campos()
     simulacion: bool = True
     solo: str | None = None
+    frio: Frio | None = None
 
 
 def _objeto(o):
@@ -116,5 +118,5 @@ def nombre_objeto(objetos):
 @ruta.post("/api/accion")
 def accion(p: Accion):
     caso = Caso(p.caso, nombre_objeto(p.objetos), p.lkp, _utc(p.inicio), _utc(p.aviso), _utc(p.instante), p.zona.model_dump(), p.poc, p.pos, p.campos.model_dump(),
-                p.simulacion, p.hasta, _utc(p.ultima or p.inicio))
+                p.simulacion, p.hasta, _utc(p.ultima or p.inicio), p.frio and p.frio.frio())
     return Response(sar_action(caso, [m.unidad() for m in p.unidades], _ahora(), p.solo), media_type="application/pdf")

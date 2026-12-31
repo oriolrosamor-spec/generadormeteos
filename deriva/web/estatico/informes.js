@@ -18,7 +18,8 @@ const cambioDiario = () => { guardarDiario(); pintarDiario(); pintarReportes(); 
 function botonRegistrar() {
   const caja = nodo("div"), l = nodo("label", "Referencia del caso"), x = nodo("input"), b = nodo("button", "Registrar salidas");
   x.maxLength = 60; x.placeholder = "Caso " + hora(resultado.caso.inicio); b.type = "button"; b.id = "registrar"; l.append(x); caja.append(l, b);
-  b.onclick = () => {
+  b.onclick = async () => {
+    const deCaso = numeroCaso; b.disabled = true; await frioListo; if (deCaso !== numeroCaso || !plan) return;
     const h = resultado.horizontes[plan.horizonte], id = Date.now().toString(36), iso = t => new Date(t).toISOString(), datos = datosAccion(null);
     diario.push(...plan.van.map((u, i) => ({
       id: `${id}-${i}`, caso: x.value.trim() || accion.nombre || x.placeholder, despliegue: id, unidad: u.nombre, zona: `${plan.zona.nombre} ${h.etiqueta}`, objetos: resultado.objetos,

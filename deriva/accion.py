@@ -11,6 +11,7 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 
+from . import supervivencia as frio_
 from .geo import a_geo, a_plano, rumbo, texto_posicion
 from .informe import HORA, _horas, _n, _pct, local
 from .sol import orto_ocaso
@@ -41,6 +42,7 @@ class Caso:
     simulacion: bool = True
     hasta: tuple | None = None     # si es una derrota: final y hora de la última noticia
     ultima: datetime | None = None
+    frio: object = None            # supervivencia.Frio, si es persona en el agua
 
 
 @dataclass(frozen=True)
@@ -465,6 +467,95 @@ def _crono(unidades):
     return d
 
 
+# ---------- Supervivencia ----------
+
+def _curva(ancho, alto, f):
+    """La curva de supervivencia con el caso encima: su temperatura y las horas que lleva."""
+    from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine, Rect, String
+    from reportlab.lib.colors import HexColor
+    izq, abajo, der, arriba = 26, 26, 10, 8
+    d, (temps, horas) = Drawing(ancho, alto), frio_.curva()
+    x = lambda t: izq + min(max(t, 0), 20) / 20 * (ancho - izq - der)
+    y = lambda h: abajo + min(max(h, 0), 40) / 40 * (alto - abajo - arriba)
+    letra = lambda a, b, t, ancla="middle", tam=6.6, color=GRIS, f="Inter": d.add(String(a, b, t, fontName=f, fontSize=tam, fillColor=HexColor(color), textAnchor=ancla))
+    for h in range(0, 41, 10):
+        d.add(Line(izq, y(h), ancho - der, y(h), strokeColor=HexColor(LINEA), strokeWidth=0.5))
+        letra(izq - 4, y(h) - 2.3, str(h), "end")
+    for t in range(0, 21, 5):
+        letra(x(t), abajo - 9, str(t))
+    letra(ancho - der, 6, "Temperatura del agua, °C", "end")
+    letra(izq, 6, "Horas en el agua", "start")
+    d.add(PolyLine([c for p in zip(temps, horas) for c in (x(p[0]), y(p[1]))], strokeColor=HexColor(NAVY[0]), strokeWidth=2))
+    letra(x(temps[8]) - 5, y(horas[8]) + 7, "Límite realista", "end", 7.2, NAVY[0], "Inter-Bold")
+    tope, _ = frio_.limite(f.agua_c)
+    px, (h0, h1) = x(f.agua_c), f.horas
+    d.add(Line(px, abajo, px, y(tope), strokeColor=HexColor(NARANJA), strokeWidth=0.8, strokeDashArray=(2, 2)))
+    if h1 - h0 > 0.5:                              # no se sabe cuándo cayó
+        d.add(Rect(px - 2, y(h0), 4, y(h1) - y(h0), fillColor=HexColor(MELOCOTON), strokeColor=None))
+    d.add(Circle(px, y(h1), 4, fillColor=HexColor(NARANJA), strokeColor=HexColor("#ffffff"), strokeWidth=1.2))
+    lado = px < izq + 80
+    rotulo, ry = f"Caso: {_n(f.agua_c)} °C, {_horas(h1)}", y(h1) + (-9 if h1 > 36 else 3)
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    largo = stringWidth(rotulo, "Inter-Bold", 7.4)
+    d.add(Rect(px + 6 if lado else px - 10 - largo, ry - 2.5, largo + 4, 10, fillColor=HexColor("#ffffff"), strokeColor=None))  # la curva puede pasar por detrás
+    letra(px + (8 if lado else -8), ry, rotulo, "start" if lado else "end", 7.4, "#b4470b", "Inter-Bold")
+    return d
+
+
+def _tabla_frio(ancho, f):
+    """Frío por viento: la tabla coloreada por peligro y la casilla del caso recuadrada."""
+    from reportlab.lib.colors import HexColor
+    d, (i, j, _) = frio_.tablas.leer()["frio"], frio_.casilla(f.aire_c, f.viento_kt)
+    tonos, corto = ("#e9ebf7", "#a9b2dc", NAVY[0]), ("Poco", "Peligro", "Grande")
+    filas = [[_p("VIENTO, KT", 6, 8, "#ffffff", "Inter-Bold"), *[_p(f"{t} °C", 6.8, 9, "#ffffff", "Inter-Bold") for t in d["aire_c"]]]]
+    for a, v in enumerate(d["viento_kt"]):
+        filas.append([_p(f"{v}{' o más' if a == len(d['viento_kt']) - 1 else ''}", 6.8, 9, NAVY[0], "Inter-Bold"), *[_p(corto[p], 6.6, 9, "#ffffff" if p == 2 else "#1c1c1c") for p in d["peligro"][a]]])
+    return _tabla(filas, [ancho * 0.19] + [ancho * 0.135] * 6,
+                  [("BACKGROUND", (0, 0), (-1, 0), HexColor(NAVY[0])), ("GRID", (0, 0), (-1, -1), 0.7, HexColor("#ffffff")), ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+                   *[("BACKGROUND", (b + 1, a + 1), (b + 1, a + 1), HexColor(tonos[p])) for a, fila in enumerate(d["peligro"]) for b, p in enumerate(fila)],
+                   ("BOX", (j + 1, i + 1), (j + 1, i + 1), 2.2, HexColor(NARANJA))])
+
+
+def horas_agua(f):
+    """Las que puede llevar: hay margen si no se sabe cuándo cayó."""
+    a, b = f.horas
+    return f"Hasta {_horas(b)}" if b - a <= 0.5 else f"Entre {_horas(a)} y {_horas(b)}"
+
+
+def datos_frio(f):
+    """[(etiqueta, texto)], igual en el PDF y en el texto."""
+    filas = [("Agua", f"{_n(f.agua_c)} °C ({f.fuente})" + (f". {f.boya}" if f.boya else "")), ("En el agua", f"{horas_agua(f)}, a las {local(f.hora):%d/%m} {_hl(f.hora)}"),
+             ("Límite realista", frio_.texto_limite(f.agua_c) + ", con ropa normal" * bool(frio_.curva()))]
+    if f.aire_c is not None and f.viento_kt is not None:
+        s = frio_.sensacion(f.aire_c, f.viento_kt)
+        filas += [("Aire y viento", f"{_n(f.aire_c)} °C y {_n(f.viento_kt, 0)} kt"),
+                  ("Sensación térmica", f"{_n(s, 0)} °C" if s is not None else "Solo se calcula con 10 °C o menos y algo de viento")]
+        if c := frio_.casilla(f.aire_c, f.viento_kt):
+            filas.append(("Frío por viento", f"{frio_.PELIGROS[c[2]]}, para alguien seco y abrigado"))
+    return filas
+
+
+NO_ES_BUSQUEDA = "El límite es un tope: muchas personas aguantan menos y algunas más. No es un tiempo de búsqueda recomendado ni motivo por sí solo para dejar de buscar (IAMSAR II, 3.8.8)."
+
+
+def supervivencia(numero, f):
+    """El apartado de un informe para una persona en el agua."""
+    from reportlab.platypus import KeepTogether, Spacer
+    media = (ANCHO - 10) / 2
+    hay_tabla = f.aire_c is not None and f.viento_kt is not None and frio_.casilla(f.aire_c, f.viento_kt)
+    partes = [_titulo(numero, "Supervivencia en el agua", "Survival in the water", NAVY)]
+    datos_ = _datos(datos_frio(f), NAVY, media if frio_.curva() else ANCHO, 0.32 if frio_.curva() else 0.2)
+    partes.append(_par(_curva(media, 168, f), datos_, media) if frio_.curva() else datos_)
+    partes += [Spacer(1, 5), _p(NO_ES_BUSQUEDA, 8.2, 11, "#b4470b", "Inter-Bold")]
+    if hay_tabla:
+        partes += [Spacer(1, 7), _p("Frío por viento: peligro de congelación de la piel al aire. Recuadrado en naranja, el caso.", 8.2, 11, NAVY[0], "Inter-Bold"), Spacer(1, 3), _tabla_frio(ANCHO, f)]
+        if f.aire_c > 10:
+            partes.append(_p("El aire del caso es más templado que la tabla: va en su primera columna.", 7, 9.5, GRIS, "Inter-Italic", spaceBefore=2))
+    if frio_.curva():
+        partes.append(_p("Dibujado por GARBÍ con los valores del IAMSAR II (ed. 2025), figuras N-13 y N-14.", 7, 9.5, GRIS, "Inter-Italic", spaceBefore=2))
+    return [KeepTogether(partes)]
+
+
 # ---------- Hojas ----------
 
 def _hl(t):
@@ -534,6 +625,8 @@ def _general(caso, unidades):
                     [_titulo(5, "Coordinación y comunicaciones", "Coordination and communications", NAVY, media),
                      _datos([("Coordina", f("coordina")), ("En el lugar (OSC)", f("osc")), ("Canal de trabajo", f("canal")), ("Alternativo", f("canal2")), ("Partes", f("partes")),
                              ("Separación aérea", f("separacion"))], NAVY, media, 0.38)], media)]
+    if caso.frio:
+        partes += supervivencia(6, caso.frio)
     return {"color": NAVY, "tipo": None, "antetitulo": "Caso SAR", "titulo": "SAR Action", "ingles": "Search action plan",
             "lema": f"{caso.objeto} · {len(unidades)} {'unidades' if len(unidades) > 1 else 'unidad'}", "partes": partes}
 

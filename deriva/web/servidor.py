@@ -28,6 +28,7 @@ from .informes import ruta as ruta_informes
 from .mapa import ruta as ruta_mapa
 from .plan import ruta
 from .reportes import ruta as ruta_reportes
+from .supervivencia import ruta as ruta_supervivencia
 
 ESTATICO = Path(__file__).parent / "estatico"
 # OpenDrift usa el azar global de NumPy: los casos se calculan de uno en uno.
@@ -212,6 +213,7 @@ app.include_router(ruta_informes)
 app.include_router(ruta_acciones)
 app.include_router(ruta_reportes)
 app.include_router(ruta_mapa)
+app.include_router(ruta_supervivencia)
 
 
 @app.get("/")

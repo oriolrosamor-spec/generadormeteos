@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..reporte import Busqueda, Reporte, sar_report, texto
 from ..unidades import TIPOS
 from .acciones import Momento, Punto, Zona, nombre_objeto
+from .frio import Frio
 from .informes import Registro, _ahora
 from .plan import _utc
 
@@ -28,6 +29,7 @@ class Contexto(BaseModel):
     zona: Zona
     tiempo: list[Momento] = Field([], max_length=5)
     ola: float | None = None
+    frio: Frio | None = None
 
 
 class Apunte(Registro):
@@ -71,7 +73,7 @@ def _reporte(p):
         c = g[0].contexto
         busquedas.append(Busqueda(tuple(s.salida() for s in g), tuple(s.contexto.tipo for s in g), c.lkp, _utc(c.inicio), _utc(c.aviso), _utc(c.instante), c.zona.model_dump(), c.hasta, _utc(c.ultima or c.inicio),
                                   tuple((_utc(m.hora), m.viento_desde, m.viento_kt, m.corriente_hacia, m.corriente_kt) for m in c.tiempo),
-                                  tuple(s.contexto.ola for s in g if s.contexto.ola is not None)))
+                                  tuple(s.contexto.ola for s in g if s.contexto.ola is not None), c.frio and c.frio.frio()))
     return Reporte(p.salidas[0].caso, p.numero, nombre_objeto(objetos), p.estado, tuple(busquedas), p.campos.model_dump(), p.simulacion)
 
 

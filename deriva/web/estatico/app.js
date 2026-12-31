@@ -285,7 +285,7 @@ form.addEventListener("submit", async e => {
       elegido = d.horizontes.length > 10 ? d.horizontes.length - 1 : Math.min(elegido, d.horizontes.length - 1);
       // Si se tocó algo mientras calculaba, el resultado ya nace viejo.
       $("#viejo").hidden = deEsta === version;
-      mostrar(true);
+      mostrar(true); pedirFrio();
       if (matchMedia("(max-width: 760px)").matches) $("main").scrollIntoView({ behavior: "smooth" });
     }
   } catch (x) { if (deCaso === numeroCaso) error(x.message); }
@@ -322,7 +322,7 @@ function mostrar(encuadrar) {
   if (h.combinaciones.length) textos.push(`${h.combinaciones.length} combinaciones: sus centros se separan hasta ${cifra(h.separacion, 1)} mn a las ${h.etiqueta}.`);
   if (h.varadas >= 0.005 && elegido < resultado.horizontes.length - 1) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad está ya en la costa a las ${h.etiqueta}.`);
   $("#avisos").replaceChildren(...(textos.length ? [pliegueAvisos("avisos", textos)] : []));
-  pintarCalidad(); pintarParametros();
+  pintarCalidad(); pintarParametros(); pintarFrio();
   const hay = new Set([...(h.combinaciones.length ? ["combinaciones"] : []), "viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
   $("#ajuste-prob").hidden = !hay.has("celdas");
   $("#boton3d").hidden = !h.relieve;

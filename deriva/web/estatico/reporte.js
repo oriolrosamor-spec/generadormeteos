@@ -13,7 +13,7 @@ function guardarReportes() {
 /** Lo que se sabía del caso al registrar la salida; después la pantalla puede estar en otro caso. */
 function contextoSalida(datos, u) {
   const { lkp, hasta, inicio, ultima, aviso, instante, zona } = datos, d = datos.unidades.find(x => x.nombre === u.nombre);
-  return { tipo: u.tipo, lkp, hasta, inicio, ultima, aviso, instante, zona, tiempo: d.tiempo, ola: u.ola ?? null };
+  return { tipo: u.tipo, lkp, hasta, inicio, ultima, aviso, instante, zona, tiempo: d.tiempo, ola: u.ola ?? null, frio: datos.frio };
 }
 
 function pintarReportes() {
