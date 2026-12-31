@@ -36,20 +36,23 @@
 
 <section id="panel-capas" class="panel" aria-label="Capas">
   <button type="button" id="volver-caso" class="principal" hidden>Volver al caso</button>
-  <h2>Datos oceanográficos</h2>
+  <details class="pliegue" id="pliegue-mar"><summary>Datos oceanográficos</summary>
   <div id="capas-mar"></div>
   <small id="capas-mar-nota" hidden>Con un caso calculado, son el viento y la corriente de su hora. Se quitan y se ponen aquí.</small>
-  <details id="estado-datos">
+  </details>
+  <details id="estado-datos" class="pliegue">
     <summary id="estado-resumen">Datos: comprobando…</summary>
     <div id="estado-lista"></div>
   </details>
-  <h2>Carta</h2>
-  <div id="capas-carta"></div>
-  <h2>Medios</h2>
-  <div id="capas-medios"></div>
-  <h2>Mis capas</h2>
+  <details class="pliegue" id="pliegue-carta"><summary>Carta <small id="fondo-cual"></small></summary>
+  <div id="capas-carta"></div></details>
+  <details class="pliegue" id="pliegue-dibujos"><summary>Dibujos en la carta<small id="dibujos-cuantos"></small></summary>
+  <div id="capas-dibujos"></div></details>
+  <details class="pliegue" id="pliegue-medios"><summary>Medios</summary>
+  <div id="capas-medios"></div></details>
+  <details class="pliegue" id="pliegue-mias"><summary>Mis capas</summary>
   <div id="capas-mias"></div>
-  <button type="button" id="importar" data-menu="importar">Importar SHP, KML, KMZ o GPX</button>
+  <button type="button" id="importar" data-menu="importar">Importar SHP, KML, KMZ o GPX</button></details>
   <p id="capas-error" role="alert" hidden></p>
 </section>
 
@@ -204,6 +207,17 @@
     <button type="button" id="aclarar" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="lleno" d="M12 3c4 5 6.5 8 6.5 11.500a6.5 6.5 0 0 1-13 0C5.500 11 8 8 12 3z"/><path class="medio" d="M5.600 13.500h12.800A6.500 6.500 0 0 1 5.600 13.500z"/><path d="M12 3c4 5 6.500 8 6.500 11.500a6.500 6.500 0 0 1-13 0C5.500 11 8 8 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
     <p id="lectura" hidden></p>
     <button type="button" id="limpio" aria-pressed="false" aria-label="Limpiar el mapa" title="Limpiar el mapa" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20 20 4"/></svg></button>
+    <button type="button" id="compas" aria-pressed="false" aria-label="Medir y dibujar en la carta" title="Medir y dibujar en la carta"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.500" r="2"/><path d="M11 6.300 5 21M13 6.300 19 21M7.500 15a9 9 0 0 0 9 0"/></svg></button>
+    <div id="utiles" role="group" aria-label="Medir y dibujar" hidden>
+      <div id="util-cuales"></div>
+      <label data-campo-util="rumbo" hidden>Rumbo del barco, ° <input id="util-rumbo" inputmode="decimal" placeholder="045"></label>
+      <label data-campo-util="nudos" hidden>Velocidad, kt <input id="util-nudos" inputmode="decimal" placeholder="opcional"></label>
+      <label data-campo-util="radio" hidden>Radio, mn <input id="util-radio" inputmode="decimal" placeholder="opcional"></label>
+      <p id="util-lee" role="status"></p>
+      <div id="util-orden"><button type="button" id="util-fin" class="principal">Terminar</button><button type="button" id="util-deshacer">Deshacer punto</button></div>
+      <button type="button" id="util-cerrar">Cerrar</button>
+    </div>
+    <div id="mover" role="group" aria-label="Mover el mapa"><button type="button" data-mover="0,-1" aria-label="Arriba">▲</button><button type="button" data-mover="-1,0" aria-label="Izquierda">◀</button><button type="button" data-mover="1,0" aria-label="Derecha">▶</button><button type="button" data-mover="0,1" aria-label="Abajo">▼</button></div>
     <div id="arranque">
       <button type="button" data-modo="emergencia"><b><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 2 22.5 20.5h-21z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 8.5v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.3" fill="currentColor"/></svg>EMERGENCIA</b><span>Caso real</span></button>
       <button type="button" data-modo="simulacion"><b>SIMULACIÓN</b><span>Prácticas, no operativo</span></button>
@@ -317,5 +331,6 @@
 <script src="ais.js"></script>
 <script src="reporte.js"></script>
 <script src="inicio.js"></script>
+<script src="dibujos.js"></script>
 </body>
 </html>

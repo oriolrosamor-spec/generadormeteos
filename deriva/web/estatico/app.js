@@ -38,6 +38,7 @@ const ign = L.tileLayer("https://www.ign.es/wmts/ign-base?layer=IGNBaseTodo&styl
 const carta = L.tileLayer("https://ideihm.covam.es/ihmcache/wmts?service=WMTS&request=GetTile&version=1.0.0&layer=RasterENC&style=default" +
   "&tilematrixset=googlemapscompatible&TileMatrix={z}&TileRow={y}&TileCol={x}&format=image/png",
   { maxZoom: 17, attribution: "Carta: © Instituto Hidrográfico de la Marina, no válida para navegar" });
+const relieve = L.tileLayer("https://tiles.emodnet-bathymetry.eu/2020/baselayer/web_mercator/{z}/{x}/{y}.png", { maxZoom: 17, maxNativeZoom: 12, attribution: "Relieve: © EMODnet Bathymetry" });
 const marino = L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",
   { maxZoom: 17, zIndex: 2, attribution: "© OpenSeaMap, de referencia" }).addTo(mapa);
 const escala = L.control.scale({ imperial: false, maxWidth: 120 });
@@ -55,6 +56,7 @@ function marcar(lat, lon) {
 }
 mapa.on("click", e => {
   if (editor) return;  // soltar un asa de la zona no es elegir posición
+  if (herramienta) return tocarUtil(e);
   if (form.hidden) return;  // sin el formulario a la vista, un toque en el mapa no puede cambiar el caso
   const { lat, lng } = e.latlng.wrap();
   if (esTravesia()) return tocarTravesia(lat, lng);
@@ -579,7 +581,7 @@ function pintar3d() {
 let costaPedida = false;
 function ver3d(si) {
   en3d = si;
-  $("#monte").hidden = !si; $("#zoom3d").hidden = !si; $("#vistas").hidden = si;
+  $("#monte").hidden = !si; $("#zoom3d").hidden = !si; $("#vistas").hidden = $("#mover").hidden = $("#compas").hidden = si; if (si) abrirUtiles(false);
   $("#boton3d").setAttribute("aria-pressed", si);
   $("#aclarar").hidden = si;
   $("#lectura").hidden = true;

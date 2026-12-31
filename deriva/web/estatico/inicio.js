@@ -81,19 +81,22 @@ function pintarLuces(fuentes) {
 
 /* ---------- Carta y bases ---------- */
 const ponerCapa = (capa, k) => { encendidas[k] && !limpio ? capa.addTo(mapa) : capa.remove(); };
-/* Fondo: uno de los dos, o ninguno. Si la carta no llega, el del IGN, para no quedarse sin mapa. */
-const FONDOS = { carta: { capa: carta, texto: "Carta náutica", nota: "La electrónica oficial del Instituto Hidrográfico" }, ign: { capa: ign, texto: "Mapa del IGN", nota: "Para verlo por tierra" }, no: { texto: "Sin fondo", nota: "" } };
-let cartaBien = 0, cartaMal = 0;
+/* Fondo: uno, o ninguno. Si la carta o el relieve no llegan, el del IGN, para no quedarse sin mapa. */
+const FONDOS = { carta: { capa: carta, texto: "Carta náutica", nota: "La electrónica oficial del Instituto Hidrográfico" }, relieve: { capa: relieve, texto: "Relieve del fondo", nota: "Submarino y de tierra, de EMODnet" }, ign: { capa: ign, texto: "Mapa del IGN", nota: "Para verlo por tierra" }, no: { texto: "Sin fondo", nota: "" } };
 function ponerFondo(k) {
+  $("#fondo-cual").textContent = FONDOS[k].texto;
   for (const [q, f] of Object.entries(FONDOS)) { f.control.checked = q === k; if (f.capa) q === k ? f.capa.addTo(mapa) : f.capa.remove(); }
 }
 for (const [k, f] of Object.entries(FONDOS)) {
   const l = nodo("label", null, "capa"), d = nodo("span"); f.control = nodo("input"); f.letra = nodo("small", f.nota);
-  f.control.type = "radio"; f.control.name = "fondo"; f.control.onchange = () => { encendidas.fondo = k; recordar(); FONDOS.carta.letra.textContent = FONDOS.carta.nota; ponerFondo(k); };
+  f.control.type = "radio"; f.control.name = "fondo"; f.control.onchange = () => { encendidas.fondo = k; recordar(); for (const x of Object.values(FONDOS)) x.letra.textContent = x.nota; ponerFondo(k); };
   d.append(f.texto, f.letra); l.append(f.control, d); $("#capas-carta").append(l);
 }
-carta.on("loading", () => { cartaBien = cartaMal = 0; }).on("tileload", () => { cartaBien++; }).on("tileerror", () => { cartaMal++; })
-  .on("load", () => { if (cartaMal > cartaBien) { FONDOS.carta.letra.textContent = "⚠ Ahora no llega: se ve el mapa del IGN. Vuelve a marcarla para probar"; setTimeout(() => ponerFondo("ign")); } });
+for (const f of [FONDOS.carta, FONDOS.relieve]) {
+  let bien = 0, mal = 0;
+  f.capa.on("loading", () => { bien = mal = 0; }).on("tileload", () => { bien++; }).on("tileerror", () => { mal++; })
+    .on("load", () => { if (mal > bien && f.control.checked) { f.letra.textContent = "⚠ Ahora no llega: se ve el mapa del IGN. Vuelve a marcarlo para probar"; setTimeout(() => ponerFondo("ign")); } });
+}
 ponerFondo(encendidas.fondo in FONDOS ? encendidas.fondo : "carta");
 casilla("#capas-carta", "OpenSeaMap", encendidas.marino, si => { encendidas.marino = si; recordar(); if (si && limpio) limpiarMapa(false); ponerCapa(marino, "marino"); }, "Balizas y puertos encima del fondo. Solo de cerca");
 ponerCapa(marino, "marino");
@@ -183,7 +186,7 @@ function anadirMias(capas) {
 }
 const enBase64 = f => new Promise((si, no) => { const l = new FileReader(); l.onload = () => si(l.result.split(",")[1] ?? ""); l.onerror = () => no(Error(`${f.name}: no se puede leer`)); l.readAsDataURL(f); });
 async function importar(ficheros) {
-  verPanel("capas"); avisoCapas("Leyendo…");
+  verPanel("capas"); $("#pliegue-mias").open = true; avisoCapas("Leyendo…");
   try {
     if (ficheros.reduce((s, f) => s + f.size, 0) > 6e7) throw Error("Demasiado grande: prueba con menos capas a la vez");
     const d = await pedir("importar", { archivos: await Promise.all(ficheros.map(async f => ({ nombre: f.name, datos: await enBase64(f) }))) });
@@ -239,7 +242,8 @@ function hayResultado() {
 /* ---------- Casos ---------- */
 function limpiar() {
   numeroCaso++; version++; turnoSugerir++; $("#unidades-sugeridas").hidden = true; turnoPosicion++; turnoLlegada++; turnoAis++; abiertoAis = null; derechaCerrada = false;
-  parar(); plan = null; deriva = null; resultado = null; elegido = 0; guardado = true;
+  if (modo) ponerDibujos([]);   // los hechos antes de empezar el caso se quedan
+  abrirUtiles(false); parar(); plan = null; deriva = null; resultado = null; elegido = 0; guardado = true;
   for (const c of [capa, capaFlujo, capaDeriva, capaCentro, capaDatums, capaCurvas, capaPlan, capaMovil, capaPropuesta, capaAis]) c.clearLayers();
   capaDeriva.activa = false; imagen = null; marca?.remove(); marca = null;
   form.reset(); elige("ia"); for (const m of form.querySelectorAll(".consejo")) m.remove();
@@ -272,7 +276,7 @@ $("#volver-caso").onclick = () => verPanel("caso");
 function guardarCaso() {
   const campos = Object.fromEntries([...form.elements].filter(c => c.name).map(c => [c.name, c.value]));
   bajarFichero([JSON.stringify({ garbi: 1, guardado: new Date().toISOString(), modo, campos, objetos: [...document.querySelectorAll('#objetos [aria-pressed="true"]')].map(b => b.dataset.objeto),
-    combinar: $("#fuentes").value, elige: form.dataset.elige, viejo: !$("#viejo").hidden, elegido, resultado, plan: plan?.crudo ?? null, accion, capas: mias.map(desnuda) })],
+    combinar: $("#fuentes").value, elige: form.dataset.elige, viejo: !$("#viejo").hidden, elegido, resultado, plan: plan?.crudo ?? null, accion, capas: mias.map(desnuda), dibujos })],
   "application/json", `GARBI_${modo}_${resultado.caso.inicio.slice(0, 16).replace(/[:]/g, "")}.garbi`);
   guardado = true;
 }
@@ -288,6 +292,7 @@ async function abrir(f) {
     for (const [k, v] of Object.entries(d.campos)) if (form.elements[k]) form.elements[k].value = v;
     ponerObjetos(d.objetos); $("#fuentes").value = d.combinar; elige(d.elige ?? "manual"); notaHora(); ponerTipo(form.tipo_caso.value || "punto");
     if (d.capas?.length) { for (const c of mias) c.grupo?.remove(); mias = []; anadirMias(d.capas); }
+    ponerDibujos(d.dibujos);
     verPanel("caso");
     resultado = d.resultado; elegido = otro ? otro.horizonte : Math.min(d.elegido, resultado.horizontes.length - 1);
     planNuevoCaso(); Object.assign(accion, d.accion);
