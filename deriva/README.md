@@ -46,7 +46,7 @@ El viento y SMOC salen del [archivo público de Open-Meteo](https://github.com/o
 servidor de [SOCIB](https://thredds.socib.es). No hace falta cuenta:
 
 - **Viento**: AROME de Météo-France a 2,5 km hasta donde llega (unas 48 h) y después ECMWF a 0,25°.
-  No es AEMET HARMONIE, el que indica el Taskbook cerca de costa: aquí no hay acceso directo a él.
+  No es AEMET HARMONIE, el que indica el Taskbook cerca de costa: Puertos del Estado lo publica, pero pide usuario y contraseña.
 - **Corriente**: SOCIB WMOP a 2 km en Baleares (72 h desde las 00 UTC del día); donde o cuando no llega,
   SMOC de Copernicus/Mercator a 1/12°. Los dos ya incluyen el efecto del viento: no hay que añadirles
   arrastre. Se contrastan entre sí y avisa si no coinciden.

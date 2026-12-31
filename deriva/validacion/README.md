@@ -158,6 +158,11 @@ El motor con SOCIB solo y con la mezcla, en 50 de las 99 salidas de 2026, con 10
 - Con la mezcla, la prioritaria contiene la boya más del 50 % que promete: los errores se ajustaron con SOCIB solo y se podrían recortar.
 - Vale el mismo aviso: MEDSEA y SMOC van con su serie final, no con la previsión que habría aquel día.
 
+### HYCOM no entra
+
+En 602 tramos de 2026 donde están los cuatro (`n5_hycom.py`, 21 días): SOCIB 45 %, SMOC 37 %, MEDSEA 49 %, HYCOM 47 %. Los tres juntos aciertan el
+58,3 % y los cuatro, el 57,6 %: diferencia de -0,7 puntos (margen del 95 %, por días: -3,3 a 1,8). Añadirlo no mejora la mezcla.
+
 ## Radares del Ebro y de Cataluña, y boyas de Puertos del Estado
 
 **Radares** (`n1_radares.py`, `n3_ebro_medsea.py`), en los tramos de las boyas a la deriva que caen dentro. Acierta si falla 0,3 nudos o menos.
@@ -280,6 +285,7 @@ Viento en las boyas fijas: `w1_archivo.py`, `w3_calibra.py`, `w4_memoria.py`, `w
 Hacia atrás: `k1_dias.py`, `k2_viento.py`, `k3_atras.py`, `k4_tabla.py`, `k5_radar.py` (después de los del radar), `figura8.py`.
 Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
 Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`, `figura7.py`.
+Disponibilidad: `d1_puntualidad.py`, `d2_cobertura.py`, `d3_informe.py`; todo en gráficas, `d4_visual.py`.
 Oleaje: `o1_boyas.py`, `o2_sapo.py`, `o3_oleaje.py`, `o4_viento_u_ola.py`.
 `resultados.csv` guarda cada salida.
 
