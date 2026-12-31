@@ -9,7 +9,8 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from services.extractor_ccs import extraer_boletin_ccs, fin_prediccion, tendencia_costera
+from services.avisos_costeros import NO_DISPONIBLE_EN, NO_DISPONIBLE_ES
+from services.extractor_ccs import avisos_especiales_ccs, extraer_boletin_ccs, fin_prediccion, tendencia_costera
 from services.formato_gijon import construir_hoja_gijon, generar_docx_gijon_bytes, generar_pdf_gijon_bytes
 from services.motor_palma import AVISOS_CAIDOS_ES
 from services.traductor import problemas
@@ -29,7 +30,8 @@ def construir_boletin(ccs_id: str, ccs_info: dict, horarios_activos: list[str], 
         tendencia = tendencia_costera(ccs_info.get("xml_costeros", []))
         return construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_utc, prox_en, prox_es,
                                     av_en, av_es, zonas_am, am, bloques_cos, cos, fin_altamar=fin_am,
-                                    fin_costeros=fin_cos, tendencia_costeros=tendencia)
+                                    fin_costeros=fin_cos, tendencia_costeros=tendencia,
+                                    avisos_especiales=avisos_especiales_ccs(ccs_info))
     nom_ccs = ccs_info["nombre"].upper()
     ciudad_en = nom_ccs.replace("CCS ", "").strip()
     vhf_txt = ccs_info["vhf"].upper()
@@ -96,6 +98,11 @@ def construir_boletin(ccs_id: str, ccs_info: dict, horarios_activos: list[str], 
 
 def avisos_no_disponibles(boletin: tuple) -> bool:
     return any(tipo in ("WARN_BODY", "G_AVISO") and AVISOS_CAIDOS_ES in der for tipo, _, der, _ in boletin[0])
+
+def avisos_especiales_no_disponibles(boletin: tuple) -> bool:
+    """Alguna zona de la hoja de Gijón no pudo leer su aviso especial de costeras."""
+    return any(tipo == "G_AVISO" and (NO_DISPONIBLE_ES in izq + der or NO_DISPONIBLE_EN in izq + der)
+               for tipo, izq, der, _ in boletin[0])
 
 def revisar_traducciones(boletin: tuple) -> list[tuple[str, str, list[str]]]:
     """Textos del boletín cuya traducción no supera el revisor: (español, inglés, motivos)."""

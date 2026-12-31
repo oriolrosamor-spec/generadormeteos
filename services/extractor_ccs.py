@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import streamlit as st
 from services.traductor import traducir_en
+from services.avisos_costeros import avisos_especiales
 from services.motor_palma import (
     AVISOS_CAIDOS_EN,
     AVISOS_CAIDOS_ES,
@@ -21,6 +22,18 @@ BASE_URL = "https://www.aemet.es/xml/maritima/"
 def fetch_parsed_xml(filename: str):
     raw = descargar_bytes(f"{BASE_URL}{filename}", intentos=2)
     return parsear_avisos(raw) if filename.startswith("WO") else parsear_xml(raw)
+
+@st.cache_data(ttl=300, show_spinner=False)
+def fetch_bytes(url: str) -> bytes:
+    """Descarga cualquier URL de AEMET (feeds y XML CAP de avisos). Un fallo no se guarda en caché."""
+    return descargar_bytes(url, intentos=2)
+
+def avisos_especiales_ccs(ccs_info: dict, ahora=None):
+    """Avisos de costeros vigentes de las zonas del CCS: {"avisos": [...], "errores": [...]}.
+
+    None si el CCS no tiene zonas de avisos costeros en la configuración."""
+    zonas = ccs_info.get("avisos_costeros")
+    return avisos_especiales(zonas, fetch_bytes, ahora) if zonas else None
 
 def fin_prediccion(filename: str, zona_horaria: str | None = None):
     """Hasta cuándo vale la predicción de un XML marítimo de AEMET, en UTC, o None si no se puede leer.

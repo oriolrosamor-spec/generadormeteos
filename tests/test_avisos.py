@@ -38,7 +38,9 @@ class Avisos(unittest.TestCase):
                 raise OSError("caída")
             return r.encode("iso-8859-15")
         extractor_ccs.fetch_parsed_xml.clear()
+        extractor_ccs.fetch_bytes.clear()
         self.addCleanup(extractor_ccs.fetch_parsed_xml.clear)
+        self.addCleanup(extractor_ccs.fetch_bytes.clear)
         info = ZONAS_CCS[cid]
         with mock.patch.object(motor_palma, "descargar_bytes", descargar), mock.patch.object(extractor_ccs, "descargar_bytes", descargar):
             return construir_boletin(cid, info, info["horarios_utc_invierno"], info["tarifas"][0])

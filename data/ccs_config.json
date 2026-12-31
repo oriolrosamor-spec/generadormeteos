@@ -117,7 +117,19 @@
       "Tarifa 1 (Avisos + Costero)"
     ],
     "formato": "gijon",
-    "validez_costeros_utc": "19:00"
+    "validez_costeros_utc": "19:00",
+    "avisos_costeros": [
+      {
+        "id": "633301",
+        "es": "LITORAL OCCIDENTAL ASTURIANO",
+        "en": "WESTERN ASTURIAS COAST"
+      },
+      {
+        "id": "633302",
+        "es": "LITORAL ORIENTAL ASTURIANO",
+        "en": "EASTERN ASTURIAS COAST"
+      }
+    ]
   },
   "CCS_CORUNA": {
     "nombre": "CCS A Coruña",

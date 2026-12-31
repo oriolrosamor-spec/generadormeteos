@@ -9,6 +9,7 @@ from streamlit_folium import st_folium
 from services.aemet_engine import preload_all_aemet_xmls
 from services.avisos_mapa import avisos_por_ccs
 from services.boletin_nacional import (
+    avisos_especiales_no_disponibles,
     avisos_no_disponibles,
     construir_boletin,
     generar_docx_oficial_bytes,
@@ -209,6 +210,11 @@ with col_right:
         st.error(
             "🚨 **AVISOS DE TEMPORAL NO DISPONIBLES** · No se han podido descargar de AEMET. "
             "Consúltalos en aemet.es antes de emitir y pulsa «Forzar recarga» para reintentar."
+        )
+    if avisos_especiales_no_disponibles(boletin):
+        st.error(
+            "🚨 **AVISO ESPECIAL DE COSTERAS NO DISPONIBLE** · No se ha podido leer de AEMET (Meteoalerta). "
+            "Mira «Avisos» en aemet.es para el litoral de Asturias, escríbelo a mano en la hoja y pulsa «Forzar recarga» para reintentar."
         )
     docx_bytes, docx_filename = generar_docx_oficial_bytes(selected_id, boletin)
     pdf_bytes, pdf_filename = generar_pdf_oficial_bytes(selected_id, boletin)

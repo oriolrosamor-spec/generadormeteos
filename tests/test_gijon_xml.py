@@ -94,8 +94,27 @@ def lineas(boletin):
             if t in ("G_TIT", "G_CAMPO", "G_LINEA", "G_AVISO", "G_NOTA")]
 
 
-def hoja_desde_xml(alta_mar, tarifa=TARIFA_2, costeros=None):
-    with mock.patch.object(extractor_ccs, "fetch_parsed_xml", falso_fetch(alta_mar, costeros)):
+FEED_VACIO = (b'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Avisos</title></channel></rss>')
+
+
+def falso_fetch_bytes(avisos=None):
+    """Descarga de los feeds y XML CAP de avisos costeros. Por defecto, feeds sin avisos (así
+    ningún test sale a la red); avisos: {url: bytes | Exception} para cambiarlo."""
+    from services.avisos_costeros import URL_FEED
+    respuestas = {URL_FEED.format(zona=z["id"]): FEED_VACIO for z in config_gijon()["avisos_costeros"]}
+    respuestas.update(avisos or {})
+
+    def fetch(url):
+        r = respuestas.get(url, OSError("sin red"))
+        if isinstance(r, Exception):
+            raise r
+        return r
+    return fetch
+
+
+def hoja_desde_xml(alta_mar, tarifa=TARIFA_2, costeros=None, avisos=None):
+    with mock.patch.object(extractor_ccs, "fetch_parsed_xml", falso_fetch(alta_mar, costeros)), \
+            mock.patch.object(extractor_ccs, "fetch_bytes", falso_fetch_bytes(avisos)):
         return boletin_nacional.construir_boletin("CCS_GIJON", config_gijon(), ["09:00", "21:00"], tarifa)
 
 

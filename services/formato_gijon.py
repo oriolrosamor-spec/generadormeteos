@@ -29,6 +29,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
+from services.avisos_costeros import NIVEL_EN, NO_DISPONIBLE_EN, NO_DISPONIBLE_ES
 from services.motor_palma import AVISOS_CAIDOS_ES, limpiar_texto
 from services.traductor import traducir_en
 
@@ -154,8 +155,10 @@ def partir_campos(texto) -> tuple[dict, list[str]]:
     return salida, sin_clasificar
 
 
-def _estilo(txt: str, ingles: bool = False) -> str:
-    """Estilo de la hoja de papel: «5 A 6» y «5 OR 6» pasan a «5-6», «2 M» a «2 MTS»."""
+def _estilo(txt: str, ingles: bool = False, sin_puntuacion: bool = SIN_PUNTUACION) -> str:
+    """Estilo de la hoja de papel: «5 A 6» y «5 OR 6» pasan a «5-6», «2 M» a «2 MTS».
+
+    sin_puntuacion=False conserva comas y puntos: los avisos son frases seguidas y sin ellos se leen mal."""
     t = txt
     if ingles:
         t = re.sub(r"\b(\d+)\s+(?:TO|OR)\s+(\d+)\b", r"\1-\2", t)
@@ -164,7 +167,7 @@ def _estilo(txt: str, ingles: bool = False) -> str:
         t = re.sub(r"\bCOMPONENTE\b", "COMP.", t)
         t = re.sub(r"\bFUERTE\s+MAREJADA\b", "F. MAREJADA", t)
     t = re.sub(r"\b(\d+(?:-\d+)?)\s+M\b", r"\1 MTS", t)
-    if SIN_PUNTUACION:
+    if sin_puntuacion:
         t = re.sub(r"\s*,\s*", " ", t).strip().rstrip(".").strip()
     return re.sub(r"\s{2,}", " ", t)
 
@@ -224,14 +227,48 @@ def _validez(hora, fin=None, ahora=None):
     dice «hoy», «mañana» o la fecha según el día de ahora. Sin fin se da por «mañana»."""
     if not hora:
         return "", ""
-    dia_en, dia_es = "TOMORROW", "DE MAÑANA"
-    if fin is not None:
-        dias = (fin.date() - (ahora or datetime.now(timezone.utc)).date()).days
-        if dias == 0:
-            dia_en, dia_es = "TODAY", "DE HOY"
-        elif dias != 1:
-            dia_en, dia_es = f"{fin:%d/%m}", f"DEL {fin:%d/%m}"
+    dia_en, dia_es = _dia_rel(fin, ahora) if fin is not None else ("TOMORROW", "DE MAÑANA")
     return f" VALID UNTIL {dia_en} AT {hora} HOURS UTC", f" VÁLIDA HASTA LAS {hora} HORAS UTC {dia_es}"
+
+
+def _dia_rel(fecha, ahora=None):
+    """«hoy», «mañana» o la fecha, según el día de ahora: (inglés, español)."""
+    dias = (fecha.date() - (ahora or datetime.now(timezone.utc)).date()).days
+    if dias == 0:
+        return "TODAY", "DE HOY"
+    if dias == 1:
+        return "TOMORROW", "DE MAÑANA"
+    return f"{fecha:%d/%m}", f"DEL {fecha:%d/%m}"
+
+
+def _filas_especiales(especiales, ahora):
+    """Filas de los avisos especiales de costeras: (filas inglés, filas español, pares a revisar).
+
+    especiales: {"avisos": [...], "errores": [...]} de avisos_costeros.avisos_especiales, o None
+    (sin consultar: la caja queda en blanco para escribirla a mano). Una zona que no se pudo
+    leer lleva su propia línea de «no disponible»: una caja en blanco parecería «sin avisos»."""
+    en, es, pares = [], [], []
+    if not especiales:
+        return en, es, pares
+    for a in especiales["avisos"]:
+        nivel_es = a["nivel"] or "SIN NIVEL"
+        nivel_en = NIVEL_EN.get(nivel_es, nivel_es)
+        hasta_en, hasta_es = (t.strip() for t in _validez(f"{a['fin']:%H:%M}", a["fin"], ahora))
+        if a["inicio"] > ahora:  # todavía no ha empezado: se da también el comienzo
+            d_en, d_es = _dia_rel(a["inicio"], ahora)
+            hasta_en = f"VALID FROM {d_en} AT {a['inicio']:%H:%M} HOURS UTC UNTIL" + hasta_en.removeprefix("VALID UNTIL")
+            hasta_es = f"VÁLIDO DESDE LAS {a['inicio']:%H:%M} HORAS UTC {d_es} HASTA" + hasta_es.removeprefix("VÁLIDA HASTA")
+        else:
+            hasta_es = hasta_es.replace("VÁLIDA", "VÁLIDO", 1)
+        texto_es = a["texto"].upper()
+        texto_en = traducir_en(texto_es)
+        en.append(("G_AVISO", f"{nivel_en} WARNING FOR {a['zona_en']} {hasta_en}: {_estilo(texto_en, ingles=True, sin_puntuacion=False)}", "", 0))
+        es.append(("G_AVISO", "", f"AVISO {nivel_es} PARA EL {a['zona_es']} {hasta_es}: {_estilo(texto_es, sin_puntuacion=False)}", 0))
+        pares.append(("G_PAR", texto_es, texto_en, 0))
+    for z in especiales["errores"]:
+        en.append(("G_AVISO", f"{NO_DISPONIBLE_EN} FOR {z['en']} – CHECK WITH AEMET.", "", 0))
+        es.append(("G_AVISO", "", f"{NO_DISPONIBLE_ES} PARA {z['es']} – CONSULTAR AEMET.", 0))
+    return en, es, pares
 
 
 def _tendencia_zona(texto, filtros, nombres_costa) -> str:
@@ -255,13 +292,15 @@ def _tendencia_zona(texto, filtros, nombres_costa) -> str:
 
 def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_utc, prox_en, prox_es,
                          av_en, av_es, zonas_am, am, bloques_cos, cos, fin_altamar=None, ahora_utc=None,
-                         fin_costeros=None, tendencia_costeros=None):
+                         fin_costeros=None, tendencia_costeros=None, avisos_especiales=None):
     """Filas de la hoja de Gijón, en el orden del papel. Mismo contrato que construir_boletin.
 
     fin_altamar, fin_costeros: datetime (UTC) con el fin de la predicción según el XML de AEMET.
     Si falta, se usa validez_altamar_utc / validez_costeros_utc de la configuración y, sin ella,
     el título va sin hora. tendencia_costeros: texto de <tendencia> del XML costero (se reduce a
-    las zonas del CCS); sin él, queda la caja en blanco para escribirla a mano."""
+    las zonas del CCS); sin él, queda la caja en blanco para escribirla a mano.
+    avisos_especiales: {"avisos", "errores"} de avisos_costeros (Meteoalerta); rellena las cajas
+    del aviso especial de costeras. Sin él, o sin avisos vigentes, quedan en blanco."""
     ciudad = ccs_info["nombre"].upper().replace("CCS ", "").strip()
     canal = re.sub(r"\D", "", ccs_info["vhf"]) or "10"
     fecha = f"{f_str[4:6]}/{f_str[2:4]}/20{f_str[0:2]}"
@@ -303,6 +342,9 @@ def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_u
     nombres_costa = [n for n, _ in secciones_cos] or [_corto(f) for f in ccs_info.get("filtro_ac", [])[:1]]
     nombres_am = [n for n, _ in secciones_am] or [f.upper() for f in ccs_info.get("filtro_am", [])[:1]]
     quiere_am = "Tarifa 2" in tarifa
+    ahora = (ahora_utc or datetime.now(timezone.utc)).replace(tzinfo=None)
+    esp_en, esp_es, esp_pares = _filas_especiales(avisos_especiales, ahora)
+    hueco = [("G_VACIA", "", "", 0), ("G_VACIA", "", "", 0)]  # el papel deja sitio para escribir
 
     def bloque(idioma, secciones, titulo, no_disp, nombres_sin_datos):
         """Filas de las predicciones de un idioma. idioma: 0 inglés, 1 español.
@@ -336,7 +378,7 @@ def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_u
         ("G_VACIA", "", "", 0),
     ]
     for n in nombres_costa:
-        filas += [("G_TIT", f"SPECIAL WARNING FOR {n} COASTAL WATERS:", "", T_AVISO), ("G_VACIA", "", "", 0), ("G_VACIA", "", "", 0)]
+        filas += [("G_TIT", f"SPECIAL WARNING FOR {n} COASTAL WATERS:", "", T_AVISO), *(esp_en or hueco)]
     if quiere_am:
         filas += bloque(0, secciones_am, t_am, nd_am, nombres_am)
     filas += bloque(0, secciones_cos, t_cos, nd_cos, nombres_costa)
@@ -350,7 +392,7 @@ def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_u
         ("G_VACIA", "", "", 0),
     ]
     for n in nombres_costa:
-        filas += [("G_TIT", f"FENÓMENOS ADVERSOS PARA LAS AGUAS COSTERAS DE {n}:", "", T_AVISO), ("G_VACIA", "", "", 0), ("G_VACIA", "", "", 0)]
+        filas += [("G_TIT", f"FENÓMENOS ADVERSOS PARA LAS AGUAS COSTERAS DE {n}:", "", T_AVISO), *(esp_es or hueco)]
     if quiere_am:
         filas += bloque(1, secciones_am, t_am, nd_am, nombres_am)
     filas += bloque(1, secciones_cos, t_cos, nd_cos, nombres_costa)
@@ -372,6 +414,7 @@ def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_u
     for e, i in zip(av_es, av_en):
         if e != AVISOS_CAIDOS_ES:
             filas.append(("G_PAR", e.split(": ", 1)[-1], i.split(": ", 1)[-1], 0))
+    filas += esp_pares
     for frase in sin_clasificar:
         filas.append(("G_PAR", frase, "", 0))
     return filas, f_str, m_num
@@ -423,13 +466,26 @@ def _filas_palma(filas_data):
     return salida
 
 
+# La hoja cabe en un A4 con la letra normal; si lleva más texto (avisos especiales, subzonas) se
+# reduce la letra por pasos hasta que quepa. Escala 1.0 = tipografía de Palma.
+ESCALAS = (1.0, 0.94, 0.88, 0.82, 0.76)
+
+
 def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
+    for esc in ESCALAS:
+        pdf, paginas = _pdf_gijon(filas_data, esc)
+        if paginas == 1:
+            break
+    return pdf, f"BOLETIN_CCS_GIJON_{f_str}_{m_num}.pdf"
+
+
+def _pdf_gijon(filas_data, k) -> tuple[bytes, int]:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=28, rightMargin=28, topMargin=18, bottomMargin=18)
     base = getSampleStyleSheet()["Normal"]
-    st_norm = ParagraphStyle("g_norm", parent=base, fontName=FUENTE_PDF, fontSize=8.3, leading=10.2, textColor=colors.black)
+    st_norm = ParagraphStyle("g_norm", parent=base, fontName=FUENTE_PDF, fontSize=8.3 * k, leading=10.2 * k, textColor=colors.black)
     st_bold = ParagraphStyle("g_bold", parent=st_norm, fontName=FUENTE_PDF_NEGRITA)
-    st_head = ParagraphStyle("g_head", parent=st_bold, fontSize=9.2, leading=11.4)
+    st_head = ParagraphStyle("g_head", parent=st_bold, fontSize=9.2 * k, leading=11.4 * k)
     st_head_c = ParagraphStyle("g_head_c", parent=st_head, alignment=TA_CENTER)
     esc = lambda t: html.escape(t).replace("\n", "<br/>")
     hexc = lambda h: colors.HexColor("#" + h)
@@ -440,8 +496,8 @@ def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 5),
         ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("TOPPADDING", (0, 0), (-1, -1), 1.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.5 * k),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5 * k),
     ]
     for r, fila in enumerate(_filas_palma(filas_data)):
         alturas.append(None)
@@ -465,15 +521,49 @@ def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
             estilo.append(("SPAN", (1, r), (2, r)))
         else:  # hueco
             filas_pdf.append(["", "", ""])
-            alturas[-1] = 20
+            alturas[-1] = 20 * k
             estilo += [("SPAN", (0, r), (-1, r)), ("BACKGROUND", (0, r), (-1, r), hexc(COLOR_AVISO))]
     tabla = Table(filas_pdf, colWidths=[112, 274, 153], rowHeights=alturas)
     tabla.setStyle(TableStyle(estilo))
     doc.build([tabla])
-    return buffer.getvalue(), f"BOLETIN_CCS_GIJON_{f_str}_{m_num}.pdf"
+    return buffer.getvalue(), doc.page
 
 
-def _docx_celda(celda, texto="", negrita=False, tam=8.5, fondo=None, centrado=False, logo=False):
+def _escala_docx(filas) -> float:
+    """Mayor escala de letra con la que la hoja cabe en un A4 en Word.
+
+    Word no dice cuántas páginas saldrán, así que se estima: las líneas de cada fila según el
+    ancho de su columna (Helvetica x 0,9 se parece a Calibri) y su altura de línea. Calibrado
+    con LibreOffice sobre la hoja con avisos especiales; se deja un margen por si Word
+    reparte el texto algo distinto."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    util = 29.7 * 28.35 - 2 * 0.6 * 28.35 - 6   # alto útil de la página en puntos, con margen
+    anchos = {"span": 18.2 * 28.35 - 10, "campo0": 3.4 * 28.35 - 10, "campo1": 14.8 * 28.35 - 10}
+
+    def lineas(texto, ancho, tam, negrita=False):
+        fuente = "Helvetica-Bold" if negrita else "Helvetica"
+        return sum(max(1, -(-int(stringWidth(l, fuente, tam) * 0.9) // int(ancho))) for l in texto.split("\n"))
+
+    for esc in ESCALAS:
+        total = 0.0
+        for fila in filas:
+            if fila[0] == "cab":
+                total += 40
+            elif fila[0] == "span":
+                tam = (9.5 if fila[2] == COLOR_CABECERA else 8.5) * esc
+                total += lineas(fila[1], anchos["span"], tam, fila[3]) * tam * 1.28 + 2.6
+            elif fila[0] == "campo":
+                tam = 8.5 * esc
+                n = max(lineas(fila[1], anchos["campo0"], tam, True), lineas(fila[2], anchos["campo1"], tam))
+                total += n * tam * 1.28 + 2.6
+            else:
+                total += 19.8
+        if total <= util:
+            return esc
+    return ESCALAS[-1]
+
+
+def _docx_celda(celda, texto="", negrita=False, tam=8.5, fondo=None, centrado=False, logo=False, esc=1.0):
     """Celda de la tabla con la tipografía de Palma (Calibri), márgenes y color de fondo."""
     celda.text = ""
     p = celda.paragraphs[0]
@@ -488,12 +578,12 @@ def _docx_celda(celda, texto="", negrita=False, tam=8.5, fondo=None, centrado=Fa
     elif texto:
         r = p.add_run(texto)
         r.font.name = FUENTE_DOCX
-        r.font.size = Pt(tam)
+        r.font.size = Pt(round(tam * esc * 2) / 2)  # Word solo admite medios puntos
         r.bold = negrita
         r.font.color.rgb = RGBColor(0, 0, 0)
     tcPr = celda._tc.get_or_add_tcPr()
     mar = OxmlElement("w:tcMar")
-    for lado, val in (("top", 20), ("bottom", 20), ("left", 100), ("right", 100)):
+    for lado, val in (("top", round(20 * esc)), ("bottom", round(20 * esc)), ("left", 100), ("right", 100)):
         nodo = OxmlElement(f"w:{lado}")
         nodo.set(qn("w:w"), str(val))
         nodo.set(qn("w:type"), "dxa")
@@ -517,6 +607,7 @@ def generar_docx_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
         sec.top_margin = sec.bottom_margin = Cm(0.6)
         sec.left_margin = sec.right_margin = Cm(1.4)
     filas = _filas_palma(filas_data)
+    esc = _escala_docx(filas)
     tabla = doc.add_table(rows=len(filas), cols=3)
     tabla.style = "Table Grid"
     tabla.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -532,15 +623,15 @@ def generar_docx_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
             c = fila[1]
             _docx_celda(row.cells[0], fondo=COLOR_CABECERA, logo=True)
             _docx_celda(row.cells[1], f"CCS {c['ciudad']}\nSOCIEDAD DE SALVAMENTO Y SEGURIDAD MARÍTIMA",
-                        negrita=True, tam=10, fondo=COLOR_CABECERA, centrado=True)
-            _docx_celda(row.cells[2], f"FECHA: {c['fecha']}\nSALIDA Nº", negrita=True, tam=10, fondo=COLOR_CABECERA)
+                        negrita=True, tam=10, fondo=COLOR_CABECERA, centrado=True, esc=esc)
+            _docx_celda(row.cells[2], f"FECHA: {c['fecha']}\nSALIDA Nº", negrita=True, tam=10, fondo=COLOR_CABECERA, esc=esc)
         elif fila[0] == "span":
             _, texto, fondo, negrita = fila
             _docx_celda(row.cells[0].merge(row.cells[2]), texto, negrita=negrita,
-                        tam=9.5 if fondo == COLOR_CABECERA else 8.5, fondo=fondo)
+                        tam=9.5 if fondo == COLOR_CABECERA else 8.5, fondo=fondo, esc=esc)
         elif fila[0] == "campo":
-            _docx_celda(row.cells[0], fila[1], negrita=True)
-            _docx_celda(row.cells[1].merge(row.cells[2]), fila[2])
+            _docx_celda(row.cells[0], fila[1], negrita=True, esc=esc)
+            _docx_celda(row.cells[1].merge(row.cells[2]), fila[2], esc=esc)
         else:  # hueco
             _docx_celda(row.cells[0].merge(row.cells[2]), fondo=COLOR_AVISO)
             row.height = Cm(0.7)

@@ -36,6 +36,12 @@ ZONAS_CCS = {
         # (services/formato_gijon.py). Sin «formato» sale el boletín genérico, sin logo.
         "formato": "gijon",
         "validez_costeros_utc": "19:00",  # solo si el XML costero no trae <fin>
+        # Avisos de costeros de Meteoalerta (feed CAP_AFAZ<id>_RSS.xml) de las zonas litorales de
+        # Asturias: rellenan el «aviso especial para las aguas costeras» de la hoja.
+        "avisos_costeros": [
+            {"id": "633301", "es": "LITORAL OCCIDENTAL ASTURIANO", "en": "WESTERN ASTURIAS COAST"},
+            {"id": "633302", "es": "LITORAL ORIENTAL ASTURIANO", "en": "EASTERN ASTURIAS COAST"},
+        ],
     },
     "CCS_CORUNA": {
         "nombre": "CCS A Coruña", "zona": "Norte y Noroeste", "vhf": "Ch. 10",
