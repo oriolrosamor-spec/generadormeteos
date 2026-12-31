@@ -8,6 +8,7 @@ from math import erf, exp, pi, sqrt
 
 import numpy as np
 
+from . import tablas
 from .areas import Zona
 from .geo import a_geo, a_plano, desgirar, girar
 from .sol import orto_ocaso, sol
@@ -43,6 +44,8 @@ class Busqueda:
     barrido_mn: float = 0
     factores: tuple = (1, 1, 1)   # fw, ff, fv
     ola_m: float | None = None    # altura significante, media mientras busca
+    cielo: object = None          # visibilidad y techo mientras busca (`visibilidad.Cielo`)
+    barrido_de: str = ""          # de dónde sale Wu
     esfuerzo_mn2: float = 0
     zona: Zona | None = None
     separacion_mn: float = 0
@@ -94,6 +97,38 @@ def barrido_defecto(unidad, es_persona):
     return 0.1 if unidad.aerea else 0.3
 
 
+PERSONA = "persona"  # su fila en las tablas del apéndice N
+
+
+def _mn(v):
+    return f"{v:.1f}".replace(".", ",")
+
+
+def _wu(encargo, es_persona, cielo):
+    """(Wu, de dónde sale). Lo escrito a mano manda; las tablas, de momento, solo para persona en el agua."""
+    u = encargo.unidad
+    if encargo.barrido_mn:
+        return encargo.barrido_mn, "a mano"
+    ejemplo = barrido_defecto(u, es_persona)
+    if not ejemplo or not cielo:
+        return ejemplo, "ejemplos del Manual SAR II"
+    tabla = tablas.barrido(u, PERSONA, cielo.mn)
+    if tabla is None:
+        return ejemplo, "ejemplos del Manual SAR II, sin contar la visibilidad"
+    # La tabla de superficie es de buques mercantes, con los ojos mucho más altos que en una salvamar: nunca más que el ejemplo.
+    return (tabla if u.aerea else min(tabla, ejemplo)), tablas.leer()["fuente"]
+
+
+def _mirar_cielo(b):
+    c, u = b.cielo, b.unidad
+    b.avisos += c.avisos
+    if c.mn < 3:
+        contada = b.barrido_de not in ("a mano",) and "sin contar" not in b.barrido_de
+        b.avisos.append(f"Visibilidad de {_mn(c.mn)} mn: " + ("el barrido ya la tiene en cuenta" if contada else "el barrido no la tiene en cuenta, bájalo a mano"))
+    if u.aerea and c.techo_ft and c.techo_ft * 0.3048 < u.altura_m:
+        b.avisos.append(f"Techo de nubes a {c.techo_ft:.0f} ft ({c.techo_de}), por debajo de los {u.altura_m / 0.3048:.0f} ft de búsqueda")
+
+
 def poc_en(zona, relieve):
     """Probabilidad dentro de la zona según la densidad suavizada."""
     from scipy.ndimage import map_coordinates
@@ -132,10 +167,11 @@ def _deslumbra(altura, azimut, eje):
 
 
 def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_persona=True, pequeno=True,
-              cobertura=1.0, fatiga=1.0, ideal=None, ola=None):
+              cobertura=1.0, fatiga=1.0, ideal=None, ola=None, cielo=None):
     """Reparte `zona` (del horizonte `instante`) entre los encargos. `aviso`: cuándo se moviliza, UTC.
 
-    `ola`: función (desde, hasta) -> altura media en metros, o None si no se sabe."""
+    `ola`: función (desde, hasta) -> altura media en metros, o None si no se sabe.
+    `cielo`: función (desde, hasta) -> `visibilidad.Cielo`; sin ella no se corrige por visibilidad."""
     if not 0.1 <= cobertura <= 5:
         raise ValueError("El factor de cobertura tiene que estar entre 0,1 y 5")
     if not 0 < fatiga <= 1:
@@ -164,11 +200,17 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         if b.entrada < b.llegada:
             b.aviso = f"no llega antes de las {b.llegada:%H:%M} UTC"
             continue
-        wu = e.barrido_mn or barrido_defecto(u, es_persona)
+        fin = b.entrada + timedelta(hours=horas)
+        b.cielo = cielo(b.entrada, fin) if cielo else None
+        wu, b.barrido_de = _wu(e, es_persona, b.cielo)
+        if wu == 0:
+            b.aviso = f"con {_mn(b.cielo.mn)} mn de visibilidad y a {u.altura_m:.0f} m, el manual da un barrido de cero"
+            continue
         if not wu:
             raise ValueError(f"{u.nombre}: falta el ancho de barrido para este objeto (IAMSAR II, apéndice N)")
-        fv = 1.5 if es_persona and u.aerea and u.busqueda_kt <= 60 else 1.0
-        fin = b.entrada + timedelta(hours=horas)
+        fv = (tablas.factor_velocidad(u, PERSONA) or (1.5 if u.busqueda_kt <= 60 else 1.0)) if es_persona and u.aerea else 1.0
+        if b.cielo:
+            _mirar_cielo(b)
         b.ola_m = ola(b.entrada, fin) if ola else None
         fw = factor_meteo(viento_kt, pequeno, b.ola_m)
         if b.ola_m is not None and (peor := factor_meteo(viento_kt, pequeno, b.ola_m + OLA_DUDA_M)) < fw:

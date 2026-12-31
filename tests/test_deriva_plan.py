@@ -1,5 +1,6 @@
 """Unidades, sol, despliegue y SRUtxt. python -m unittest tests.test_deriva_plan"""
 import importlib.util
+import os
 import sys
 import unittest
 from dataclasses import replace
@@ -21,6 +22,7 @@ from deriva.unidades import FLOTA, _libre, _tierra, distancia, llegadas, rutas_p
 ZONA = Zona(39.05, 2.635, 16, 13, 119, 0.5)
 MEDIODIA = datetime(2026, 12, 31, 12)
 AVISO = datetime(2026, 12, 31, 6)
+os.environ["DERIVA_TABLAS"] = "/no/hay/tablas.json"  # las del manual, si están en este equipo, no cambian estas pruebas
 HELI, LIBERTAS, MIMOSA = FLOTA[0], FLOTA[3], FLOTA[4]
 
 

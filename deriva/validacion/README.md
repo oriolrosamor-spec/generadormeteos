@@ -229,6 +229,13 @@ Las otras olas, en las mismas boyas y horas (primeras 24 h, 9.631 parejas de 511
 - MEDSEA y MFWAM salen de su archivo, que guarda lo último calculado para cada hora, y SAPO de su previsión: la ventaja de 2 puntos de MEDSEA sobre
   SAPO no es de igual a igual. Por eso, y porque con mar se queda corta más veces, SAPO sigue de principal en Baleares y no se promedian.
 
+## Visibilidad
+
+La de UKMO (10 km) frente a los METAR de siete aeropuertos, del 23 al 31 de diciembre de 2026, 2.800 parejas cada media hora (`v1_visibilidad.py`):
+
+- Medida por debajo de 5 km, 21 veces: el modelo la daba en 1. El modelo la dio 84 veces: acertó en 1. Por debajo de 10 km, 16 de 65 y 16 de 132.
+- Por eso GARBÍ no usa ningún modelo para la visibilidad, solo METAR y TAF. Son pocos días, en tierra y casi todos despejados. El acierto del TAF no se ha medido.
+
 ## Viento frente a las boyas fijas
 
 Medido pasado a 10 m. **Archivo**: de julio de 2025 a diciembre de 2026, la pasada más próxima a cada hora. **Previsiones**: las pasadas de las 00 y

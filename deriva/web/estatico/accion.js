@@ -9,11 +9,14 @@ try {
   const d = JSON.parse(localStorage.getItem("deriva-accion")) ?? {};
   for (const [k, , , fijo] of CAMPOS_ACCION) if (fijo && typeof d[k] === "string") accion.campos[k] = d[k];
 } catch { /* sin almacén: se escriben otra vez */ }
-/** La ola del plan, para que «Mar y visibilidad» no salga vacío; la visibilidad la pone quien coordina. */
+/** La ola y la visibilidad del plan, para que «Mar y visibilidad» no salga vacío. */
 function marDelPlan(solo) {
-  const olas = plan.van.filter(u => u.ola != null && (!solo || u.nombre === solo)).map(u => u.ola); if (!olas.length) return "";
+  const olas = plan.van.filter(u => u.ola != null && (!solo || u.nombre === solo)).map(u => u.ola);
+  const peor = plan.van.filter(u => u.visibilidad?.fuente && (!solo || u.nombre === solo)).map(u => u.visibilidad).sort((a, b) => a.mn - b.mn)[0];
+  const ver = `Visibilidad: ${peor ? `${cifra(peor.mn, 1)} mn, ${peor.fuente}${peor.techo_ft ? `; techo ${cifra(peor.techo_ft)} ft` : ""}` : "por rellenar"}`;
+  if (!olas.length) return peor ? ver : "";
   const [a, b] = [Math.min(...olas), Math.max(...olas)].map(x => cifra(x, 1)), de = plan.ola?.fuente;
-  return `Ola ${a === b ? a : `de ${a} a ${b}`} m (${de}). Visibilidad: por rellenar`;
+  return `Ola ${a === b ? a : `de ${a} a ${b}`} m (${de}). ${ver}`;
 }
 /** Un canal o un coordinador de otro caso no puede colarse en este. */
 function accionNuevoCaso() {

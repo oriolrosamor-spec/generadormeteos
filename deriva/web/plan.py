@@ -12,6 +12,7 @@ from ..objetos import NOMBRES, propiedades, tabla
 from ..oleaje import Automatico
 from ..srutxt import srutxt
 from ..unidades import FLOTA, TIPOS, Unidad, distancia, horizonte_mn, llegadas
+from ..visibilidad import Automatica, Cielo
 
 ruta = APIRouter()
 # Los de menos de 10 m, para el factor meteorológico.
@@ -74,6 +75,7 @@ class Plan(Llegadas):
     cobertura: float = 1
     fatiga: float = 1
     ola_m: float | None = None    # a mano; si falta, se baja
+    visibilidad_mn: float | None = None    # a mano; si falta, se baja
     caso: dict = {}
 
 
@@ -125,8 +127,11 @@ def desplegar_plan(p: Plan):
     if p.ola_m is not None and not 0 <= p.ola_m <= 20:
         raise ValueError("La altura de ola tiene que estar entre 0 y 20 m")
     ola = Automatico(z.lat, z.lon) if p.ola_m is None else lambda *_: p.ola_m
+    if p.visibilidad_mn is not None and not 0 < p.visibilidad_mn <= 50:
+        raise ValueError("La visibilidad tiene que estar entre 0 y 50 mn")
+    cielo = Automatica(z.lat, z.lon) if p.visibilidad_mn is None else lambda *_: Cielo(p.visibilidad_mn, "puesta a mano")
     b = desplegar(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, persona,
-                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola)
+                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola, cielo=cielo)
     hechas = [x for x in b if not x.aviso]
     return {"unidades": [_busqueda(x) for x in b], "ola": _ola(ola, hechas),
             "area": sum(x.zona.area_mn2 for x in hechas), "zona_area": zona.area_mn2,
@@ -155,7 +160,8 @@ def _busqueda(b):
     if b.aviso:
         return comun
     return {**comun, "salida": _iso(b.salida), "entrada": _iso(b.entrada), "fin": _iso(b.fin), "regreso": _iso(b.regreso),
-            "busqueda_kt": u.busqueda_kt, "millas": b.millas, "traza_mn": distancia(b.puntos), "barrido": b.barrido_mn, "factores": b.factores, "ola": b.ola_m,
+            "busqueda_kt": u.busqueda_kt, "millas": b.millas, "traza_mn": distancia(b.puntos), "barrido": b.barrido_mn, "factores": b.factores, "ola": b.ola_m, "barrido_de": b.barrido_de,
+            "visibilidad": b.cielo and {"mn": b.cielo.mn, "fuente": b.cielo.fuente, "techo_ft": b.cielo.techo_ft, "techo_de": b.cielo.techo_de},
             "separacion": b.separacion_mn, "cobertura": b.cobertura, "esfuerzo": b.esfuerzo_mn2, "area": b.zona.area_mn2,
             "poc": b.poc, "pod": b.pod, "pos": b.pos, "horizonte": horizonte_mn(u.altura_m), "ruta": b.ruta, "puntos": b.puntos,
             "vertices": b.zona.vertices, "comienzo": texto_posicion(*b.puntos[0]),

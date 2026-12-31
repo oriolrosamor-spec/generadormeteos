@@ -68,6 +68,9 @@ class Servidor(unittest.TestCase):
         h = d["horizontes"][0]
         plan = {"zona": h["zonas"][0], "unidades": flota[:1] + flota[3:4], "instante": h["instante"], "aviso": CASO["hora"], "viento_kt": 20,
                 "objetos": d["objetos"], "relieve": h["relieve"], "caso": d["caso"]}
+        partes = mock.patch("deriva.visibilidad._partes", lambda: ({}, {}))
+        partes.start()
+        self.addCleanup(partes.stop)
         with mock.patch("deriva.oleaje.bajar", lambda *_: None):
             r = self.web.post("/api/desplegar", json=plan)
         self.assertEqual(r.status_code, 200, r.text)
@@ -76,6 +79,9 @@ class Servidor(unittest.TestCase):
         self.assertLess(con_ola["pos"], r.json()["pos"])
         self.assertEqual([(u["ola"], u["factores"][0]) for u in con_ola["unidades"]], [(2, 0.25)] * 2)
         self.assertEqual(self.web.post("/api/desplegar", json={**plan, "ola_m": -1}).status_code, 422)
+        ve = self.web.post("/api/desplegar", json={**plan, "ola_m": 0, "visibilidad_mn": 2}).json()["unidades"][0]
+        self.assertEqual((ve["visibilidad"]["mn"], ve["visibilidad"]["fuente"]), (2, "puesta a mano"))
+        self.assertEqual(self.web.post("/api/desplegar", json={**plan, "visibilidad_mn": 0}).status_code, 422)
         self.assertTrue(0 < r.json()["pos"] < r.json()["poc"] <= 1)
         self.assertIn("SRU Track Vertices", r.json()["srutxt"])
         self.assertEqual(len(self.web.post("/api/llegadas", json={"zona": plan["zona"], "unidades": flota}).json()), 11)

@@ -152,7 +152,7 @@ $("#desplegar").onclick = async () => {
     const van = flota.filter(u => u.va && u.operativa);
     if (!van.length) throw Error("Marca al menos una unidad");
     const aviso = $("#plan-aviso").value + "Z", visibilidad = numeroDe("#plan-visibilidad", "Visibilidad");
-    const d = await pedir("desplegar", { zona: z, unidades: van.map(medio), instante: h.instante, aviso, viento_kt: h.viento[1], ola_m: olaPuesta(),
+    const d = await pedir("desplegar", { zona: z, unidades: van.map(medio), instante: h.instante, aviso, viento_kt: h.viento[1], ola_m: olaPuesta(), visibilidad_mn: visibilidad,
       objetos: resultado.objetos, relieve: h.relieve, cobertura: numeroDe("#plan-cobertura", "Cobertura") ?? 1, fatiga: +$("#plan-fatiga").value, caso: resultado.caso });
     if (deEste !== elegido || deCaso !== resultado) return;
     plan = { ...d, horizonte: elegido, zona: z, visibilidad, aviso };
@@ -183,6 +183,8 @@ function pintarPlan() {
       p(`Tramos cada ${cifra(u.separacion, u.separacion < 0.1 ? 3 : 2)} mn · ${cifra(u.traza_mn)} mn de búsqueda · ${cifra(u.area, 1)} mn²`),
       p(`Barrido ${cifra(u.barrido, u.barrido < 0.1 ? 3 : 2)} mn · cobertura ${cifra(u.cobertura, 1)} · esfuerzo ${cifra(u.esfuerzo, 1)} mn²`),
       p(`${u.ola == null ? "" : `Ola ${cifra(u.ola, 1)} m · `}viento ${cifra(resultado.horizontes[plan.horizonte].viento[1])} kt: ${u.factores[0] < 1 ? `el barrido se queda en el ${cifra(u.factores[0] * 100)} %` : "no reducen el barrido"}`.replace(/^v/, "V")),
+      ...(u.visibilidad ? [p(`Visibilidad ${cifra(u.visibilidad.mn, 1)} mn${u.visibilidad.fuente ? `, ${u.visibilidad.fuente}` : ""}${u.visibilidad.techo_ft ? ` · techo ${cifra(u.visibilidad.techo_ft)} ft` : ""}`)] : []),
+      p(`Barrido sin corregir: ${u.barrido_de || "manual"}`),
       p(alto > 0 ? `Sol a media búsqueda: ${cifra(alto)}° de altura, al ${String(Math.round(az) % 360).padStart(3, "0")}°` : "Sol bajo el horizonte a media búsqueda")), botonAccion("Plan de acción (PDF)", u));
     return s;
   }));
@@ -330,7 +332,7 @@ function mover() {
     const hecho = Math.max(0, Math.min(1, (t - u.t0) / (u.t1 - u.t0)));
     pos += u.pos * hecho; area += u.area * Math.min(u.cobertura, 1) * hecho;
     if (t >= u.t0 && t <= u.t1) {
-      const alcance = Math.min(u.horizonte, plan.visibilidad ?? Infinity);
+      const alcance = Math.min(u.horizonte, u.visibilidad?.mn ?? plan.visibilidad ?? Infinity);
       L.circle(aqui, { radius: alcance * 1852, color: "#0f4a96", weight: 1.5, dashArray: "3 5", fill: false, interactive: false }).addTo(capaMovil);
       // Huella: la franja que barre ahora mismo, un ancho de barrido centrado en la unidad.
       const w = u.barrido / 2, largo = Math.max(w, 0.12), q = Math.PI / 2, morro = desde(aqui, rumbo, largo), cola = desde(aqui, rumbo, -largo);

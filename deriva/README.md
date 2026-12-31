@@ -155,8 +155,14 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
   Copernicus MEDSEA en el resto del Mediterráneo y hasta 9 días; MFWAM de Météo-France en lo demás. Si hay una boya de SOCIB a
   menos de 30 mn, se enseña lo que mide junto a lo que daba el modelo. Se puede poner a mano, y si no hay dato se avisa.
   Solo se piden recuadros de grados enteros y todas las boyas, así que nadie ve dónde es el caso. Ver [validación](validacion/README.md).
-- **Ancho de barrido**: para persona en el agua sale de los ejemplos del manual (0,1 mn aéreo, 0,3 mn de superficie).
-  Para los demás objetos hay que escribirlo, del apéndice N del IAMSAR II. Es visual y de día.
+- **Visibilidad y techo**: del METAR y el TAF del aeropuerto más próximo, si está a menos de 40 mn; se dice cuál y a qué distancia. Los partes son de AEMET
+  y se leen de los servidores del servicio meteorológico de EE. UU., que los redistribuyen sin clave. «10 km o más» cuenta como 5,4 mn. Sin parte para esas horas se
+  suponen 5 mn y se avisa. Lo escrito a mano manda. Avisa de los ratos malos del TAF y del techo por debajo de la altura de búsqueda. Un aeropuerto no es la mar.
+- **Ancho de barrido**: para persona en el agua, por visibilidad, altura y velocidad según el apéndice N del IAMSAR II (ed. 2025), con dos cautelas: en
+  superficie nunca más de 0,3 mn, porque la tabla es de buques mercantes; y por debajo de su primera casilla baja en proporción hasta cero. Si el
+  manual da cero, la unidad no se despliega. Para los demás objetos hay que escribirlo. Es visual y de día. Tripulación fatigada: 10 % menos, como SARMAP.
+- **Tablas del manual**: tienen derechos de autor y no están en el repositorio. Van en `deriva/privado/iamsar_n.json` (o donde diga `DERIVA_TABLAS`). Sin
+  ellas se usan los ejemplos del Manual SAR II (0,1 mn aéreo, 0,3 mn de superficie), que no cuentan la visibilidad, y se avisa.
 - **Reparto**: rectángulo central con la forma de la zona, en franjas según el esfuerzo de cada unidad. Evita el sol de cara.
 - **Simulación**: rojo lo que falta, verde lo barrido, alcance visual y sector con el sol de cara. La zona y lo ya barrido
   siguen a la nube de partículas (su centro y su dispersión en latitud y longitud), así que la POS de la simulación cuenta la
@@ -207,6 +213,10 @@ Pendiente: casos de hasta 10 días con animación cada
 Pendiente, para más adelante: elegir el tipo de búsqueda. Hoy solo se reparten trayectorias paralelas (PS). Faltan los demás
 patrones del Manual SAR II: sectores (VS), cuadrado expansivo (SS), transversal (CS), derrota (TS), contorno (OS) y los
 coordinados entre buque y aeronave, cada uno con su separación, cobertura, POD, traza y plan de acción.
+
+Pendiente, del apéndice N del IAMSAR II: qué fila de la tabla toca a cada objeto y su tamaño, con el ×4 de quien lleva chaleco a 150 m; el factor de búsqueda
+óptimo (figuras N-5 y N-6) para proponer el tamaño de zona según el esfuerzo; y, en persona al agua, el límite realista de supervivencia según la
+temperatura del mar (N-14) y el frío por viento (N-13) en los informes, que no son un tiempo de búsqueda recomendado.
 
 Prioridades acordadas: a) datos disponibles 24 h, los 365 días, hacia delante y hacia atrás; b) su calidad; c) ajustar el modelo a la
 realidad; d) que la pantalla sea rápida; e) informes antes, durante y después de la búsqueda; f) datos externos (AIS) para evaluar lo
