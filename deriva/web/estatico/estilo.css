@@ -150,6 +150,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .pliegue.ojo > summary { color: var(--tinta); font-weight: 600; }
 .pliegue.ojo > p { padding-bottom: 6px; }
 .datum { display: block; white-space: nowrap; font-size: 13px; line-height: 20px; font-weight: 600; color: #4b32b8; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.limite { display: block; text-align: center; white-space: nowrap; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .08em; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .lkp { background: none; border: 0; box-shadow: none; padding: 0; font-weight: 700; font-size: 13px; color: #16222b; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .lkp::before { display: none; }
 .nivel { display: block; text-align: center; font-size: 12px; line-height: 16px; font-weight: 600; color: #16222b; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }

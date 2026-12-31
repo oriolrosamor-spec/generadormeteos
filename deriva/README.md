@@ -30,6 +30,10 @@ La pantalla inicial es el mapa con el viento, la corriente, la ola, los radares 
 - **Importar**: SHP (los ficheros sueltos o un .zip), KML, KMZ y GPX. Los lee el motor en este ordenador; el SHP se pasa solo a latitud y longitud.
 - **Unidades**, **Capas** e **Informes**. Las luces de las capas dicen si los datos han llegado a su hora; la calidad en la zona sale con cada caso.
 
+  En **Capas** están también las zonas SAR de España y de Argelia, apagadas de salida: son los límites que dibuja el Manual SAR de Salvamento
+  Marítimo (vol. II, 2025, págs. 376 a 449). El lado este de Argelia se ha medido sobre su mapa general y no se ha contrastado con una fuente argelina.
+- **Patera** deriva como una lancha pequeña abierta (SKIFF-2): la tabla de objetos no tiene una patera, y menos cargada.
+
 El AIS y la Propuesta IA no están todavía. Con un caso calculado, el viento y la corriente del mapa son los de su hora.
 
 Se abre en http://127.0.0.1:8600, solo desde ese ordenador, y el motor no guarda los casos. El mapa base se

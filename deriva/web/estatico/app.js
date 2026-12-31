@@ -86,7 +86,7 @@ function boton(nombre, texto, pulsado) {
   $("#objetos").append(b);
 }
 const FRECUENTES = { "persona": "Persona", "persona con chaleco, consciente": "Persona con chaleco", "balsa con lastre": "Balsa",
-  "kayak": "Kayak", "tabla de surf": "Tabla", "lancha": "Lancha", "velero": "Velero", "pesquero": "Pesquero" };
+  "kayak": "Kayak", "tabla de surf": "Tabla", "lancha": "Lancha", "patera": "Patera", "velero": "Velero", "pesquero": "Pesquero" };
 for (const [n, t] of Object.entries(FRECUENTES)) boton(n, t, n === "persona");
 $("#objetos").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -516,14 +516,15 @@ function contornos(r, mueve = q => q) {
   capaCurvas.clearLayers();
   if (!visibles.has("celdas")) return;
   if (!curvasDe.has(r)) curvasDe.set(r, curvas(r));
-  const puestos = [];
+  const puestos = [], lkp = resultado && mapa.latLngToContainerPoint(resultado.lkp);
+  const libre = a => !(lkp && Math.abs(a.x - lkp.x) < 80 && Math.abs(a.y - lkp.y) < 26) && puestos.every(b => Math.abs(a.x - b.x) > 40 || Math.abs(a.y - b.y) > 18);
   curvasDe.get(r).forEach(({ parte, lineas }, k) => {
     const l = lineas.map(l => l.map(([i, j]) => [r.sur + (i + .5) / r.filas * (r.norte - r.sur), r.oeste + (j + .5) / r.columnas * (r.este - r.oeste)]).map(mueve)); if (!l.length) return;
     const dashArray = NIVELES[k].trazo.join(" ") || null;
     for (const [color, weight, opacity] of [["#5a1e08", 1.7, .4], ["#fff", .9, .82]]) L.polyline(l, { color, weight, opacity, dashArray, lineCap: "butt", interactive: false }).addTo(capaCurvas);
     if (plan) return;
-    // El % va al sur de su curva, sin pisar otro.
-    const p = l.flat().sort((a, b) => a[0] - b[0]).find(q => { const a = mapa.latLngToContainerPoint(q); return puestos.every(b => Math.abs(a.x - b.x) > 40 || Math.abs(a.y - b.y) > 18); });
+    // El % va al sur de su curva, sin pisar otro ni el LKP.
+    const p = l.flat().sort((a, b) => a[0] - b[0]).find(q => libre(mapa.latLngToContainerPoint(q)));
     if (!p) return;
     puestos.push(mapa.latLngToContainerPoint(p));
     L.marker(p, { icon: L.divIcon({ html: nodo("span", `${parte * 100} %`, "nivel"), className: "", iconSize: [36, 16] }), interactive: false, zIndexOffset: 1300 }).addTo(capaCurvas);

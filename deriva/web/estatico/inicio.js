@@ -12,7 +12,7 @@ const DEL_MAR = {
   radares: { texto: "Radares de corriente", fuentes: ["radar", "radar_ebro"], si: false },
   boyas: { texto: "Boyas", fuentes: ["boyas", "boyas_puertos"], si: true } };
 const DEL_CASO = ["viento", "corriente"];  // con un caso calculado mandan los suyos, que son de otra hora
-const encendidas = { ...Object.fromEntries(Object.entries(DEL_MAR).map(([k, c]) => [k, c.si])), marino: true, ign: true, bases: true, ...leerGuardado(PREFERENCIAS, {}) };
+const encendidas = { ...Object.fromEntries(Object.entries(DEL_MAR).map(([k, c]) => [k, c.si])), marino: true, ign: true, bases: true, sar_es: false, sar_dz: false, ...leerGuardado(PREFERENCIAS, {}) };
 const recordar = () => { try { localStorage.setItem(PREFERENCIAS, JSON.stringify(encendidas)); } catch { /* solo esta sesión */ } };
 const PALABRA = { buena: "Al día", regular: "Con retraso", mala: "Sin datos" };
 
@@ -83,6 +83,20 @@ function pintarLuces(fuentes) {
 const ponerCapa = (capa, k) => { encendidas[k] ? capa.addTo(mapa) : capa.remove(); };
 for (const [k, capa, texto, nota] of [["marino", marino, "OpenSeaMap", "Balizas y puertos, de referencia"], ["ign", ign, "Mapa base del IGN", ""]]) {
   casilla("#capas-carta", texto, encendidas[k], si => { encendidas[k] = si; recordar(); ponerCapa(capa, k); }, nota);
+  ponerCapa(capa, k);
+}
+/* Límites SAR: vértices de los mapas del Manual SAR de Salvamento Marítimo, vol. II (2025), págs. 376 a 449. Son líneas y no áreas:
+   el mapa no las cierra por tierra. Las dos comparten la frontera; la argelina va a trazos para que se vean ambas. */
+const FRONTERA = [[39, 4 + 40 / 60], [38 + 20 / 60, 3.75], [36.25, -1.5], [35 + 50 / 60, -2.1]];
+const LIMITES_SAR = {
+  sar_es: { texto: "Zona SAR de España", nota: "Mediterráneo y golfo de Cádiz, según el Manual SAR", rotulo: "SAR ESPAÑA", color: "#b3261e", donde: [[38.62, 3.55], [36.5, -2.6]],
+    linea: [[42.437, 3.177], [42, 4 + 40 / 60], ...FRONTERA, [35 + 50 / 60, -7.383], [35.967, -7.383], [37.17, -7.425]] },
+  sar_dz: { texto: "Zona SAR de Argelia", nota: "La que dibuja el Manual SAR; sin contrastar con fuente argelina", rotulo: "SAR ARGELIA", color: "#1b6e3c", trazos: "7 7", donde: [[37.75, 3.55], [36.35, 0.1]],
+    linea: [[35.1, -2.21], ...[...FRONTERA].reverse(), [39, 8], [36.95, 8.64]] } };
+for (const [k, z] of Object.entries(LIMITES_SAR)) {
+  const capa = L.layerGroup([L.polyline(z.linea, { color: z.color, weight: 1.6, opacity: 0.9, dashArray: z.trazos, interactive: false }),
+    ...z.donde.map(p => { const e = nodo("span", z.rotulo, "limite"); e.style.color = z.color; return L.marker(p, { icon: L.divIcon({ html: e, className: "", iconSize: [110, 16] }), interactive: false, keyboard: false, zIndexOffset: 1200 }); })]);
+  casilla("#capas-carta", z.texto, encendidas[k], si => { encendidas[k] = si; recordar(); ponerCapa(capa, k); }, z.nota);
   ponerCapa(capa, k);
 }
 const capaBases = L.layerGroup(), sitios = {};

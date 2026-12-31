@@ -22,6 +22,7 @@ NOMBRES = {
     "tabla de surf": "PERSON-POWERED-VESSEL-2",
     "windsurf": "PERSON-POWERED-VESSEL-3",
     "lancha": "SKIFF-2",
+    "patera": "SKIFF-2",  # la tabla no la tiene: es la embarcación abierta pequeña que más se le parece
     "lancha volcada": "SKIFF-3",
     "embarcación deportiva": "SPORT-BOAT",
     "velero": "SAILBOAT-1",
