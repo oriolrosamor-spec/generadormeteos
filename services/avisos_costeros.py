@@ -9,7 +9,9 @@ se inyecta (fetch) para poder probarlo sin red.
 """
 from __future__ import annotations
 
+import io
 import re
+import tarfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin
@@ -48,32 +50,58 @@ def _utc(texto: str) -> datetime:
     return d.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def urls_cap(feed: bytes, base: str = URL_FEED) -> list[str]:
-    """Enlaces a los XML CAP que lista un feed RSS o Atom. Feed sin avisos -> lista vacía.
+_EXT_PAQUETE = r"\.(?:tar\.gz|tgz|tar|zip)"
 
-    Se busca en el texto y en todos los atributos de cada aviso (<link>, <guid>, href, url...).
-    Un aviso del feed sin enlace a un XML es un error (no se sabría qué dice): mejor avisar
-    de que no se pudo leer que dejar pasar un aviso sin mirarlo. El error lleva un trozo del
-    aviso para ver cómo viene."""
+
+def _enlaces(feed: bytes, base: str) -> tuple[list[str], list[str], list[str]]:
+    """Del feed (RSS o Atom): (XML CAP de cada aviso, paquetes comprimidos, elementos que no se reconocen).
+
+    Cada zona trae primero un elemento «Estado completo de avisos…» que enlaza a un fichero
+    tar.gz con todos los avisos (no es un aviso: es un paquete). Se busca en el texto y en
+    todos los atributos de cada elemento (<link>, <guid>, href, url...)."""
     raiz = ET.fromstring(feed)
-    urls = []
-    for aviso in (e for e in raiz.iter() if _local(e.tag) in ("item", "entry")):
-        candidatas = [" ".join(aviso.itertext())] + [v for e in aviso.iter() for v in e.attrib.values()]
-        enlace = None
+    xmls, paquetes, raros = [], [], []
+    for item in (e for e in raiz.iter() if _local(e.tag) in ("item", "entry")):
+        candidatas = [" ".join(item.itertext())] + [v for e in item.iter() for v in e.attrib.values()]
+        xml = paquete = None
         for c in candidatas:
-            for m in re.finditer(r"(?:https?://|/)[^\s<>\"']+?\.xml\b", c):
+            for m in re.finditer(r"(?:https?://|/)[^\s<>\"']+?(?:\.xml|" + _EXT_PAQUETE + r")(?![\w.])", c):
                 url = urljoin(base, m.group(0))
-                if not re.search(r"_(?:RSS|ATOM)\.xml$", url):
-                    enlace = url
-                    break
-            if enlace:
+                if re.search(_EXT_PAQUETE + "$", url):
+                    paquete = paquete or url
+                elif not re.search(r"_(?:RSS|ATOM)\.xml$", url):
+                    xml = xml or url
+        if xml:
+            xmls.append(xml) if xml not in xmls else None
+        elif paquete:
+            paquetes.append(paquete) if paquete not in paquetes else None
+        else:
+            raros.append(re.sub(r"\s+", " ", ET.tostring(item, encoding="unicode"))[:500])
+    return xmls, paquetes, raros
+
+
+def urls_cap(feed: bytes, base: str = URL_FEED) -> list[str]:
+    """Enlaces a los XML CAP que lista un feed. Feed sin avisos -> lista vacía.
+
+    Los paquetes tar.gz del «estado completo» se saltan. Si el feed no tiene ningún XML ni
+    paquete que se pueda leer, es un error (no se sabría qué avisos hay): mejor avisar de que
+    no se pudo leer que dar la hoja sin avisos. El error lleva un trozo del feed para ver cómo viene."""
+    xmls, paquetes, raros = _enlaces(feed, base)
+    if raros and not xmls and not paquetes:
+        raise ValueError(f"el feed no enlaza a ningún XML CAP: {raros[0]}")
+    return xmls
+
+
+def leer_paquete(raw: bytes) -> list[bytes]:
+    """Los XML CAP de dentro de un paquete tar/tar.gz (sin pasar de unos límites razonables)."""
+    salida = []
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:*") as tar:
+        for m in tar:
+            if m.isfile() and m.name.lower().endswith(".xml") and m.size < 2_000_000:
+                salida.append(tar.extractfile(m).read())
+            if len(salida) >= 200:
                 break
-        if enlace is None:
-            trozo = re.sub(r"\s+", " ", ET.tostring(aviso, encoding="unicode"))[:300]
-            raise ValueError(f"un aviso del feed no enlaza a su XML CAP: {trozo}")
-        if enlace not in urls:
-            urls.append(enlace)
-    return urls
+    return salida
 
 
 def parsear_cap(raw: bytes) -> dict | None:
@@ -136,16 +164,32 @@ def vigentes(avisos: list[dict], ahora: datetime, horizonte_horas: int = HORIZON
 
 
 def avisos_de_zona(zona_id: str, ahora: datetime, fetch) -> list[dict]:
-    """Avisos vigentes de una zona. fetch(url) -> bytes; cualquier fallo sube como excepción."""
+    """Avisos vigentes de una zona. fetch(url) -> bytes; cualquier fallo sube como excepción.
+
+    Se leen los XML que lista el feed; si el feed solo trae el paquete del «estado completo»,
+    se abre ese paquete."""
     feed = URL_FEED.format(zona=zona_id)
-    urls = urls_cap(_bajar(fetch, feed), base=feed)[:MAX_CAP_POR_ZONA]
-    leidos = []
-    for u in urls:
+    xmls, paquetes, raros = _enlaces(_bajar(fetch, feed), feed)
+    if raros and not xmls and not paquetes:
+        raise ValueError(f"el feed no enlaza a ningún XML CAP: {raros[0]}")
+    crudos = []
+    if xmls:
+        for u in xmls[:MAX_CAP_POR_ZONA]:
+            crudos.append((u.rsplit("/", 1)[-1], _bajar(fetch, u)))
+    else:
+        for u in paquetes[:1]:
+            try:
+                crudos += [(f"{u.rsplit('/', 1)[-1]}#{i}", x) for i, x in enumerate(leer_paquete(_bajar(fetch, u)), 1)]
+            except tarfile.TarError as e:
+                raise ValueError(f"{u.rsplit('/', 1)[-1]}: no se pudo abrir el paquete ({e})") from e
+    leidos, vistos = [], set()
+    for nombre, raw in crudos:
         try:
-            a = parsear_cap(_bajar(fetch, u))
+            a = parsear_cap(raw)
         except Exception as e:
-            raise type(e)(f"{u.rsplit('/', 1)[-1]}: {e}") from e
-        if a:
+            raise type(e)(f"{nombre}: {e}") from e
+        if a and a["id"] not in vistos:
+            vistos.add(a["id"])
             leidos.append(a)
     return vigentes(leidos, ahora)
 

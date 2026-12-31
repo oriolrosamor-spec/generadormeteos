@@ -4,7 +4,9 @@ Los CAP de los fixtures siguen la estructura de los de AEMET (bloque es-ES y blo
 nivel en <parameter> y el fenómeno en <eventCode>) y llevan los textos, niveles y horas reales
 de los avisos de Asturias del 30-31/12/2026.
 """
+import io
 import sys
+import tarfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -97,7 +99,37 @@ FEEDS_DEL_DIA = {OCC: ["occ_caducado", "occ_naranja", "occ_amarillo_2ene"],
                  ORI: ["ori_viejo", "ori_nuevo", "ori_amarillo_2ene"]}
 
 
+TAR = "https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_C_LEMM_20261231113200_AFAZ633301.tar.gz"
+
+
+def feed_con_paquete(*urls, paquete=TAR):
+    """Como el feed real de AEMET: primero «Estado completo de avisos…» (un tar.gz), luego un elemento por aviso."""
+    completo = (f"<item><title>Estado completo de avisos para Litoral occidental asturiano</title>"
+                f"<description>Fichero tar.gz que contiene todos los avisos para Litoral occidental asturiano de 11:32 31-12-2026 CET "
+                f"(UTC+1) a 23:59 02-01-2027 CET (UTC+1).</description><link>{paquete}</link><guid>{paquete}</guid></item>") if paquete else ""
+    items = "".join(f"<item><title>aviso</title><link>{u}</link><guid>{u}</guid></item>" for u in urls)
+    return f'<?xml version="1.0"?><rss version="2.0"><channel><title>Avisos</title>{completo}{items}</channel></rss>'.encode()
+
+
+def paquete_tar(caps: dict, gz=True) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz" if gz else "w") as tar:
+        for nombre, raw in caps.items():
+            info = tarfile.TarInfo(f"{nombre}.xml")
+            info.size = len(raw)
+            tar.addfile(info, io.BytesIO(raw))
+    return buf.getvalue()
+
+
 class Feed(unittest.TestCase):
+    def test_el_elemento_tar_gz_del_estado_completo_no_es_un_aviso(self):
+        urls = [url("a"), url("b")]
+        self.assertEqual(ac.urls_cap(feed_con_paquete(*urls)), urls)
+
+    def test_un_feed_con_solo_el_paquete_no_es_un_error(self):
+        self.assertEqual(ac.urls_cap(feed_con_paquete()), [])
+        self.assertEqual(ac._enlaces(feed_con_paquete(), ac.URL_FEED)[1], [TAR])
+
     def test_rss_y_atom(self):
         urls = [url("a"), url("b")]
         self.assertEqual(ac.urls_cap(feed_xml(*urls)), urls)
@@ -231,6 +263,32 @@ class LitoralOrientalReal(unittest.TestCase):
 
 class Especiales(unittest.TestCase):
     zonas = config_gijon()["avisos_costeros"]
+
+    def test_el_feed_real_con_el_paquete_delante_se_lee_con_los_xml_de_cada_aviso(self):
+        mapa = {url(n): b for n, b in CAPS.items()}
+        for z, nombres in FEEDS_DEL_DIA.items():
+            mapa[ac.URL_FEED.format(zona=z)] = feed_con_paquete(*[url(n) for n in nombres])
+        r = ac.avisos_especiales(self.zonas, mapa.__getitem__, AHORA)
+        self.assertEqual(r["errores"], [])
+        self.assertEqual([a["zona_en"] for a in r["avisos"]], ["WESTERN ASTURIAS COAST", "EASTERN ASTURIAS COAST"])
+
+    def test_si_el_feed_solo_trae_el_paquete_se_abre_el_paquete(self):
+        paquetes = {OCC: paquete_tar({"a": CAPS["occ_naranja"], "b": CAPS["occ_amarillo_2ene"], "c": CAPS["occ_caducado"]}),
+                    ORI: paquete_tar({"a": CAPS["ori_nuevo"]}, gz=False)}
+        mapa = {}
+        for z, raw in paquetes.items():
+            mapa[ac.URL_FEED.format(zona=z)] = feed_con_paquete(paquete=TAR.replace("633301", z))
+            mapa[TAR.replace("633301", z)] = raw
+        r = ac.avisos_especiales(self.zonas, mapa.__getitem__, AHORA)
+        self.assertEqual(r["errores"], [])
+        self.assertEqual([(a["zona_en"], a["nivel"]) for a in r["avisos"]],
+                         [("WESTERN ASTURIAS COAST", "NARANJA"), ("EASTERN ASTURIAS COAST", "NARANJA")])
+
+    def test_un_paquete_que_no_se_puede_abrir_es_un_error_de_su_zona(self):
+        mapa = {ac.URL_FEED.format(zona=OCC): feed_con_paquete(), TAR: b"esto no es un tar"}
+        r = ac.avisos_especiales(self.zonas[:1], mapa.__getitem__, AHORA)
+        self.assertEqual([z["id"] for z in r["errores"]], [OCC])
+        self.assertIn("Z_CAP_C_LEMM_20261231113200_AFAZ633301.tar.gz", r["errores"][0]["motivo"])
 
     def test_los_dos_litorales_de_asturias_del_31_12(self):
         r = ac.avisos_especiales(self.zonas, descarga(FEEDS_DEL_DIA, CAPS), AHORA)
