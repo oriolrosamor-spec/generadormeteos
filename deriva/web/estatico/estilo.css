@@ -19,7 +19,8 @@ body {
 #caso, #resultado { overflow-y: auto; padding: 16px; min-width: 0; }
 #caso { border-right: 1px solid var(--linea); }
 #resultado { border-left: 1px solid var(--linea); display: flex; flex-direction: column; }
-h1 { font-size: 20px; margin: 0 0 16px; }
+h1 { font-size: 20px; margin: 0 0 14px; line-height: 0; }
+h1 img { width: 230px; max-width: 100%; height: auto; }
 h2 { font-size: 18px; margin: 0 0 12px; }
 h3 { font-size: 15px; margin: 20px 0 6px; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }

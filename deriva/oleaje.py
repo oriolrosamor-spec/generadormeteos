@@ -166,10 +166,13 @@ def _cercana(boyas, campo, lat, lon):
     return Medida(nombre, hora, altura, lejos, Oleaje(campo, la, lo).en(hora))
 
 
+BOYAS_ZONA = (38.0, 40.8), (-0.5, 4.6)  # donde alguna de SOCIB queda a menos de unas 60 mn
+
+
 def bajar(t0, t1, lat, lon):
     """Oleaje de t0 a t1 en la zona; None si ningún modelo llega."""
     ahora = _ahora()
-    cerca = all(a <= x <= b for x, (a, b) in zip((lat, lon), datos.BOYAS_ZONA)) and t0 - timedelta(hours=12) <= ahora <= t1 + timedelta(hours=12)
+    cerca = all(a <= x <= b for x, (a, b) in zip((lat, lon), BOYAS_ZONA)) and t0 - timedelta(hours=12) <= ahora <= t1 + timedelta(hours=12)
     # Desde un poco antes de ahora, para comparar con lo que miden las boyas.
     desde = min(t0, ahora - timedelta(hours=BOYA_HORAS)) if cerca else t0
     with ThreadPoolExecutor(1) as hilo:

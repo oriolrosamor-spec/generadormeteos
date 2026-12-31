@@ -24,14 +24,16 @@ T0 = HORA.replace(tzinfo=None)
 LAT, LON = 38.5, 5.5
 MEDIO = Ajustes(horizontes_h=(24,), particulas=1000, error_viento_kt=0, error_corriente_kt=0, error_posicion_mn=0)
 
-MEDSEA_DE_VERDAD = datos.descargar_medsea
+MEDSEA_DE_VERDAD, CONTRASTES_DE_VERDAD = datos.descargar_medsea, datos.descargar_contrastes
+BOYAS_DE_VERDAD = datos.descargar_boyas
 
 
 def setUpModule():
-    """Sin red: MEDSEA solo existe en su prueba."""
-    p = mock.patch.object(datos, "descargar_medsea", lambda *_: None)
-    p.start()
-    unittest.addModuleCleanup(p.stop)
+    """Sin red: MEDSEA, los radares de contraste y las boyas solo existen en sus pruebas."""
+    for nombre, nada in (("descargar_medsea", None), ("descargar_contrastes", []), ("descargar_boyas", [])):
+        p = mock.patch.object(datos, nombre, lambda *_, nada=nada: nada)
+        p.start()
+        unittest.addModuleCleanup(p.stop)
 
 
 def campo(u, v, horas=30, desde=-1, nombre="prueba"):
@@ -432,7 +434,7 @@ class BoyasFijas(unittest.TestCase):
         self.assertEqual((f["boya"]["luz"], f["arome"]["luz"]), ("mala", "buena"))
         self.assertEqual(self.fichas(lambda *_: [self.boya(18 + 0j)], lat=38.1, lon=0.5)[0]["arome"]["luz"], "buena")
         self.assertNotIn("boya", self.fichas(lambda *_: [self.boya(18 + 0j)], lat=38.1, lon=0.5)[0])
-        self.assertNotIn("boya", self.fichas(falla, lat=37.5)[0])  # ni se pide
+        self.assertNotIn("boya", self.fichas(falla, lat=37.2)[0])  # ni se pide
 
     def test_lee_y_pasa_a_10_m(self):
         s = (T0 - datetime(1970, 1, 1)).total_seconds() + np.array([-600.0, 0, 600])
@@ -450,6 +452,95 @@ class BoyasFijas(unittest.TestCase):
         self.assertAlmostEqual(viento[T0].imag, -5 / datos.KT * np.log(5e4) / np.log(1e4), places=6)
         self.assertAlmostEqual(viento[T0].real, 0, places=6)
 
+
+class Copernicus(unittest.TestCase):
+    """Boyas de Puertos y radares de contraste, con ficheros netCDF de verdad hechos aquí."""
+
+    @staticmethod
+    def fichero(dias, **variables):
+        from netCDF4 import Dataset
+        d = Dataset("x.nc", "w", memory=1024)
+        d.createDimension("TIME", 24)
+        t = d.createVariable("TIME", "f8", ("TIME",))
+        t.units, t[:] = "days since 1950-01-01T00:00:00Z", dias + np.arange(24) / 24
+        for n, (dims, valor) in variables.items():
+            for k, tam in zip(dims, np.shape(valor)):
+                if k not in d.dimensions:
+                    d.createDimension(k, tam)
+            d.createVariable(n, "i1" if n.endswith("QC") or n == "QCflag" else "f8", dims)[:] = valor
+        return bytes(d.close())
+
+    def con(self, hacer, f):
+        """`f` recibe la url y da el contenido o None."""
+        def get(url, **_):
+            with datos._netcdf:
+                contenido = f(url)
+            return mock.Mock(status_code=200 if contenido else 404, content=contenido, raise_for_status=lambda: None)
+        with mock.patch.object(datos, "_sesion", lambda: mock.Mock(get=get)), mock.patch.dict(datos._memoria, clear=True):
+            return hacer()
+
+    def boya(self, url):
+        if "6100430" not in url:
+            return None
+        dia = datetime.strptime(url[-11:-3], "%Y%m%d")
+        n, qc = ("TIME", "DEPTH"), np.ones((24, 2))
+        malo = qc.copy()
+        malo[3] = 4
+        lleno = lambda x, nivel: np.where(np.arange(2) == nivel, x, np.nan) * np.ones((24, 1))
+        return self.fichero((dia - datetime(1950, 1, 1)).days, DEPH=(("DEPTH",), [-3.0, 3.0]), LATITUDE=(("U",), [39.56]), LONGITUDE=(("U",), [2.09]),
+                            WSPD=(n, lleno(10, 0)), WDIR=(n, lleno(180, 0)), WSPD_QC=(n, malo), WDIR_QC=(n, qc),
+                            HCSP=(n, lleno(0.5, 1)), HCDT=(n, lleno(90, 1)), HCSP_QC=(n, qc), HCDT_QC=(n, qc))
+
+    def test_boyas_de_puertos(self):
+        t = datetime.now(timezone.utc).replace(tzinfo=None, hour=0, minute=0, second=0, microsecond=0) - timedelta(days=2) + 9 * datos.HORA
+        b, = self.con(lambda: datos._boyas_puertos(t, t), self.boya)
+        self.assertEqual((b.nombre, b.altura_m), ("Dragonera", 3.0))
+        self.assertAlmostEqual(b.viento[t].imag, 10 / datos.KT * np.log(5e4) / np.log(1.5e4), places=5)  # del sur: va al norte
+        self.assertAlmostEqual(b.viento[t].real, 0, places=5)
+        self.assertAlmostEqual(b.corriente[t].real, 0.5 / datos.KT, places=5)                           # hacia el este
+        self.assertNotIn(t - 6 * datos.HORA, b.viento)      # la marcada como mala
+        self.assertEqual(min(b.corriente), t - 6 * datos.HORA)
+
+    def test_si_falla_una_casa_queda_la_otra(self):
+        def falla(*_):
+            raise OSError
+        una = [datos.Boya("Mahón", 39.7, 4.4, 3.0, {T0: 1j})]
+        with mock.patch.object(datos, "_boyas_socib", falla), mock.patch.object(datos, "_boyas_puertos", lambda *_: una):
+            self.assertEqual(BOYAS_DE_VERDAD(T0, T0), una)
+            with mock.patch.object(datos, "_boyas_puertos", falla), self.assertRaises(OSError):
+                BOYAS_DE_VERDAD(T0, T0)
+
+    def test_radar_que_solo_contrasta(self):
+        def radar(url):
+            if "DeltaEbro" not in url:
+                return None
+            dia, dims = datetime.strptime(url[-11:-3], "%Y%m%d"), ("TIME", "DEPTH", "LATITUDE", "LONGITUDE")
+            malo = np.ones((24, 1, 3, 3))
+            malo[:, :, 0] = 4
+            u = np.full((24, 1, 3, 3), 0.5)
+            u[:, :, 0] = 9
+            return self.fichero((dia - datetime(1950, 1, 1)).days, EWCT=(dims, u), NSCT=(dims, 0 * u), QCflag=(dims, malo),
+                                LATITUDE=(("LATITUDE",), [40.0, 40.3, 40.6]), LONGITUDE=(("LONGITUDE",), [1.0, 1.4, 1.8]))
+        t = datetime.now(timezone.utc).replace(tzinfo=None, minute=0, second=0, microsecond=0) - timedelta(days=1)
+        r, = self.con(lambda: CONTRASTES_DE_VERDAD(t, t, 40.4, 1.5), radar)
+        s = r.serie(40.3, 1.4)
+        self.assertEqual(len(s), 25)
+        self.assertAlmostEqual(s[t].real, 0.5 / datos.KT, places=5)
+        self.assertEqual(r.serie(40.02, 1.4), {})          # marcado como malo
+        self.assertEqual(self.con(lambda: CONTRASTES_DE_VERDAD(t - timedelta(days=90), t, 40.4, 1.5), radar), [])
+        self.assertEqual(self.con(lambda: CONTRASTES_DE_VERDAD(t, t, 38.9, 1.0), radar), [])
+
+        c = campo(lambda *_: 0.2, lambda *_: 0)
+        medida = datos.Contraste("Radar HF del Delta del Ebro", np.array([LAT, LAT + 1]), np.array([LON, LON + 1]), {T0: np.full((2, 2), 0.7 + 0j)})
+        boya = datos.Boya("Dragonera", LAT, LON, 3.0, {}, {T0: 0.2 + 0.3j})
+        caso = Caso(LAT, LON, HORA, viento=c, corriente=c, ajustes=MEDIO)
+        campos = {"corriente": {"smoc": c}, datos.OBSERVADO: {"contrastes": [medida], "boyas": [boya]}}
+        f = {x["clave"]: x for x in semaforo.valorar(caso, campos)}
+        self.assertIn(" 0,5", " ".join(f["radar_contraste"]["motivos"]))
+        self.assertIn(" 0,3", " ".join(f["boya_corriente"]["motivos"]))
+        self.assertFalse(f["radar_contraste"]["usada"] or f["boya_corriente"]["usada"])
+        self.assertNotEqual(f["radar_contraste"]["luz"], "buena")
+        self.assertNotIn("boya", f)                         # sin viento medido no se cuenta como boya de viento
 
 
 class Medsea(unittest.TestCase):

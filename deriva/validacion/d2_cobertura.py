@@ -12,6 +12,6 @@ la,lo,u=D._opendap(D.WMOP_RAIZ+'2026/12/roms_wmop_surface_20261230.nc',('lat_uv'
 di('SOCIB WMOP',np.isfinite(u[0][np.abs(la[:,None]-a).argmin(0),np.abs(lo[:,None]-o).argmin(0)])); di('SAPO',(a>=O.SAPO_LATS[0])&(a<=O.SAPO_LATS[-1])&(o>=O.SAPO_LONS[0])&(o<=O.SAPO_LONS[-1]))
 h,A,B,z=D._radar_mes(2026,12,datetime(2026,12,1),datetime(2026,12,28)); m=np.isfinite(z).mean(0)>.3; i,j=np.abs(A[:,None]-a).argmin(0),np.abs(B[:,None]-o).argmin(0)
 di('Radar HF de Ibiza',m[i,j]&(a>A[0])&(a<A[-1])&(o>B[0])&(o<B[-1]))
-for t in (datetime(2026,12,20),): 
-    b=D.descargar_boyas(t,t); di('a 60 mn de una boya',np.any([[distancia([(x,y),(c.lat,c.lon)])<=60 for x,y in zip(a,o)] for c in b],0)); print([(c.nombre,round(c.lat,2),round(c.lon,2)) for c in b])
+for t in (datetime(2026,12,28),): 
+    b=[x for x in D.descargar_boyas(t,t) if x.viento]; di('a 60 mn de una boya',np.any([[distancia([(x,y),(c.lat,c.lon)])<=60 for x,y in zip(a,o)] for c in b],0)); print([(c.nombre,round(c.lat,2),round(c.lon,2)) for c in b])
 for n,c in (('Puertos costera Ibiza',(38.53,39.32,.65,1.88)),('Puertos costera Palma',(39.06,39.86,1.90,2.99)),('Puertos costera Mahón',(39.73,40.03,4.22,4.43))): di(n,(a>=c[0])&(a<=c[1])&(o>=c[2])&(o<=c[3]))

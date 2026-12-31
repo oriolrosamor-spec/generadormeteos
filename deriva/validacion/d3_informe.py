@@ -16,7 +16,7 @@ def mapa():
 p=_Papel('Disponibilidad de datos para la deriva','Zona del CCS Palma · viento, corriente y ola · datos medidos el 31/12/2026',datetime.now(timezone.utc).replace(tzinfo=None),False)
 p.texto('Respuesta corta',p.h2)
 p.texto('Sí, hay datos para toda la zona y a todas horas: en lo medido siempre ha quedado algún modelo de viento y de corriente que la cubre entera. '
- 'Lo que no hay en toda la zona son medidas para comprobarlos: el radar ve un 3 % del mar y las boyas de viento, a 60 millas, algo más de la mitad. Al sur y al este de Menorca solo hay modelos.')
+ 'Lo que no hay en toda la zona son medidas para comprobarlos: el radar ve un 3 % del mar y las boyas de viento, a 60 millas, un 81 % (antes, un 56 %). Más lejos, sobre todo al sur, solo hay modelos.')
 p.cifras([('del mar de la zona con viento y corriente','100 %'),('con SOCIB, la corriente más fina','99 %'),('con la ola fina de SOCIB','45 %'),('con radar de corrientes','3 %')])
 p.texto('Qué cubre cada fuente',p.h2); p.partes.append(Image(mapa(),width=481,height=400,kind='proportional'))
 p.texto('En rojo, el límite sur y este según los mapas del Manual SAR II (págs. 410-415), leído a ojo. Por el oeste y el norte el mapa no lo da: los porcentajes cortan en 0,5° O y 41° N. Punteado, 60 millas alrededor de cada boya con viento.',p.pequeno)
@@ -26,7 +26,7 @@ p.tabla(['Fuente','Da','Hacia delante','Hacia atrás','Zona','Llega (tras la hor
  ['AROME 2,5 km','Viento','2 días','Dic. 2023','97 %','4,3 h; casi siempre antes de 5,6','7 de 745 pasadas'],['ARPEGE 10 km','Viento','4 días','Mayo 2023','100 %','4,3 h; antes de 4,5','2 de 372'],
  ['ECMWF 25 km','Viento y corriente','6 a 10 días','Viento, ene. 2024; corriente, dic. 2025','100 %','7,7 h; antes de 9,1','1 de 373'],['ERA5 25 km','Viento','No','1940','100 %','Solo casos antiguos','-'],
  ['SOCIB WMOP 2 km','Corriente','3 días','2013','99 %','7,9 h; 9 de cada 10 días, antes de 9,9','3 de 365 días'],['MEDSEA 4 km','Corriente','9 días','1987','100 %','Hacia las 13:30 UTC (visto un solo día)','Sin medir'],['SMOC 9 km','Corriente','10 días','Dic. 2021','100 %','12,1 h; antes de 12,4','3 de 93 días'],
- ['Radar de Ibiza','Corriente medida','No','2012','3 %','Cada hora','Mide el 61 % de las horas'],['Boyas SOCIB','Viento medido','No','Según boya','56 %','En 1 h','Palma 99 % de horas, Canal 84, Sóller 38, Porto Colom 30'],
+ ['Radar de Ibiza','Corriente medida','No','2012','3 %','Cada hora','Mide el 61 % de las horas'],['Boyas SOCIB','Viento medido','No','Según boya','56 %','En 1 h','Palma 99 % de horas, Canal 84, Sóller 38, Porto Colom 30'],['Boyas de Puertos del Estado','Viento y corriente medidos','No','2021','81 % con las de SOCIB','Unas 3 h','Mahón, Dragonera, Valencia y otras cuatro'],
  ['SOCIB SAPO 1,5 km','Ola','3 días','2019','45 %','5,5 h','22 de 729'],['MFWAM 9 km','Ola','10 días','Sept. 2021','100 %','12,1 h','1 de 187']],[15,11,10,15,8,20,21])
 p.texto('SOCIB y ola SAPO: 2026 entero. Los demás: desde el 28 de septiembre, que es lo que se conserva pasada a pasada. «Antes de» es el plazo que cumple el 95 % de las pasadas. El radar, con cinco meses de 2026 (del 37 % en julio al 79 % en diciembre).',p.pequeno)
 p.texto('Los huecos, y qué hace GARBÍ',p.h2)
@@ -45,7 +45,7 @@ p.tabla(['Fuente','Qué aporta','Qué hace falta'],[
  ['Corrientes costeras de Puertos del Estado: Palma, Ibiza y Mahón','Malla de unos 300 m a 600 m, 3 días de previsión, archivo desde 2022. Cubren un 11 % del mar, el más cercano a puerto','Nada: se abre sin clave. Falta añadirlo y comprobarlo con boyas'],
  ['Ola de Baleares de Puertos del Estado','Segunda opinión de la ola fina, archivo desde 2018','Nada: se abre sin clave'],
  ['Viento HARMONIE 2,5 km de Puertos del Estado','Un modelo fino que no es de Météo-France: hoy AROME y ARPEGE son de la misma casa','Usuario y contraseña'],
- ['Observaciones del Mediterráneo (Copernicus)','Medidas de toda la cuenca casi al momento: lo que más falta al sur y al este','Nada: se abre sin clave'],
+ ['Más radares: Delta del Ebro y Cataluña','Ya se ven como contraste. El del Ebro no mejora la previsión, así que no entra en el cálculo','Más tramos con boyas para comprobar el de Cataluña'],
  ['HYCOM','Otra corriente, independiente de las europeas','Nada: ya se ha podido leer']],[30,43,27])
 p.texto('El mareógrafo de Mallorca (Puertos del Estado) también se abre, pero mide el nivel del mar dentro del puerto y no sirve para la deriva.',p.pequeno)
 p.texto('Sin medir: si cada fichero estaba en el servidor en el momento justo en que decía. Las horas son las de su última escritura.',p.pequeno)

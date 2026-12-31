@@ -7,7 +7,7 @@ import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -676,9 +676,11 @@ def bajar(caso):
     # Dos niveles de hilos: uno por modelo y otro, común, por fichero.
     with ThreadPoolExecutor(8) as modelos, ThreadPoolExecutor(32) as hilos:
         en = lambda zona: all(a <= x <= b for x, (a, b) in zip((caso.lat, caso.lon), zona))
-        con_boyas = "viento" in faltan and en(BOYAS_ZONA)
+        con_boyas = bool(faltan) and en(BOYAS_ZONA)
 
         con_radar = "corriente" in faltan and en([(a - 0.5, b + 0.5) for a, b in RADAR_ZONA])
+
+        con_contraste = "corriente" in faltan and any(en(zona) for _, *zona in RADARES_CONTRASTE.values())
 
         def propia(baja, desde):
             """Las horas previas solo sirven para contrastar: si faltan, se sigue sin ellas."""
@@ -690,7 +692,7 @@ def bajar(caso):
             return baja(t0, t1, caso.lat, caso.lon, hilos) if desde < t0 else None
 
         def pedir(magnitud, clave, modelo):
-            previas = CONTRASTE_H if con_boyas and magnitud == "viento" else 24 if con_radar and magnitud == "corriente" else 0
+            previas = CONTRASTE_H if con_boyas and magnitud == "viento" else 24 if (con_radar or con_boyas or con_contraste) and magnitud == "corriente" else 0
             desde = t0 - previas * HORA
             if modelo is None:
                 return modelos.submit(propia, {"socib": descargar_wmop, "medsea": descargar_medsea}[clave], desde)
@@ -713,6 +715,8 @@ def bajar(caso):
             observados["radar"] = modelos.submit(descargar_radar, t0, t1)
         if con_boyas:
             observados["boyas"] = modelos.submit(descargar_boyas, t0, t1)
+        if con_contraste:
+            observados["contrastes"] = modelos.submit(descargar_contrastes, t0, t1, caso.lat, caso.lon)
 
         def recoger(futuro):
             try:
@@ -846,7 +850,7 @@ def descargar_radar(t0, t1):
 
 BOYAS_CATALOGO = "https://thredds.socib.es/thredds/catalog/mooring/weather_station/"
 BOYAS_RAIZ = "https://thredds.socib.es/thredds/dodsC/"
-BOYAS_ZONA = (38.0, 40.8), (-0.5, 4.6)  # donde alguna queda a menos de unas 60 mn
+BOYAS_ZONA = (37.5, 42.9), (-1.5, 5.8)  # donde alguna queda a menos de unas 60 mn
 BOYAS = {"canaldeibiza": "Canal de Ibiza", "bahiadepalma": "Bahía de Palma", "portocolom": "Porto Colom", "soller": "Sóller"}
 CONTRASTE_H = 6  # horas de viento previas al caso con que se contrastan los modelos
 RUGOSIDAD_M = 2e-4  # mar abierto
@@ -861,19 +865,21 @@ class Boya:
     lon: float
     altura_m: float
     viento: dict
+    corriente: dict = field(default_factory=dict)  # {hora: este + i·norte} en nudos, a 3 m de profundidad
 
     @property
     def ultima(self):
         return max(self.viento)
 
-    def error(self, campo, desde=None, hasta=None):
-        """(diferencia mediana en nudos con un modelo, horas comparadas); None si no coinciden."""
+    def error(self, campo, desde=None, hasta=None, medido=None):
+        """(diferencia mediana en nudos con un modelo de viento, horas comparadas); None si no coinciden."""
+        medido = self.viento if medido is None else medido
         if not campo.dentro(self.lat, self.lon):
             return None
-        horas = [t for t in self.viento if campo.cubre(t) and (not desde or t >= desde) and (not hasta or t <= hasta)]
+        horas = [t for t in medido if campo.cubre(t) and (not desde or t >= desde) and (not hasta or t <= hasta)]
         if not horas:
             return None
-        d = [abs(complex(*(x[0] for x in campo.en(t, self.lat, self.lon))) - self.viento[t]) for t in horas]
+        d = [abs(complex(*(x[0] for x in campo.en(t, self.lat, self.lon))) - medido[t]) for t in horas]
         return float(np.median(d)), len(d)
 
 
@@ -932,7 +938,132 @@ def _segundos(t):
 
 
 def descargar_boyas(t0, t1):
-    """Viento de todas las boyas fijas de SOCIB: se piden todas, no la próxima al caso. Lista vacía si no hay."""
+    """Todas las boyas fijas de SOCIB y de Puertos del Estado, no la próxima al caso. Si falla una casa, quedan las de la otra."""
+    with ThreadPoolExecutor(2) as hilos:
+        pedidas = [hilos.submit(f, t0, t1) for f in (_boyas_socib, _boyas_puertos)]
+    fallos = [f.exception() for f in pedidas]
+    if all(fallos):
+        raise fallos[0]
+    return [b for f, fallo in zip(pedidas, fallos) if not fallo for b in f.result()]
+
+
+# Observaciones de Copernicus Marine: un fichero por aparato y día durante un mes, y después uno por mes. Se leen sin usuario.
+INSITU = "https://s3.waw3-1.cloudferro.com/mdl-native-03/native/"
+INSITU_BOYAS = INSITU + "INSITU_MED_PHYBGCWAV_DISCRETE_MYNRT_013_035/cmems_obs-ins_med_phybgcwav_mynrt_na_irr_202311/"
+INSITU_RADAR = INSITU + "INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048/cmems_obs-ins_glo_phy-cur_nrt_radar-total_irr_202211/"
+INSITU_DIAS = 28
+# Las estaciones de tierra no están: miden menos viento del que hay en el mar (ver validacion/README.md).
+BOYAS_PUERTOS = {"6100197": "Mahón", "6100430": "Dragonera", "6100280": "Tarragona", "6100281": "Valencia",
+                 "6100196": "Cabo Begur", "6100417": "Cabo de Palos", "VillajoyosaBuoy": "Villajoyosa"}
+_netcdf = threading.Lock()  # la biblioteca de netCDF no admite dos lecturas a la vez
+
+
+def _insitu(url, leer):
+    """Lo que saque `leer` del fichero; None si no existe. Los de días pasados se guardan más rato que el de hoy."""
+    def bajar_y_leer():
+        r = _sesion().get(url, timeout=30)
+        if r.status_code in (403, 404):
+            return None
+        r.raise_for_status()
+        from netCDF4 import Dataset
+        with _netcdf, Dataset("memoria.nc", memory=r.content) as d:
+            return leer(d)
+    return _una_vez(("insitu", url), bajar_y_leer, 600)
+
+
+def _insitu_horas(d):
+    if not d["TIME"].units.startswith("days since 1950-01-01"):
+        raise OSError("Copernicus ha cambiado las unidades de sus observaciones")
+    return [datetime(1950, 1, 1) + timedelta(hours=round(float(x) * 24)) for x in d["TIME"][:]]
+
+
+def _boya_puertos_leer(d):
+    """(lat, lon, altura, {hora: viento a 10 m}, {hora: corriente}) de un fichero."""
+    horas, niveles, salida, altura = _insitu_horas(d), np.asarray(d["DEPH"][:]).ravel(), [], 3.0
+    for fuerza, rumbo_, hacia in (("WSPD", "WDIR", 180), ("HCSP", "HCDT", 0)):
+        if fuerza not in d.variables or rumbo_ not in d.variables:
+            salida.append({})
+            continue
+        v, r = (np.ma.filled(d[k][:].astype(float), np.nan) for k in (fuerza, rumbo_))
+        for k, x in ((fuerza, v), (rumbo_, r)):
+            x[~np.isin(np.ma.filled(d[k + "_QC"][:], 9), (1, 2))] = np.nan
+        v[v > (VIENTO_MAX_MS if hacia else 5)] = np.nan
+        nivel = int(np.isfinite(v * r).sum(0).argmax())
+        factor = 1.0
+        if hacia:
+            altura = max(-float(niveles[nivel]), 0.5)
+            factor = np.log(10 / RUGOSIDAD_M) / np.log(altura / RUGOSIDAD_M)
+        z = v[:, nivel] * factor / KT * np.exp(1j * np.radians(90 - r[:, nivel] - hacia))
+        salida.append({t: complex(x) for t, x in zip(horas, z) if np.isfinite(x)})
+    lat, lon = (float(np.ravel(d[k][:])[0]) for k in ("LATITUDE", "LONGITUDE"))
+    return lat, lon, altura, *salida
+
+
+def _boyas_puertos(t0, t1):
+    ahora = datetime.now(timezone.utc).replace(tzinfo=None)
+    desde, hasta = t0 - CONTRASTE_H * HORA, min(t1, ahora)
+    dias = [desde.date() + timedelta(days=i) for i in range((hasta.date() - desde.date()).days + 1)]
+    reciente = (ahora - desde).days <= INSITU_DIAS
+    partes = sorted({f"latest/{x:%Y%m%d}/|{x:%Y%m%d}" if reciente else f"monthly/MO/{x:%Y%m}/|{x:%Y%m}" for x in dias})
+    pedidos = [(b, *p.split("|")) for b in BOYAS_PUERTOS for p in partes]
+    with ThreadPoolExecutor(12) as hilos:
+        leidas = list(hilos.map(lambda p: _insitu(f"{INSITU_BOYAS}{p[1]}IR_TS_MO_{p[0]}_{p[2]}.nc", _boya_puertos_leer), pedidos))
+    juntas = {}
+    for (b, *_), x in zip(pedidos, leidas):
+        if x:
+            antes = juntas.get(b, (0, 0, 0, {}, {}))
+            juntas[b] = (*x[:3], *({t: z for t, z in {**antes[k], **x[k]}.items() if desde <= t <= hasta} for k in (3, 4)))
+    return [Boya(BOYAS_PUERTOS[b], *x) for b, x in juntas.items() if x[3] or x[4]]
+
+
+# Radares que solo contrastan: miden bien el momento, pero proyectarlos falla más que los modelos (ver validacion/README.md).
+RADARES_CONTRASTE = {"DeltaEbro": ("Radar HF del Delta del Ebro", (39.59, 41.24), (0.06, 2.08)),
+                     "ICATMAR": ("Radar HF de Cataluña", (40.5, 43.5), (1.0, 4.3))}
+
+
+@dataclass(frozen=True)
+class Contraste:
+    """Corriente medida por un radar: {hora: malla de este + i·norte, en nudos}. No entra en el cálculo."""
+    nombre: str
+    lats: np.ndarray
+    lons: np.ndarray
+    medido: dict
+
+    def serie(self, lat, lon):
+        """{hora: corriente} en la celda del caso; vacía si no la mide."""
+        if not Campo.dentro(self, lat, lon):
+            return {}
+        i, j = np.abs(self.lats - lat).argmin(), np.abs(self.lons - lon).argmin()
+        return {t: complex(z[i, j]) for t, z in self.medido.items() if np.isfinite(z[i, j])}
+
+
+def _radar_leer(d):
+    u, v = (np.ma.filled(d[k][:, 0].astype(float), np.nan) for k in ("EWCT", "NSCT"))
+    z = (u + 1j * v) / KT
+    z[~np.isin(np.ma.filled(d["QCflag"][:, 0], 9), (1, 2)) | (np.abs(z) > 10)] = np.nan
+    return np.asarray(d["LATITUDE"][:], float), np.asarray(d["LONGITUDE"][:], float), dict(zip(_insitu_horas(d), z.astype("complex64")))
+
+
+def descargar_contrastes(t0, t1, lat, lon):
+    """Lo que miden en las últimas 24 h antes del caso y durante él los radares que lo tienen dentro. Solo casos del último mes."""
+    ahora = datetime.now(timezone.utc).replace(tzinfo=None)
+    desde, hasta = t0 - 24 * HORA, min(t1, ahora)
+    if (ahora - desde).days > INSITU_DIAS:
+        return []
+    dias, salida = [desde + timedelta(days=i) for i in range((hasta.date() - desde.date()).days + 1)], []
+    for clave, (nombre, *zona) in RADARES_CONTRASTE.items():
+        if not all(a <= x <= b for x, (a, b) in zip((lat, lon), zona)):
+            continue
+        with ThreadPoolExecutor(4) as hilos:
+            partes = [p for p in hilos.map(lambda d: _insitu(f"{INSITU_RADAR}latest/{d:%Y%m%d}/GL_TV_HF_HFR-{clave}-Total_{d:%Y%m%d}.nc",
+                                                             _radar_leer), dias) if p]
+        medido = {t: z for p in partes for t, z in p[2].items() if desde <= t <= hasta}
+        if medido:
+            salida.append(Contraste(nombre, *partes[-1][:2], medido))
+    return salida
+
+
+def _boyas_socib(t0, t1):
     desde, hasta = t0 - CONTRASTE_H * HORA, min(t1, datetime.now(timezone.utc).replace(tzinfo=None))
     ficheros = [(boya, u) for anyo, mes in sorted({(t.year, t.month) for t in (desde, hasta)})
                 for boya, urls in _boyas_ficheros(anyo, mes).items() for u in urls]

@@ -48,6 +48,10 @@ servidor de [SOCIB](https://thredds.socib.es). No hace falta cuenta:
   usuario. Desde noviembre de 2023 es la serie de análisis y previsión; antes, el reanálisis, desde 1987. Frente a las boyas de 2026 es
   la que menos falla (ver validación), y entra en la mezcla por defecto. Si no se combina, la recomendada sigue siendo SOCIB, como dice el Taskbook.
 
+- **Medidas de Copernicus Marine**, sin usuario: siete boyas de Puertos del Estado (Mahón, Dragonera, Tarragona, Valencia, Villajoyosa, Cabo Begur y Cabo de
+  Palos) con viento, corriente o las dos cosas, y los radares del Delta del Ebro y de Cataluña. Contrastan los modelos y se ven en el panel de calidad; no entran
+  en el cálculo. Los radares, solo para casos del último mes.
+
 Lo de los últimos 6 días sale de las pasadas, con horizontes de hasta 10 días. Lo anterior sale solo del archivo, hacia delante y hacia
 atrás: viento de AROME, ARPEGE y ECMWF desde finales de 2023, mayo de 2023 y enero de 2024, y de su reanálisis ERA5 desde 1940; corriente de SMOC desde
 finales de 2021 y de SOCIB, por días, desde 2013. Si un día falta la pasada de SOCIB, sale de la previsión de una o dos antes; con tres seguidas entra SMOC.
@@ -185,7 +189,7 @@ estuvo 4 días sin pasada en octubre. El radar mide el 61 % de las horas. En la 
 SAPO el 45 %, el radar el 3 % y las boyas, a 60 mn, el 56 %; los demás modelos, todo. Ver `validacion/d1_puntualidad.py`, `d2_cobertura.py` y `d3_informe.py`.
 
 Fuentes por añadir: de Puertos del Estado se abren sin clave las corrientes costeras de Palma, Ibiza y Mahón (300-600 m, 72 h, desde 2022) y la ola
-de Baleares (desde 2018); su viento HARMONIE pide usuario. De Copernicus Marine quedan la ola de MEDSEA y las observaciones (boyas, derivadores y radares).
+de Baleares (desde 2018); su viento HARMONIE pide usuario. De Copernicus Marine quedan la ola de MEDSEA y los derivadores.
 
 ## Valores por revisar
 

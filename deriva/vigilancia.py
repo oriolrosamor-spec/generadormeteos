@@ -8,7 +8,7 @@ from . import datos, oleaje
 # Horas que puede tener la última pasada sin que sea un retraso: lo que tarda la siguiente más lo que
 # suele tardar en llegar (percentil 95 de 2026, ver validacion/d1_puntualidad.py). El de MEDSEA es de un solo día: llegó a las 13:30 UTC.
 PLAZO_H = {"arome": 9, "arpege": 11, "ecmwf": 16, "socib": 34, "smoc": 37, "medsea": 39, "sapo": 18, "mfwam": 25}
-MEDIDO_H = {"radar": 6, "boyas": 3}
+MEDIDO_H = {"radar": 6, "boyas": 3, "boyas_puertos": 6, "radar_ebro": 14}
 VALE_S = 600  # segundos que se guarda la respuesta
 _guardado = {}
 
@@ -55,19 +55,28 @@ def _radar():
     return (r.ultima, None) if r else None
 
 
-def _boyas():
-    leidas = datos.descargar_boyas(datos._ahora(), datos._ahora())
+def _boyas(leer):
+    leidas = [b for b in leer(datos._ahora(), datos._ahora()) if b.viento]
     return (max(b.ultima for b in leidas), None) if leidas else None
+
+
+def _contraste():
+    ahora = datos._ahora()
+    _, lats, lons = datos.RADARES_CONTRASTE["DeltaEbro"]
+    vistos = datos.descargar_contrastes(ahora, ahora, sum(lats) / 2, lons[0] + 0.5)
+    return (max(vistos[0].medido), None) if vistos else None
 
 
 FUENTES = (("arome", "Viento", datos.AROME.nombre, lambda: _open_meteo(datos.AROME)),
            ("arpege", "Viento", datos.ARPEGE.nombre, lambda: _open_meteo(datos.ARPEGE)),
            ("ecmwf", "Viento y corriente", datos.ECMWF.nombre, lambda: _open_meteo(datos.ECMWF)),
-           ("boyas", "Viento medido", "Boyas fijas de SOCIB", _boyas),
+           ("boyas", "Viento medido", "Boyas fijas de SOCIB", lambda: _boyas(datos._boyas_socib)),
+           ("boyas_puertos", "Viento y corriente medidos", "Boyas de Puertos del Estado", lambda: _boyas(datos._boyas_puertos)),
            ("socib", "Corriente", datos.WMOP, _socib),
            ("medsea", "Corriente", datos.MEDSEA, _medsea),
            ("smoc", "Corriente", datos.SMOC.nombre, lambda: _open_meteo(datos.SMOC)),
            ("radar", "Corriente medida", "Radar HF de Ibiza", _radar),
+           ("radar_ebro", "Corriente medida", "Radar HF del Delta del Ebro", _contraste),
            ("sapo", "Ola", oleaje.SAPO, _sapo),
            ("mfwam", "Ola", oleaje.MFWAM.nombre, lambda: _open_meteo(oleaje.MFWAM)))
 

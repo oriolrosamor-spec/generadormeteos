@@ -25,6 +25,7 @@ ACIERTO_MEDIO = 37     # un modelo sin nada con que contrastarlo
 ACIERTO_VIENTO = ((3, (79, 83, 77, 68)), (4, (65, 70, 64, 58)), (5, (53, 60, 54, 47)), (7, (42, 47, 43, 37)), (np.inf, (30, 32, 26, 26)))
 ACIERTO_VIENTO_MEDIO = 56
 BUENA, REGULAR = 60, 40
+BOYA_CORRIENTE_MN = 25  # la corriente cambia en menos distancia que el viento
 BOYA_MN = 60  # más lejos, la boya ya no dice nada del caso
 
 
@@ -78,7 +79,8 @@ def valorar(caso, campos, experiencia=None):
         if magnitud == OBSERVADO:
             if "radar" in todos:
                 salida.append(_valorar_radar(caso, todos["radar"], experiencia.get("radar", "normal"), ahora))
-            if "boyas" in todos and (boya or not todos["boyas"]):  # si hay boyas pero lejos, no se dice nada
+            salida += _valorar_medidas(caso, campos, ahora)
+            if "boyas" in todos and "viento" in campos and (boya or not todos["boyas"]):  # si hay boyas pero lejos, no se dice nada
                 salida.append(_valorar_boya(boya, distancia, ahora))
             continue
         for clave, campo in todos.items():
@@ -147,15 +149,46 @@ def _valorar_radar(caso, radar, nota, ahora):
 
 def boya_proxima(caso, campos):
     """(boya con medidas más próxima al caso, millas) o (None, None)."""
-    boyas = [(float(np.hypot(*a_plano(b.lat, b.lon, caso.lat, caso.lon))), b) for b in campos.get(OBSERVADO, {}).get("boyas") or []]
+    boyas = [(float(np.hypot(*a_plano(b.lat, b.lon, caso.lat, caso.lon))), b) for b in campos.get(OBSERVADO, {}).get("boyas") or [] if b.viento]
     d, b = min(boyas, key=lambda x: x[0], default=(None, None))
     return (b, d) if b and d <= BOYA_MN else (None, None)
+
+
+def _valorar_medidas(caso, campos, ahora):
+    """Corriente medida cerca que solo contrasta: los radares que tienen el caso dentro y la boya más próxima."""
+    if "corriente" not in campos:
+        return []
+    vistos, medidas = campos.get(OBSERVADO, {}), []
+    for r in vistos.get("contrastes") or []:
+        medidas.append((f"{r.nombre} (medido)", "radar_contraste", r.serie(caso.lat, caso.lon), (caso.lat, caso.lon), []))
+    cerca = [(float(np.hypot(*a_plano(b.lat, b.lon, caso.lat, caso.lon))), b) for b in vistos.get("boyas") or [] if b.corriente]
+    d, b = min(cerca, key=lambda x: x[0], default=(None, None))
+    if b and d <= BOYA_CORRIENTE_MN:
+        medidas.append((f"Boya de {b.nombre} (corriente medida)", "boya_corriente", b.corriente, (b.lat, b.lon), [f"A {d:.0f} mn del caso, a 3 m de profundidad"]))
+    salida = []
+    for nombre, clave, serie, sitio, notas in medidas:
+        ficha = {"magnitud": "corriente", "clave": clave, "nombre": nombre, "experiencia": None, "usada": False}
+        if not serie:
+            salida.append(ficha | {"luz": "mala", "motivos": ["No mide en la posición del caso"]})
+            continue
+        ultima = max(serie)
+        edad, z = max((ahora - ultima) / HORA, 0), serie[ultima]
+        fallos = []
+        for campo in campos["corriente"].values():
+            f = [abs(complex(*(x[0] for x in campo.en(t, *sitio))) - m) for t, m in serie.items() if campo.cubre(t)] if campo and campo.dentro(*sitio) else []
+            if f:
+                fallos.append(f"{campo.corto} {_es(float(np.median(f)))}")
+        salida.append(ficha | {"luz": LUCES[1 if edad <= 12 else 0],  # nunca verde: un punto o un radar poco comprobado
+                               "motivos": [f"{_es(abs(z))} kt hacia el {float(rumbo(z.real, z.imag)) % 360:03.0f}° a las {ultima:%H:%M} UTC, hace {edad:.0f} h", *notas,
+                                           *(["Se apartan de lo medido, en kt: " + ", ".join(fallos)] if fallos else []),
+                                           "Contrasta los modelos: no entra en el cálculo"]})
+    return salida
 
 
 def _valorar_boya(boya, distancia, ahora):
     ficha = {"magnitud": "viento", "clave": "boya", "experiencia": None, "usada": False}
     if boya is None:
-        return ficha | {"nombre": "Boyas fijas de SOCIB", "luz": "mala", "motivos": ["No se han podido leer"]}
+        return ficha | {"nombre": "Boyas fijas", "luz": "mala", "motivos": ["No se han podido leer"]}
     z, edad = boya.viento[boya.ultima], max((ahora - boya.ultima) / HORA, 0)
     desde = float(rumbo(-z.real, -z.imag)) % 360
     return ficha | {"nombre": f"Boya de {boya.nombre} (medido)", "luz": LUCES[2 if edad <= 3 else 1 if edad <= 12 else 0],

@@ -158,6 +158,42 @@ El motor con SOCIB solo y con la mezcla, en 50 de las 99 salidas de 2026, con 10
 - Con la mezcla, la prioritaria contiene la boya más del 50 % que promete: los errores se ajustaron con SOCIB solo y se podrían recortar.
 - Vale el mismo aviso: MEDSEA y SMOC van con su serie final, no con la previsión que habría aquel día.
 
+## Radares del Ebro y de Cataluña, y boyas de Puertos del Estado
+
+**Radares** (`n1_radares.py`, `n3_ebro_medsea.py`), en los tramos de las boyas a la deriva que caen dentro. Acierta si falla 0,3 nudos o menos.
+
+| | Tramos | Radar | SOCIB | MEDSEA |
+|---|---|---|---|---|
+| Delta del Ebro, 2023 | 376 | 55 % | 44 % | 36 % (reanálisis) |
+| Delta del Ebro, junio de 2026 | 20 | 35 % | 35 % | 55 % |
+| Cataluña, junio de 2026 | 13 | 77 % | 23 % | 8 % |
+
+Proyectado hacia delante como el de Ibiza, el del Ebro falla más que los modelos (SOCIB y MEDSEA juntos, unos 280 tramos):
+
+| | +0 h | +6 h | +12 h | +24 h | +36 h |
+|---|---|---|---|---|---|
+| Modelos | 47 % | 47 % | 47 % | 47 % | 44 % |
+| Radar proyectado | 39 % | 32 % | 31 % | 27 % | 22 % |
+| Mitad y mitad | 47 % | 41 % | 41 % | 38 % | 36 % |
+
+Por eso el del Ebro solo contrasta y no toca el cálculo. El de Cataluña, igual: 13 tramos no bastan para fiarse. El de Ibiza sigue corrigiendo.
+
+**Boyas** (`n2_boyas.py`), del 1 al 24 de diciembre de 2026. Viento pasado a 10 m; acertar es fallar 5 nudos o menos. Corriente a 3 m; 0,3 o menos.
+
+| Boya | Viento: AROME / ECMWF | Corriente: MEDSEA / SMOC |
+|---|---|---|
+| Mahón | 76 / 74 % | 38 / 32 % |
+| Dragonera | 77 / 81 % | 41 / 52 % |
+| Tarragona | 65 / 69 % | 35 / 21 % |
+| Valencia | 68 / 78 % | 32 / 32 % |
+| Cabo Begur | 67 / 72 % | 44 / 39 % |
+| Villajoyosa | 78 / 68 % | - |
+| De SOCIB: canal de Ibiza, bahía de Palma, Porto Colom | 70, 71, 64 / 77, 50, 51 % | - |
+
+- Las de Puertos se comportan como las de SOCIB, con las que se calibró el semáforo del viento: se usan igual.
+- Las estaciones de tierra no se usan. En Cabrera, Galfi, Cala Millor, Barbaria y Son Bou miden de 2 a 6 nudos menos que AROME: están abrigadas.
+- La corriente de una boya es un punto a 3 m de profundidad: contrasta hasta 25 mn y no cambia el acierto de los modelos.
+
 ## Oleaje frente a las boyas
 
 Altura significante de SOCIB SAPO frente a cuatro boyas (Sóller, Porto Colom, Canal de Ibiza y Bahía de Palma), 2025 y 2026:
