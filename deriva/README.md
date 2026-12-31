@@ -158,6 +158,10 @@ Pendiente: casos de hasta 10 días con animación cada
 15 o 20 minutos, corriente de arrastre calculada con el viento de
 48 h, dos lugares de siniestro en un mismo caso, wet/dry y escenario aeronáutico.
 
+Pendiente, para más adelante: elegir el tipo de búsqueda. Hoy solo se reparten trayectorias paralelas (PS). Faltan los demás
+patrones del Manual SAR II: sectores (VS), cuadrado expansivo (SS), transversal (CS), derrota (TS), contorno (OS) y los
+coordinados entre buque y aeronave, cada uno con su separación, cobertura, POD, traza y plan de acción.
+
 ## Valores por revisar
 
 `error_corriente_kt` (0,4 kt), `memoria_corriente_h` (8 h) y `minimo_deriva_kt` (0,3 kt) salen de comparar con boyas de
