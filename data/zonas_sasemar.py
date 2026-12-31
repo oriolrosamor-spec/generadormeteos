@@ -32,6 +32,10 @@ ZONAS_CCS = {
         "xml_costeros": ["FQXX41MM.xml"], "xml_altamar": ["FQNT42MM.xml"], "xml_avisos": ["WONT40MM.xml"],
         "filtro_am": ["CANTABRICO", "CANTÁBRICO"], "filtro_ac": ["ASTURIAS"],
         "tarifas": TARIFAS_STD,
+        # Hoja de Gijón con el formato del papel, los colores de Palma y el logo SM
+        # (services/formato_gijon.py). Sin «formato» sale el boletín genérico, sin logo.
+        "formato": "gijon",
+        "validez_costeros_utc": "19:00",  # solo si el XML costero no trae <fin>
     },
     "CCS_CORUNA": {
         "nombre": "CCS A Coruña", "zona": "Norte y Noroeste", "vhf": "Ch. 10",
