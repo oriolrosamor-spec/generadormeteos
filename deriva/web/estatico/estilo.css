@@ -72,7 +72,8 @@ button:disabled { opacity: .5; cursor: default; }
 .cabeza button { min-height: 34px; padding: 3px 10px; font-size: 14px; }
 .ola { width: 40px; line-height: 40px; text-align: center; font-weight: 700; font-size: 14px; color: #0f4a96; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .medido svg path:last-child { stroke: #7a1fa2; }
-.base { width: 26px; line-height: 22px; text-align: center; font-weight: 700; font-size: 13px; color: #fff; background: #1f2a6b; border: 2px solid #fff; border-radius: 6px; }
+.base { --hueco-icono: #1f2a6b; display: flex; height: 32px; padding: 0 2px; align-items: center; color: #fff; background: #1f2a6b; border: 2px solid #fff; border-radius: 7px; box-shadow: 0 1px 4px #0006; }
+.icono-unidad { display: block; flex: none; width: 36px; padding: 0 3px; } .icono-unidad svg { display: block; width: 30px; height: 20px; }
 .ficha-boya p { margin: 2px 0; }
 #resultado { border-left: 1px solid var(--linea); display: flex; flex-direction: column; }
 h1 { font-size: 20px; margin: 0 8px 0 0; line-height: 0; }
@@ -334,3 +335,4 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .ais-detalle { padding: 4px 10px 6px; border-left: 3px solid #d8590b; margin: 4px 0 4px 6px; }
 .ais-botones { display: grid; gap: 6px; margin: 8px 0; }
 .etiqueta-ais { display: block; width: max-content; margin-left: auto; padding: 1px 7px; border-radius: 4px; background: #fff; color: #16222b; border: 1.5px solid #d8590b; font: 600 13px/1.4 system-ui, sans-serif; }
+#mapa .leaflet-marker-icon svg { overflow: visible; }

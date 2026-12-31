@@ -102,7 +102,7 @@ for (const [k, z] of Object.entries(LIMITES_SAR)) {
   ponerCapa(capa, k);
 }
 const capaBases = L.layerGroup(), sitios = {};
-casilla("#capas-medios", "Bases de las unidades", encendidas.bases, si => { encendidas.bases = si; recordar(); ponerCapa(capaBases, "bases"); }, "Cuántas hay en cada sitio; pulsa para ver cuáles");
+casilla("#capas-medios", "Bases de las unidades", encendidas.bases, si => { encendidas.bases = si; recordar(); ponerCapa(capaBases, "bases"); }, "Pulsa un icono para ver qué unidad es");
 ponerCapa(capaBases, "bases");
 let turnoBases = 0;
 listas.then(() => pintarBases());
@@ -116,17 +116,18 @@ async function pintarBases() {
   if (turno !== turnoBases) return;
   juntarBases();
 }
-/** Las que se pisarían en el mapa van en un solo cuadro con su número. */
+/** Las que se pisarían en el mapa van juntas, cada una con su icono. */
 function juntarBases() {
   capaBases.clearLayers();
   const juntas = [];
   for (const u of flota.filter(u => u.operativa && sitios[u.posicion])) {
-    const p = sitios[u.posicion], q = mapa.project([p.lat, p.lon]), otra = juntas.find(j => j.q.distanceTo(q) < 34);
+    const p = sitios[u.posicion], q = mapa.project([p.lat, p.lon]), otra = juntas.find(j => Math.abs(j.q.x - q.x) < 19 * (j.us.length + 1) + 4 && Math.abs(j.q.y - q.y) < 32);
     otra ? otra.us.push(u) : juntas.push({ p, q, us: [u] });
   }
   for (const { p, us } of juntas) {
     const e = nodo("div", null, "ficha-boya"); e.append(...us.map(u => nodo("p", u.nombre)));
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ html: nodo("div", us.length, "base"), className: "", iconSize: [26, 26] }), bubblingMouseEvents: false })
+    const caja = nodo("div", null, "base"), ancho = 38 * us.length + 4; caja.append(...us.map(u => iconoUnidad(u.tipo)));
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ html: caja, className: "", iconSize: [ancho, 32] }), alt: us.map(u => u.nombre).join(", "), zIndexOffset: 1000, bubblingMouseEvents: false })
       .bindTooltip(e).bindPopup(e.cloneNode(true)).addTo(capaBases);
   }
 }
