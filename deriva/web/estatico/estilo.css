@@ -336,3 +336,6 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .ais-botones { display: grid; gap: 6px; margin: 8px 0; }
 .etiqueta-ais { display: block; width: max-content; margin-left: auto; padding: 1px 7px; border-radius: 4px; background: #fff; color: #16222b; border: 1.5px solid #d8590b; font: 600 13px/1.4 system-ui, sans-serif; }
 #mapa .leaflet-marker-icon svg { overflow: visible; }
+#arranque button { flex: 0 1 232px; padding: 9px 12px; } #arranque button b { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; } #arranque button span { font-size: 12px; }
+#arranque button svg { width: 22px; height: 20px; } #arranque button[data-modo=emergencia] { border: 2.5px solid #fff; }
+#mapa .ola { transform: translateY(19px); }
