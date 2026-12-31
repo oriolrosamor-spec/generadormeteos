@@ -57,6 +57,22 @@ Medida en el mismo sitio, en tramos de 3 h. Acierta si falla 0,3 nudos o menos; 
 | WMOP, en esas mismas medidas | 1559 | 42 % | 54 % |
 | WMOP, todas | 5640 | 37 % | 50 % |
 
+## Viento frente a las boyas fijas
+
+Del 25 al 31 de diciembre de 2026, cada hora, unas 144 por boya. Error mediano en nudos, con lo medido pasado a 10 m:
+
+| | AROME | ARPEGE | ECMWF |
+|---|---|---|---|
+| Canal de Ibiza | 3,4 | 2,9 | 3,9 |
+| Bahía de Palma | 3,1 | 3,3 | 5,0 |
+| Porto Colom | 3,7 | 3,9 | 3,8 |
+| Horas en que falla 3 nudos o menos | 38 a 47 % | 27 a 51 % | 21 a 36 % |
+
+- Los modelos dan entre un 14 y un 42 % menos de viento que las boyas. Parte puede ser del paso de 1 o 2 m a 10 m.
+- Elegir el modelo que mejor clava la boya en 6 h no mejora las 12 h siguientes: 3,5 nudos, y AROME siempre, 3,4 (121 momentos).
+  Por eso la boya contrasta y no elige.
+- Es una sola semana, con poco viento (medianas de 6 a 9 nudos). Lo pasado sale de la pasada más próxima, no de una previsión larga.
+
 ## Límites
 
 - La corriente es la previsión de SOCIB de ese día, pero el viento es ERA5, un reanálisis: mejor que el que habría de guardia.
@@ -71,6 +87,7 @@ Medida en el mismo sitio, en tramos de 3 h. Acierta si falla 0,3 nudos o menos; 
 `a1_lista.py`, `a2_meta.py`, `a3_boyas.py`, `a4_limpiar.py`, `campos.py`, `correr.py`, `tabla.py`. `figura2y3.py` compara con `res_antes.pkl`, una copia del `res.pkl` de antes del cambio.
 Para comparar modelos: `forz.py`, `hycom.py`, `contraste.py`. Figuras: `figura1.py`, `figura2y3.py a`, `figura2y3.py b`, `figura4.py`.
 Radar: `r1_boyas_antiguas.py`, `r2_bajar.py`, `r3_ensayo.py`, `r4_motor.py`, `figura5.py`.
+Viento en las boyas fijas, última semana: `b1_viento.py`, `b2_viento.py`.
 `resultados.csv` guarda cada salida.
 
 Datos: boyas, corriente WMOP y radar de [SOCIB](https://thredds.socib.es); ERA5 y SMOC de Copernicus, por el archivo de Open-Meteo; HYCOM de hycom.org.

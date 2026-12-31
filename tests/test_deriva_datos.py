@@ -241,6 +241,7 @@ class RadarHF(unittest.TestCase):
         def preparar(experiencia=None, lon=1.0, radar=lambda *_: r):
             with mock.patch.object(datos, "descargar", lambda m, v, *_: todo[v]), \
                     mock.patch.object(datos, "descargar_wmop", lambda *_: None), \
+                    mock.patch.object(datos, "descargar_boyas", lambda *_: []), \
                     mock.patch.object(datos, "descargar_radar", radar):
                 caso, _, campos = datos.preparar(Caso(38.9, lon, HORA, ajustes=MEDIO), False, experiencia)
             fichas = {f["clave"]: f for f in semaforo.valorar(caso, campos, experiencia) if f["magnitud"] == "corriente"}
@@ -260,6 +261,61 @@ class RadarHF(unittest.TestCase):
         self.assertNotIsInstance(c, datos.ConRadar)
         self.assertEqual(fichas["radar"]["luz"], "mala")
         self.assertNotIn("radar", preparar(lon=2.9, radar=falla)[1])  # lejos ni se pide
+
+
+class BoyasFijas(unittest.TestCase):
+    def fichas(self, boyas, u=10.0, lat=39.4, lon=2.5):
+        """Un viento del oeste de `u` nudos en todos los modelos."""
+        def bajar(modelo, variables, *_):
+            tiempos = tuple(T0 + timedelta(hours=h) for h in range(-7, 31))
+            valor = u if variables == datos.VIENTO else 0
+            return datos.Campo(modelo.nombre, T0, tiempos, np.linspace(37, 41, 5), np.linspace(-1, 5, 7),
+                               np.full((38, 5, 7), valor), np.zeros((38, 5, 7)))
+        with mock.patch.object(datos, "descargar", bajar), mock.patch.object(datos, "descargar_wmop", lambda *_: None), \
+                mock.patch.object(datos, "descargar_radar", lambda *_: RadarHF().radar(lambda t: 0j)), \
+                mock.patch.object(datos, "descargar_boyas", boyas):
+            caso, _, campos = datos.preparar(Caso(lat, lon, HORA, ajustes=replace(MEDIO, error_viento_kt=3)))
+        return ({f["clave"]: f for f in semaforo.valorar(caso, campos) if f["magnitud"] == "viento"},
+                " ".join(semaforo.sugerir(caso, campos)["textos"]), caso)
+
+    def boya(self, z):
+        return datos.Boya("Bahía de Palma", 39.5, 2.7, 2.0, {T0 - timedelta(hours=h): z for h in range(6)})
+
+    def test_contrasta_sin_entrar_en_el_calculo(self):
+        f, textos, caso = self.fichas(lambda *_: [self.boya(10 + 0j)])
+        self.assertIn("10 kt del 270°", f["boya"]["motivos"][0])
+        self.assertEqual(f["arome"]["luz"], "buena")
+        self.assertNotIn("boya", textos)
+        f, textos, otro = self.fichas(lambda *_: [self.boya(18 + 0j)])
+        self.assertEqual(f["arome"]["luz"], "regular")
+        self.assertIn("Falla 8,0 kt", " ".join(f["arome"]["motivos"]))
+        self.assertIn("subir el error del viento", textos)
+        self.assertEqual(caso.viento.en(T0, 39.4, 2.5), otro.viento.en(T0, 39.4, 2.5))
+
+    def test_con_radar_a_la_vez(self):
+        f, textos, caso = self.fichas(lambda *_: [self.boya(10 + 0j)], lat=38.9, lon=1.3)
+        self.assertIsInstance(caso.corriente, datos.ConRadar)
+        self.assertTrue(textos)
+
+    def test_lejos_o_sin_red_no_estorba(self):
+        def falla(*_):
+            raise OSError
+        f, textos, _ = self.fichas(falla)
+        self.assertEqual((f["boya"]["luz"], f["arome"]["luz"]), ("mala", "buena"))
+        self.assertEqual(self.fichas(lambda *_: [self.boya(18 + 0j)], lat=38.1, lon=0.5)[0]["arome"]["luz"], "buena")
+        self.assertNotIn("boya", self.fichas(falla, lat=37.5)[0])  # ni se pide
+
+    def test_lee_y_pasa_a_10_m(self):
+        s = (T0 - datetime(1970, 1, 1)).total_seconds() + np.array([-600.0, 0, 600])
+        das = mock.Mock(text="geospatial_lat_min 39.5;\ngeospatial_lon_min 2.7;\ngeospatial_vertical_min 2.0;")
+        # Viento del norte de 5 m/s; la última medida está marcada como mala.
+        medidas = [np.zeros(3), np.array([1, 1, 1]), np.array([5.0, 5, 50]), np.array([1, 2, 4])]
+        with mock.patch.object(datos, "_ejes", lambda *_: [s]), mock.patch.object(datos, "_opendap", lambda *_: medidas), \
+                mock.patch.object(datos, "_sesion", lambda: mock.Mock(get=lambda *_, **__: das)):
+            lat, lon, altura, viento = datos._boya_leer("x", T0 - timedelta(hours=1), T0)
+        self.assertEqual((lat, lon, altura), (39.5, 2.7, 2.0))
+        self.assertAlmostEqual(viento[T0].imag, -5 / datos.KT * np.log(5e4) / np.log(1e4), places=6)
+        self.assertAlmostEqual(viento[T0].real, 0, places=6)
 
 
 if __name__ == "__main__":

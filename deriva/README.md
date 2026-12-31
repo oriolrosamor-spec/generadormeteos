@@ -35,7 +35,11 @@ servidor de [SOCIB](https://thredds.socib.es). No hace falta cuenta:
   No es AEMET HARMONIE, el que indica el Taskbook cerca de costa: aquí no hay acceso directo a él.
 - **Corriente**: SOCIB WMOP a 2 km en Baleares (72 h desde las 00 UTC del día); donde o cuando no llega,
   SMOC de Copernicus/Mercator a 1/12°. Los dos ya incluyen el efecto del viento: no hay que añadirles
-  arrastre. Se contrastan entre sí y avisa si no coinciden. Pendiente: boyas fijas.
+  arrastre. Se contrastan entre sí y avisa si no coinciden.
+- **Boyas fijas de SOCIB** (Canal de Ibiza, Bahía de Palma, Porto Colom y Sóller cuando emite): solo viento, medido a 1 o 2 m
+  y pasado a 10 m con perfil logarítmico neutro. La más próxima, a 60 mn como mucho, contrasta los modelos con las 6 h previas al
+  caso y lo que lleve de él: si uno falla más que el error del viento, pierde el verde. No entra en el cálculo ni elige modelo.
+  Se piden todas, no la próxima al caso. El correntímetro del Canal publica ficheros vacíos (31/12/2026).
 - **Radar HF de Ibiza** (SOCIB, medido cada hora): en su zona, de 38,3 a 39,1 N y de 0,5 a 1,4 E, corrige la corriente.
   Donde y cuando hay medida, manda ella; después, su media y su giro inercial de las últimas 36 h, que pierden peso frente
   al modelo (un 63 % en 24 h). En el semáforo se puede poner en duda (corrige la mitad) o descartar. Si falla, se sigue sin él.

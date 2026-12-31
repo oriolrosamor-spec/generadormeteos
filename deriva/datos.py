@@ -392,6 +392,20 @@ def _opendap(url, *pedidos):
     return salida
 
 
+def _ejes(url, *nombres):
+    """Vectores de reales de los que no se sabe el tamaño, en el orden del fichero."""
+    r = _sesion().get(f"{url}.dods?{','.join(nombres)}", timeout=30)
+    r.raise_for_status()
+    crudo, ejes = r.content.partition(b"\nData:\n")[2], []
+    while len(ejes) < len(nombres):
+        n = int.from_bytes(crudo[:4], "big")
+        if not n or len(crudo) < 8 + 8 * n:
+            raise OSError(f"Respuesta inesperada de {url}")
+        ejes.append(np.frombuffer(crudo, ">f8", n, 8).astype(float))
+        crudo = crudo[8 + 8 * n:]
+    return ejes
+
+
 def _wmop_dia(dia, lat, lon, pasos):
     """(tiempos, lats, lons, [hora, 2, lat, lon] en nudos) de la pasada de un día."""
     clave = ("wmop", dia, np.floor(lat), np.floor(lon), pasos)
@@ -450,7 +464,7 @@ FUENTES = {"viento": {"arome": AROME, "arpege": ARPEGE, "ecmwf": ECMWF},
            "corriente": {"socib": None, "smoc": SMOC, "ecmwf_mar": ECMWF}}
 # Para cuando el fino ya no llega.
 LARGOS = {"viento": ("ecmwf", "arpege"), "corriente": ("smoc", "ecmwf_mar")}
-OBSERVADO = "observado"  # no es un modelo más: corrige a los de corriente
+OBSERVADO = "observado"  # medidas, no modelos: el radar corrige la corriente y las boyas contrastan el viento
 PESOS = {"fiable": 2.0, "normal": 1.0, "dudosa": 0.5, "no_usar": 0.0}
 
 
@@ -460,22 +474,29 @@ def completar(caso):
 
 
 def bajar(caso):
-    """{magnitud: {clave: Campo o None}} de lo que falte en el caso, y el radar si está cerca."""
+    """{magnitud: {clave: Campo o None}} de lo que falte en el caso, y lo que midan el radar y las boyas si están cerca."""
     t0, t1 = _ventana(caso)
     if t0 < datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=6):
         raise SinDatos("Los datos automáticos solo llegan a los últimos 6 días: pon viento y corriente a mano")
     faltan = [m for m in FUENTES if getattr(caso, m) is None]
     variables = {"viento": VIENTO, "corriente": CORRIENTE}
     # Dos niveles de hilos: uno por modelo y otro, común, por fichero.
-    with ThreadPoolExecutor(6) as modelos, ThreadPoolExecutor(32) as hilos:
+    with ThreadPoolExecutor(8) as modelos, ThreadPoolExecutor(32) as hilos:
+        en = lambda zona: all(a <= x <= b for x, (a, b) in zip((caso.lat, caso.lon), zona))
+        con_boyas = "viento" in faltan and en(BOYAS_ZONA)
+
         def pedir(magnitud, modelo):
             if modelo is None:
                 return modelos.submit(descargar_wmop, t0, t1, caso.lat, caso.lon, hilos)
-            return modelos.submit(descargar, modelo, variables[magnitud], t0, t1, caso.lat, caso.lon, hilos)
+            desde = t0 - CONTRASTE_H * HORA if con_boyas and magnitud == "viento" else t0
+            return modelos.submit(descargar, modelo, variables[magnitud], desde, t1, caso.lat, caso.lon, hilos)
         pedidos = {m: {k: pedir(m, x) for k, x in FUENTES[m].items()} for m in faltan}
 
-        cerca = "corriente" in faltan and all(a - 0.5 <= x <= b + 0.5 for x, (a, b) in zip((caso.lat, caso.lon), RADAR_ZONA))
-        radar = modelos.submit(descargar_radar, t0, t1) if cerca else None
+        observados = {}
+        if "corriente" in faltan and en([(a - 0.5, b + 0.5) for a, b in RADAR_ZONA]):
+            observados["radar"] = modelos.submit(descargar_radar, t0, t1)
+        if con_boyas:
+            observados["boyas"] = modelos.submit(descargar_boyas, t0, t1)
 
         def recoger(futuro):
             try:
@@ -485,11 +506,12 @@ def bajar(caso):
             # Un recuadro que solo roza el modelo no vale: el caso tiene que caer dentro.
             return campo if campo and campo.dentro(caso.lat, caso.lon) else None
         campos = {m: {k: recoger(f) for k, f in p.items()} for m, p in pedidos.items()}
-        if radar:
+        for clave, futuro in observados.items():
             try:
-                campos[OBSERVADO] = {"radar": radar.result()}
+                medido = futuro.result()
             except OSError:
-                campos[OBSERVADO] = {"radar": None}
+                medido = None
+            campos.setdefault(OBSERVADO, {})[clave] = medido
         return campos
 
 
@@ -569,15 +591,7 @@ RADAR_ZONA = (38.32, 39.11), (0.50, 1.40)  # latitudes y longitudes de su malla
 def _radar_mes(anyo, mes, desde, hasta):
     """(horas, lats, lons, z) del fichero de un mes. Se pide la malla entera: no dice dónde es el caso."""
     url = f"{RADAR_RAIZ}{anyo}/dep0001_hf-radar-ibiza_scb-codarssproc001_L1_{anyo}-{mes:02d}.nc"
-    r = _sesion().get(f"{url}.dods?time,LAT,LON", timeout=30)
-    r.raise_for_status()
-    crudo, ejes = r.content.partition(b"\nData:\n")[2], []
-    while len(ejes) < 3:
-        n = int.from_bytes(crudo[:4], "big")
-        if not n or len(crudo) < 8 + 8 * n:
-            raise OSError(f"Respuesta inesperada de {url}")
-        ejes.append(np.frombuffer(crudo, ">f8", n, 8).astype(float))
-        crudo = crudo[8 + 8 * n:]
+    ejes = _ejes(url, "time", "LAT", "LON")
     horas = [datetime(1970, 1, 1) + timedelta(seconds=round(s / 3600) * 3600) for s in ejes[0]]
     k = [i for i, t in enumerate(horas) if desde <= t <= hasta]
     if not k:
@@ -605,3 +619,107 @@ def descargar_radar(t0, t1):
     if not partes:
         return None
     return Radar(RADAR, [t for p in partes for t in p[0]], *partes[-1][1:3], np.concatenate([p[3] for p in partes]))
+
+
+BOYAS_CATALOGO = "https://thredds.socib.es/thredds/catalog/mooring/weather_station/"
+BOYAS_RAIZ = "https://thredds.socib.es/thredds/dodsC/"
+BOYAS_ZONA = (38.0, 40.8), (-0.5, 4.6)  # donde alguna queda a menos de unas 60 mn
+BOYAS = {"canaldeibiza": "Canal de Ibiza", "bahiadepalma": "Bahía de Palma", "portocolom": "Porto Colom", "soller": "Sóller"}
+CONTRASTE_H = 6  # horas de viento previas al caso con que se contrastan los modelos
+RUGOSIDAD_M = 2e-4  # mar abierto
+
+
+@dataclass(frozen=True)
+class Boya:
+    """Viento medido en un punto fijo, llevado a 10 m: {hora: este + i·norte} en nudos, hacia donde va."""
+    nombre: str
+    lat: float
+    lon: float
+    altura_m: float
+    viento: dict
+
+    @property
+    def ultima(self):
+        return max(self.viento)
+
+    def error(self, campo, desde=None, hasta=None):
+        """(diferencia mediana en nudos con un modelo, horas comparadas); None si no coinciden."""
+        if not campo.dentro(self.lat, self.lon):
+            return None
+        horas = [t for t in self.viento if campo.cubre(t) and (not desde or t >= desde) and (not hasta or t <= hasta)]
+        if not horas:
+            return None
+        d = [abs(complex(*(x[0] for x in campo.en(t, self.lat, self.lon))) - self.viento[t]) for t in horas]
+        return float(np.median(d)), len(d)
+
+
+def _boyas_ficheros(anyo, mes):
+    """{boya: [url]} del mes. Los aparatos cambian: se buscan en el catálogo, una vez al día."""
+    import re
+    clave = "boyas", anyo, mes, datetime.now(timezone.utc).date()
+    with _candado:
+        if clave in _memoria:
+            return _memoria[clave]
+
+    def leer(ruta):
+        r = _sesion().get(BOYAS_CATALOGO + ruta, timeout=15)
+        return r.text if r.status_code == 200 else ""
+    aparatos = re.findall(r'href="(buoy_(\w+)-[\w-]+)/catalog\.xml"', leer("catalog.xml"))
+    aparatos = [a for a in aparatos if a[1] in BOYAS]
+    if not aparatos:
+        raise OSError("El catálogo de boyas de SOCIB no responde")
+    with ThreadPoolExecutor(8) as hilos:
+        paginas = list(hilos.map(lambda a: leer(f"{a[0]}/L1/{anyo}/catalog.xml"), aparatos))
+    valor = {}
+    for (_, boya), pagina in zip(aparatos, paginas):
+        valor.setdefault(boya, []).extend(re.findall(rf'urlPath="([^"]+_L1_{anyo}-{mes:02d}\.nc)"', pagina))
+    with _candado:
+        _memoria[clave] = valor
+    return valor
+
+
+def _boya_leer(url, desde, hasta):
+    """(lat, lon, altura, {hora: viento a 10 m}) de un fichero, con la media de los 30 min a cada lado de la hora."""
+    import re
+    s = _ejes(url, "time")[0]
+    dentro = np.flatnonzero((s >= _segundos(desde) - 1800) & (s <= _segundos(hasta) + 1800))
+    if not len(dentro):
+        return None
+    a, b = dentro[0], dentro[-1]
+    forma, corte = (b - a + 1,), f"[{a}:1:{b}]"
+    direc, qd, vel, qv = _opendap(url, *((c + corte, forma, tipo) for c, tipo in
+                                         (("WIN_DIR", ">f8"), ("QC_WIN_DIR", "i1"), ("WIN_SPE", ">f8"), ("QC_WIN_SPE", "i1"))))
+    r = _sesion().get(url + ".das", timeout=30)
+    r.raise_for_status()
+    atributo = lambda n: float(re.search(rf"geospatial_{n}_min (\S+);", r.text)[1])
+    altura = atributo("vertical")
+    vale = np.isin(qd, (1, 2)) & np.isin(qv, (1, 2)) & np.isfinite(direc) & np.isfinite(vel)
+    a_10m = np.log(10 / RUGOSIDAD_M) / np.log(max(altura, 0.5) / RUGOSIDAD_M)
+    z = vel * a_10m / KT * np.exp(1j * np.radians(270 - direc))  # viene de `direc`: va hacia el contrario
+    hora = np.round(s[a:b + 1] / 3600).astype(int)
+    viento = {datetime(1970, 1, 1) + timedelta(hours=int(h)): complex(z[vale & (hora == h)].mean()) for h in np.unique(hora[vale])}
+    return atributo("lat"), atributo("lon"), altura, viento
+
+
+def _segundos(t):
+    return (t - datetime(1970, 1, 1)).total_seconds()
+
+
+def descargar_boyas(t0, t1):
+    """Viento de todas las boyas fijas de SOCIB: se piden todas, no la próxima al caso. Lista vacía si no hay."""
+    desde, hasta = t0 - CONTRASTE_H * HORA, min(t1, datetime.now(timezone.utc).replace(tzinfo=None))
+    ficheros = [(boya, u) for anyo, mes in sorted({(t.year, t.month) for t in (desde, hasta)})
+                for boya, urls in _boyas_ficheros(anyo, mes).items() for u in urls]
+
+    def uno(f):
+        try:
+            return _boya_leer(BOYAS_RAIZ + f[1], desde, hasta)
+        except (OSError, TypeError):  # sin red o sin posición en el fichero
+            return None
+    with ThreadPoolExecutor(8) as hilos:
+        leidas = list(hilos.map(uno, ficheros))
+    juntas = {}
+    for (boya, _), x in zip(ficheros, leidas):
+        if x and x[3]:
+            juntas[boya] = (*x[:3], {**juntas.get(boya, (0, 0, 0, {}))[3], **x[3]})
+    return [Boya(BOYAS[k], *x) for k, x in juntas.items()]

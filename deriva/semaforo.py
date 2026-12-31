@@ -8,11 +8,13 @@ import numpy as np
 
 from .caso import Conjunto, flujo
 from .datos import FUENTES, HORA, OBSERVADO, WMOP, ConRadar, Relevo, _ventana, discrepancia
+from .geo import a_plano, rumbo
 from .objetos import abatimiento_kt, propiedades
 from .unidades import _tierra
 
 LUCES = ("mala", "regular", "buena")
 MALLA_WMOP, CICLO_WMOP = 0.02, 24
+BOYA_MN = 60  # más lejos, la boya ya no dice nada del caso
 
 
 def _es(v, d=1):
@@ -28,9 +30,13 @@ def valorar(caso, campos, experiencia=None):
     experiencia, salida = experiencia or {}, []
     t0, t1 = _ventana(caso)
     ahora = min(datetime.now(timezone.utc).replace(tzinfo=None), t1)
+    boya, distancia = boya_proxima(caso, campos)
     for magnitud, todos in campos.items():
         if magnitud == OBSERVADO:
-            salida.append(_valorar_radar(caso, todos["radar"], experiencia.get("radar", "normal"), ahora))
+            if "radar" in todos:
+                salida.append(_valorar_radar(caso, todos["radar"], experiencia.get("radar", "normal"), ahora))
+            if "boyas" in todos:
+                salida.append(_valorar_boya(boya, distancia, ahora))
             continue
         error = _errores(caso)[magnitud]
         for clave, campo in todos.items():
@@ -61,6 +67,10 @@ def valorar(caso, campos, experiencia=None):
             if malla > 0.05 and _tierra(caso.lat + malla * np.cos(a), caso.lon + malla * np.sin(a) / np.cos(np.radians(caso.lat))).any():
                 nivel = min(nivel, 1)
                 motivos.append(f"Malla de {malla * 111:.0f} km junto a la costa")
+            if magnitud == "viento" and boya and (e := boya.error(campo)):
+                # Solo quita el verde: en validacion/README.md, acertar ahora en la boya no anuncia ser luego el mejor.
+                nivel = min(nivel, 1) if e[0] > error else nivel
+                motivos.append(f"Falla {_es(e[0])} kt en la boya de {boya.nombre} ({e[1]} h)")
             if not campo.cubre(t1):
                 motivos.append(f"Llega hasta el {campo.tiempos[-1]:%d/%m %H:%M} UTC")
             if nota == "no_usar":
@@ -95,6 +105,24 @@ def _valorar_radar(caso, radar, nota, ahora):
     return ficha | {"luz": LUCES[nivel], "motivos": motivos}
 
 
+def boya_proxima(caso, campos):
+    """(boya con medidas más próxima al caso, millas) o (None, None)."""
+    boyas = [(float(np.hypot(*a_plano(b.lat, b.lon, caso.lat, caso.lon))), b) for b in campos.get(OBSERVADO, {}).get("boyas") or []]
+    d, b = min(boyas, key=lambda x: x[0], default=(None, None))
+    return (b, d) if b and d <= BOYA_MN else (None, None)
+
+
+def _valorar_boya(boya, distancia, ahora):
+    ficha = {"magnitud": "viento", "clave": "boya", "experiencia": None, "usada": False}
+    if boya is None:
+        return ficha | {"nombre": "Boyas fijas de SOCIB", "luz": "mala", "motivos": ["Sin medidas cerca de este caso"]}
+    z, edad = boya.viento[boya.ultima], max((ahora - boya.ultima) / HORA, 0)
+    desde = float(rumbo(-z.real, -z.imag)) % 360
+    return ficha | {"nombre": f"Boya de {boya.nombre} (medido)", "luz": LUCES[2 if edad <= 3 else 1 if edad <= 12 else 0],
+                    "motivos": [f"{abs(z):.0f} kt del {desde:03.0f}° a las {boya.ultima:%H:%M} UTC, hace {edad:.0f} h", f"A {distancia:.0f} mn del caso",
+                                f"Medido a {boya.altura_m:g} m y pasado a 10 m", "Contrasta los modelos: no entra en el cálculo"]}
+
+
 def _usa(fuente, campo):
     partes = [p.modelo if isinstance(p, ConRadar) else p for p in _partes(fuente)]
     return any(p is campo or isinstance(p, Relevo) and (p.fino is campo or p.largo is campo) for p in partes)
@@ -113,10 +141,18 @@ def sugerir(caso, campos, experiencia=None):
         medio[magnitud] = float(np.mean([np.hypot(*f(i, caso.lat, caso.lon)) for i in range(len(tiempos))]))
     separa = {}
     for magnitud, todos in campos.items():
+        if magnitud == OBSERVADO:
+            continue
         c = [x for k, x in todos.items() if x and experiencia.get(k) != "no_usar"]
         d = [y for i, x in enumerate(c) for z in c[i + 1:] if (y := discrepancia(x, z, caso)) is not None]
         separa[magnitud] = float(np.mean(d)) if d else None
     textos, efecto_viento = [], 0.0
+    boya, _ = boya_proxima(caso, campos)
+    fallos = [e[0] for k, c in campos.get("viento", {}).items()
+              if boya and c and experiencia.get(k) != "no_usar" and (e := boya.error(c))]
+    if fallos and min(fallos) > a.error_viento_kt:
+        textos.append(f"Ningún modelo clava el viento de la boya de {boya.nombre}: el mejor falla {_es(min(fallos))} kt. "
+                      f"Valora subir el error del viento, ahora en {_es(a.error_viento_kt)} kt")
     for objeto in caso.objetos:
         p = propiedades(objeto, a.abatimientos)
         velocidad = max(float(np.hypot(*abatimiento_kt(x, medio["viento"], lado))) for x in p for lado in "LR")

@@ -184,7 +184,8 @@ function pintarCalidad() {
         experiencia[f.clave] = s.value; cambio();
         try { localStorage.setItem("deriva-fuentes", JSON.stringify(experiencia)); } catch { /* solo esta sesión */ }
       };
-      d.append(cab, nodo("small", f.motivos.join(" · ")), s);
+      d.append(cab, nodo("small", f.motivos.join(" · ")));
+      if (f.experiencia) d.append(s);  // una boya no se valora: solo contrasta
       return d;
     })];
   }));
