@@ -1,17 +1,12 @@
-"""Qué unidades se sugieren y el puente con Claude, con la extensión de verdad. python -m unittest tests.test_deriva_sugerir"""
-import io
+"""Qué unidades se sugieren y las preguntas a Claude, con un programa de mentira. python -m unittest tests.test_deriva_sugerir"""
 import json
 import os
-import shutil
-import socket
-import subprocess
 import sys
-import threading
-import time
+import tempfile
 import unittest
-import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -22,6 +17,7 @@ from deriva.areas import Relieve, Zona
 from deriva.despliegue import Encargo
 from deriva.sugerir import AEREAS, MAXIMO, elegir
 from deriva.unidades import FLOTA
+from deriva.web import claude
 from deriva.web.servidor import app
 
 T = datetime(2026, 7, 1, 6, 0)
@@ -57,67 +53,49 @@ class Unidades(unittest.TestCase):
 
 
 class Claude(unittest.TestCase):
-    H = {"titulo": "Cayó al salir", "porque": "Es lo que cuadra", "posicion": "39 10 N 2 20 E", "hora_utc": "2026-07-01T06:00", "objetos": ["Persona"], "dudas": ["¿Chaleco?"]}
+    H = {"titulo": "Cayó al salir", "porque": "Es lo que cuadra", "posicion": "5 millas al sur de Cabrera", "hora_utc": "2026-07-01T06:00", "hora_hasta_utc": None, "objetos": ["Persona"], "hacia_atras": False, "dudas": []}
 
-    def setUp(self):
-        self.web = TestClient(app)
-
-    def test_ida_y_vuelta(self):
-        id_ = self.web.post("/api/claude/caso", json={"texto": "MOB hace 2 horas"}).json()["id"]
-        self.assertIsNone(self.web.get(f"/api/claude/propuesta/{id_}").json()["propuesta"])
-        leido = self.web.get("/api/claude/caso").json()
-        self.assertEqual((leido["id"], leido["texto"]), (id_, "MOB hace 2 horas"))
-        hace = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
-        h = {**self.H, "hora_utc": hace}
-        for malo, dice in (({"posicion": "por ahí"}, ""), ({"hora_utc": "2099-01-01T00:00"}, "futura"), ({"objetos": ["ovni"]}, "desconocido"), ({"hora_hasta_utc": "2020-01-01T00:00"}, "posterior")):
-            r = self.web.post("/api/claude/propuesta", json={"id": id_, "hipotesis": [{**h, **malo}]})
-            self.assertEqual(r.status_code, 422)
-            self.assertIn(dice, r.json()["error"])
-        self.assertEqual(self.web.post("/api/claude/propuesta", json={"id": id_, "hipotesis": [h]}).status_code, 200)
-        c = self.web.get(f"/api/claude/propuesta/{id_}").json()["propuesta"][0]["campos"]
-        self.assertEqual((c["posicion"], c["hora"], c["objetos"]), ("39°10.0'N 002°20.0'E", hace, ["persona"]))
-        self.web.post("/api/claude/caso", json={"texto": "otro"})
-        self.assertEqual(self.web.post("/api/claude/propuesta", json={"id": id_, "hipotesis": [h]}).status_code, 422)
-
-    @unittest.skipUnless(shutil.which("node"), "hace falta node")
-    def test_la_extension(self):
-        import tempfile
-        import uvicorn
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            puerto = s.getsockname()[1]
-        servidor = uvicorn.Server(uvicorn.Config(app, port=puerto, log_level="error", lifespan="off"))
-        hilo = threading.Thread(target=servidor.run, daemon=True)
-        hilo.start()
-        while not servidor.started:
-            time.sleep(0.05)
+    def preguntar(self, respuesta, texto="MOB 5 millas al sur de Cabrera", codigo=0):
+        """Con un programa de mentira que contesta `respuesta` y apunta lo que recibe."""
         with tempfile.TemporaryDirectory() as d:
-            zipfile.ZipFile(io.BytesIO(self.web.get("/api/claude/extension").content)).extractall(d)
-            m = json.loads(Path(d, "manifest.json").read_text())
-            self.assertTrue(Path(d, m["server"]["entry_point"]).exists())
-            p = subprocess.Popen(["node", str(Path(d, m["server"]["entry_point"]))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, "GARBI_PUERTO": str(puerto)})
+            falso = Path(d, "claude")
+            falso.write_text(f"#!{sys.executable}\nimport json, os, sys\nopen({str(Path(d, 'visto'))!r}, 'w').write(json.dumps([sys.argv[1:], sys.stdin.read(), 'ANTHROPIC_API_KEY' in os.environ]))\n"
+                             f"print({json.dumps(respuesta)!r})\nsys.exit({codigo})\n")
+            falso.chmod(0o755)
+            with mock.patch.object(claude, "_programa", lambda: str(falso)), mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "x"}):
+                r = TestClient(app).post("/api/claude/hipotesis", json={"texto": texto})
+            return r, json.loads(Path(d, "visto").read_text())
 
-            def pide(metodo, **params):
-                p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": metodo, "params": params}) + "\n")
-                p.stdin.flush()
-                return json.loads(p.stdout.readline())["result"]
-            try:
-                self.assertEqual(pide("initialize", protocolVersion="2025-06-18")["serverInfo"]["name"], "garbi")
-                self.assertEqual([t["name"] for t in pide("tools/list")["tools"]], [t["name"] for t in m["tools"]])
-                id_ = self.web.post("/api/claude/caso", json={"texto": "MOB 5 millas al sur de Cabrera"}).json()["id"]
-                self.assertEqual(json.loads(pide("tools/call", name="leer_hipotesis", arguments={})["content"][0]["text"])["id"], id_)
-                sitio = json.loads(pide("tools/call", name="situar", arguments={"texto": "5 millas al sur de Cabrera"})["content"][0]["text"])
-                self.assertIn("39°03", sitio["posicion"])
-                self.assertTrue(pide("tools/call", name="proponer_hipotesis", arguments={"id": id_, "hipotesis": [{**self.H, "objetos": ["ovni"]}]})["isError"])
-                h = {**self.H, "hora_utc": "2020-01-01T00:00"}
-                self.assertNotIn("isError", pide("tools/call", name="proponer_hipotesis", arguments={"id": id_, "hipotesis": [h]}))
-                self.assertEqual(self.web.get(f"/api/claude/propuesta/{id_}").json()["propuesta"][0]["titulo"], h["titulo"])
-            finally:
-                p.stdin.close()
-                p.wait(5)
-                p.stdout.close()
-                servidor.should_exit = True
-                hilo.join(5)
+    def una(self, texto="MOB 5 millas al sur de Cabrera", **cambios):
+        r, _ = self.preguntar({"is_error": False, "structured_output": {"hipotesis": [{**self.H, **cambios}]}}, texto)
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()["hipotesis"][0]
+
+    def test_pregunta_y_comprueba(self):
+        r, (orden, dicho, clave) = self.preguntar({"is_error": False, "structured_output": {"hipotesis": [self.H]}})
+        c = r.json()["hipotesis"][0]["campos"]
+        self.assertEqual((c["posicion"], c["hora"], c["objetos"]), ("39°03.3'N 002°56.7'E", "2026-07-01T06:00", ["persona"]))
+        self.assertFalse(clave)                                    # nunca con una clave de API que hubiera puesta
+        self.assertEqual(orden[orden.index("--tools") + 1], "")
+        self.assertNotIn("Cabrera", " ".join(orden))               # el caso no se ve en la lista de procesos
+        self.assertIn("Cabrera", dicho)
+
+    def test_lo_que_no_cuadra_no_se_pone(self):
+        self.assertNotIn("hora", self.una(hora_utc="2099-01-01T00:00")["campos"])
+        self.assertNotIn("objetos", self.una(objetos=["ovni"])["campos"])
+        h = self.una(posicion="3 millas al sur de Punta Inventada")
+        self.assertNotIn("posicion", h["campos"])
+        self.assertIn("no conozco", h["dudas"][0])
+        self.assertIn("compruébalas", self.una(posicion="38 00 N 2 00 E")["dudas"][0])
+        self.assertEqual(self.una(texto="MOB en 38 00 N 2 00 E", posicion="38 00 N 2 00 E")["dudas"], [])
+
+    def test_si_falla_lo_dice(self):
+        r, _ = self.preguntar({"is_error": True, "result": "Not logged in"}, codigo=1)
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("Not logged in", r.json()["error"])
+        with mock.patch.object(claude, "_programa", lambda: None):
+            self.assertEqual(TestClient(app).get("/api/claude/estado").json(), {"instalado": False, "dentro": False})
+        self.assertEqual(TestClient(app).post("/api/claude/preparar", json={}).status_code, 422)
 
 
 if __name__ == "__main__":

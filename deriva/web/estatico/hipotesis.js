@@ -28,29 +28,33 @@ function ponerSugerencia({ campos: c, entendido, falta }) {
   nodo("small", "Repásalo antes de calcular. Lo que falta no se ha tocado."));
 }
 
-/* ---------- Claude, con la cuenta de quien coordina: su app lee el caso por la extensión de GARBÍ y la respuesta vuelve aquí ---------- */
-const FRASE = "Lee la hipótesis que tengo en GARBÍ y propónme las más probables.";
+/* ---------- Claude, sin salir de aquí: GARBÍ llama al programa de Claude de este ordenador, donde cada cual entra con su cuenta ---------- */
 let esperaClaude = 0;
+const espera = ms => new Promise(r => setTimeout(r, ms));
 $("#a-claude").addEventListener("click", async () => {
-  const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"), turno = ++esperaClaude, caso = numeroCaso; caja.hidden = false;
+  const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"), b = $("#a-claude"), turno = ++esperaClaude, caso = numeroCaso, sigue = () => turno === esperaClaude && caso === numeroCaso; caja.hidden = false;
   if (!texto) { caja.replaceChildren(nodo("p", "Escribe antes qué ha pasado.", "duda")); $("#hipotesis").focus(); return; }
+  const dice = nodo("p", "Llamando a Claude…"), t0 = Date.now(); caja.replaceChildren(dice);
+  let reloj;
   try {
-    const { id } = await pedir("claude/caso", { texto });
-    let copiado = true; try { await navigator.clipboard.writeText(FRASE); } catch { copiado = false; }
-    const e = nodo("p"), d = nodo("details"), a = nodo("a", "garbi.mcpb"); a.href = "api/claude/extension"; a.download = "garbi.mcpb";
-    e.append(nodo("b", copiado ? "Abre Claude y pega (Cmd+V)." : "Abre Claude y escríbele:"), ` «${FRASE}»`);
-    const baja = nodo("p", "Baja "); baja.append(a, " y, en la app de Claude para el ordenador: Ajustes › Extensiones › Ajustes avanzados › Instalar extensión. Se hace una sola vez y no pide clave.");
-    d.append(nodo("summary", "La primera vez, instala la conexión"), baja);
-    caja.replaceChildren(e, nodo("small", "La respuesta saldrá aquí. Claude lee este texto con tu cuenta: sin nombres ni teléfonos."), d);
-    for (let k = 0; k < 900; k++) {
-      await new Promise(r => setTimeout(r, 1500));
-      if (turno !== esperaClaude || caso !== numeroCaso) return;
-      const r = await fetch("api/claude/propuesta/" + id).catch(() => null); if (!r) continue;
-      if (!r.ok) return;
-      const { propuesta } = await r.json(); if (turno !== esperaClaude || caso !== numeroCaso) return;
-      if (propuesta) return ponerPropuesta(propuesta);
+    const estado = () => fetch("api/claude/estado").then(r => r.json());
+    let e = await estado(); if (!sigue()) return;
+    if (!e.dentro) {
+      const lista = nodo("button", "Preparar Claude", "principal"); lista.type = "button";
+      caja.replaceChildren(nodo("p", e.instalado ? "Falta entrar con tu cuenta de Claude. Se hace una sola vez." : "La primera vez hay que instalar el programa de Claude y entrar con tu cuenta Pro. Se hace una sola vez."), lista,
+        nodo("small", "Se abre una ventana de Terminal con el instalador oficial de Anthropic y luego tu navegador para entrar. GARBÍ no ve tu contraseña."));
+      await new Promise(r => { lista.onclick = r; }); if (!sigue()) return;
+      await pedir("claude/preparar", { preparar: true });
+      caja.replaceChildren(nodo("p", "Sigue los pasos de la ventana que se ha abierto. En cuanto entres, Claude contesta aquí."));
+      while (!(e = await estado()).dentro) { await espera(3000); if (!sigue()) return; }
+      caja.replaceChildren(dice);
     }
-  } catch (x) { caja.replaceChildren(nodo("p", x.message, "duda")); }
+    b.disabled = true;
+    reloj = setInterval(() => { dice.textContent = `Claude está pensando… ${Math.round((Date.now() - t0) / 1000)} s`; }, 500);
+    const d = await pedir("claude/hipotesis", { texto });
+    if (sigue()) ponerPropuesta(d.hipotesis);
+  } catch (x) { if (sigue()) caja.replaceChildren(nodo("p", x instanceof TypeError ? "GARBÍ no contesta. ¿Sigue abierta su ventana?" : x.message, "duda")); }
+  finally { clearInterval(reloj); b.disabled = false; }
 });
 function ponerPropuesta(lista) {
   $("#sugerido").replaceChildren(nodo("h4", "Hipótesis de Claude"), ...lista.map(({ titulo, porque, dudas, campos: c }) => {
