@@ -97,6 +97,12 @@ def _entorno():
     return {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN") and not k.startswith(("DYLD_", "PYTHON", "UV_"))}
 
 
+def _lanzar(orden, **k):
+    """Como `subprocess.run`, pero sin duplicar antes el motor. En Mac, un programa con tantos hilos y librerías se rompe al duplicarse,
+    y lo lanzado muere sin decir nada. Con ruta completa, sin `cwd` y con close_fds=False, Python usa posix_spawn, que no lo duplica."""
+    return subprocess.run(orden, close_fds=False, **k)
+
+
 SESION = re.compile(r"/login|log ?in|authenticat|oauth|\b401\b|expired", re.I)
 
 
@@ -115,7 +121,7 @@ def estado():
     if not c:
         return {"instalado": False, "dentro": False}
     try:
-        r = subprocess.run([c, "auth", "status"], env=_entorno(), stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+        r = _lanzar([c, "auth", "status"], env=_entorno(), stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
         dentro, por = r.returncode == 0, f"código {r.returncode}"      # lo que escribe lleva el correo: no se apunta
     except (OSError, subprocess.TimeoutExpired) as e:
         dentro, por = False, type(e).__name__
@@ -146,7 +152,7 @@ def preparar(_: Permiso):
     f.write_text(PREPARAR, encoding="utf-8")
     f.chmod(f.stat().st_mode | stat.S_IXUSR)
     try:
-        subprocess.run(["open", str(f)], check=True, timeout=20)
+        _lanzar(["/usr/bin/open", str(f)], check=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
         raise ValueError("No se ha podido abrir el Terminal. Ábrelo tú y escribe: claude auth login") from None
     return {"bien": True}
@@ -162,7 +168,7 @@ def _preguntar(turnos, texto, ahora):
              "--tools", "", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"]      # solo contesta: ni ficheros, ni órdenes, ni internet
     with tempfile.TemporaryDirectory() as vacia:
         try:
-            r = subprocess.run(orden, input=json.dumps(caso, ensure_ascii=False), env=_entorno(), cwd=vacia, capture_output=True, text=True, encoding="utf-8", timeout=ESPERA_S)
+            r = _lanzar(["/bin/sh", "-c", 'cd "$0" && exec "$@"', vacia, *orden], input=json.dumps(caso, ensure_ascii=False), env=_entorno(), capture_output=True, text=True, encoding="utf-8", timeout=ESPERA_S)
         except OSError as e:
             raise _no_contesta(e) from None
         except subprocess.TimeoutExpired:
@@ -170,7 +176,7 @@ def _preguntar(turnos, texto, ahora):
     try:
         d = json.loads(r.stdout)
     except ValueError:
-        raise _no_contesta((r.stderr or r.stdout).strip()) from None
+        raise _no_contesta((r.stderr or r.stdout).strip() or f"el programa se ha cerrado sin decir nada (código {r.returncode})") from None
     if isinstance(d, list):      # con «verbose» en las preferencias de Claude llega todo lo ocurrido, y la respuesta es lo último
         d = next((x for x in reversed(d) if isinstance(x, dict) and x.get("type") == "result"), {})
     if not isinstance(d, dict):

@@ -79,6 +79,23 @@ class Claude(unittest.TestCase):
         for raro in ([], [1], "x", 3):
             self.assertEqual(self.preguntar(raro)[0].status_code, 422)
 
+    def test_sin_duplicar_el_motor(self):
+        """En Mac, duplicar el motor mata lo que se lanza: ni la pregunta ni la comprobación pueden pasar por ahí."""
+        with mock.patch("subprocess._fork_exec", side_effect=AssertionError("se ha duplicado")):
+            r, _ = self.preguntar({"is_error": False, "structured_output": {"hipotesis": [self.H]}})
+            self.assertEqual(r.status_code, 200, r.text)
+            with mock.patch.object(claude, "_programa", lambda: "/bin/true"):
+                self.assertTrue(TestClient(app).get("/api/claude/estado").json()["dentro"])
+
+    def test_muerte_sin_palabras(self):
+        with tempfile.TemporaryDirectory() as d:
+            falso = Path(d, "claude")
+            falso.write_text("#!/bin/sh\nkill -9 $$\n")
+            falso.chmod(0o755)
+            with mock.patch.object(claude, "_programa", lambda: str(falso)):
+                r = TestClient(app).post("/api/claude/hipotesis", json={"turnos": [{"de": "persona", "texto": "Prueba"}]})
+        self.assertIn("(código -9)", r.json()["error"])
+
     def test_fallos_de_claude(self):
         """Sesión caducada: se dice que hay que entrar. Y a Claude no le llegan las librerías del motor ni las claves."""
         with tempfile.TemporaryDirectory() as d:
