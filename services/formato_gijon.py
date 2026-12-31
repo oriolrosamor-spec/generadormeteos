@@ -343,7 +343,7 @@ def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
             logo = Image(str(LOGO), width=36, height=36, mask="auto") if LOGO.exists() else ""
             filas_pdf.append([
                 logo,
-                Paragraph(f"C.R.C.S. {esc(c['ciudad'])}<br/>SOCIEDAD DE SALVAMENTO Y SEGURIDAD MARÍTIMA", st_head_c),
+                Paragraph(f"CCS {esc(c['ciudad'])}<br/>SOCIEDAD DE SALVAMENTO Y SEGURIDAD MARÍTIMA", st_head_c),
                 Paragraph(f"FECHA: {c['fecha']}<br/>SALIDA Nº", st_head),
             ])
             estilo += [("BACKGROUND", (0, r), (-1, r), hexc(COLOR_CABECERA)), ("ALIGN", (0, r), (0, r), "CENTER")]
@@ -424,7 +424,7 @@ def generar_docx_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
         if fila[0] == "cab":
             c = fila[1]
             _docx_celda(row.cells[0], fondo=COLOR_CABECERA, logo=True)
-            _docx_celda(row.cells[1], f"C.R.C.S. {c['ciudad']}\nSOCIEDAD DE SALVAMENTO Y SEGURIDAD MARÍTIMA",
+            _docx_celda(row.cells[1], f"CCS {c['ciudad']}\nSOCIEDAD DE SALVAMENTO Y SEGURIDAD MARÍTIMA",
                         negrita=True, tam=10, fondo=COLOR_CABECERA, centrado=True)
             _docx_celda(row.cells[2], f"FECHA: {c['fecha']}\nSALIDA Nº", negrita=True, tam=10, fondo=COLOR_CABECERA)
         elif fila[0] == "span":
