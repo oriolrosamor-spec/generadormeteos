@@ -228,7 +228,7 @@ function hayResultado() {
 
 /* ---------- Casos ---------- */
 function limpiar() {
-  numeroCaso++; version++; turnoPosicion++; turnoLlegada++; turnoAis++; abiertoAis = null; derechaCerrada = false;
+  numeroCaso++; version++; turnoSugerir++; $("#unidades-sugeridas").hidden = true; turnoPosicion++; turnoLlegada++; turnoAis++; abiertoAis = null; derechaCerrada = false;
   parar(); plan = null; deriva = null; resultado = null; elegido = 0; guardado = true;
   for (const c of [capa, capaFlujo, capaDeriva, capaCentro, capaDatums, capaCurvas, capaPlan, capaMovil, capaPropuesta, capaAis]) c.clearLayers();
   capaDeriva.activa = false; imagen = null; marca?.remove(); marca = null;
@@ -285,8 +285,8 @@ async function abrir(f) {
     if (otro) {
       plan = otro; plan.crudo = d.plan; plan.van = plan.unidades.filter(u => !u.error);
       const zona = [...$("#plan-zona").options].find(o => o.text === (plan.zona.base ?? plan.zona.nombre)); if (zona) $("#plan-zona").value = zona.value;
-      $("#plan-aviso").value = plan.aviso.slice(0, 16); $("#plan").open = true; pintarPlan();
-    }
+      $("#plan-aviso").value = plan.aviso.slice(0, 16); $("#plan").open = true; pintarPlan(); $("#unidades-sugeridas").hidden = true;
+    } else sugerirUnidades();
     guardado = true;
   } catch { modo = null; limpiar(); verPanel("capas"); alert("No se ha podido abrir el caso: el fichero está incompleto."); }
 }

@@ -12,6 +12,7 @@ from ..geo import KT, leer_posicion, texto_posicion
 from ..objetos import NOMBRES, propiedades, tabla
 from ..oleaje import Automatico
 from ..srutxt import srutxt
+from ..sugerir import elegir
 from ..tamano import optima
 from ..unidades import FLOTA, TIPOS, Unidad, distancia, horizonte_mn, llegadas
 from ..visibilidad import Automatica, Cielo
@@ -116,16 +117,64 @@ def desplegar_plan(p: Plan):
         raise ValueError("La zona no tiene superficie")
     zona = Zona(z.lat, z.lon, z.largo, z.ancho, z.eje, z.poc)
     relieve = None
-    if d := p.relieve:
-        if d.filas < 2 or d.columnas < 2 or d.filas * d.columnas != len(d.valores) or d.norte <= d.sur or d.este <= d.oeste:
-            raise ValueError("El mapa de probabilidad no es válido: vuelve a calcular el caso")
-        relieve = Relieve(d.sur, d.norte, d.oeste, d.este, 0,
-                          np.array(d.valores, float).reshape(d.filas, d.columnas) / 1000 * d.maximo)
+    if p.relieve:
+        relieve = _leer_relieve(p.relieve)
     claves = _claves(p.objetos)
+    return repartir(p, _encargos(p), zona, relieve, _utc(p.instante), claves, _cabecera(p, claves))[0]
+
+
+def _leer_relieve(d):
+    if d.filas < 2 or d.columnas < 2 or d.filas * d.columnas != len(d.valores) or d.norte <= d.sur or d.este <= d.oeste:
+        raise ValueError("El mapa de probabilidad no es válido: vuelve a calcular el caso")
+    return Relieve(d.sur, d.norte, d.oeste, d.este, 0, np.array(d.valores, float).reshape(d.filas, d.columnas) / 1000 * d.maximo)
+
+
+def _encargos(p):
     encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn) for m in p.unidades]
     if any((e.horas is not None and e.horas <= 0) or (e.barrido_mn is not None and e.barrido_mn <= 0) for e in encargos):
         raise ValueError("Las horas en zona y el ancho de barrido tienen que ser mayores que cero")
-    return repartir(p, encargos, zona, relieve, _utc(p.instante), claves, _cabecera(p, claves))[0]
+    return encargos
+
+
+class Momento(BaseModel):
+    zona: Rectangulo
+    instante: datetime
+    viento_kt: float
+    relieve: Densidad
+
+
+class Peticion(BaseModel):
+    horizontes: list[Momento]
+    unidades: list[Medio]
+    aviso: datetime
+    objetos: list[str]
+
+
+@ruta.post("/api/sugerir")
+def sugerir_unidades(p: Peticion):
+    """Qué unidades mandar y a qué horizonte. Solo lo propone: el despliegue se calcula y se acepta aparte."""
+    encargos, claves = _encargos(p), _claves(p.objetos)
+    persona = bool(claves) and all(c.startswith("PIW") for c in claves)
+    if not encargos:
+        raise ValueError("No hay ninguna unidad operativa en la lista")
+    if not persona:   # sin barrido en las tablas no hay POS que comparar
+        faltan = [e.unidad.nombre for e in encargos if not e.barrido_mn]
+        encargos = [e for e in encargos if e.barrido_mn]
+        if not encargos:
+            return {"falta_barrido": True}
+    else:
+        faltan = []
+    momentos = [(Zona(h.zona.lat, h.zona.lon, h.zona.largo, h.zona.ancho, h.zona.eje, h.zona.poc), _utc(h.instante), _leer_relieve(h.relieve), h.viento_kt,
+                 Automatico(h.zona.lat, h.zona.lon), Automatica(h.zona.lat, h.zona.lon)) for h in p.horizontes]
+    r = elegir(encargos, momentos, _utc(p.aviso), es_persona=persona, pequeno=any(c.startswith(PEQUENOS) for c in claves))
+    fuera = [{"nombre": n, "por": "falta su ancho de barrido para este objeto"} for n in faltan]
+    if not r:
+        return {"horizonte": None, "elegidas": [], "fuera": fuera, "pos": 0}
+    de = {id(b.unidad): b for b in r["busquedas"]}
+    return {"horizonte": r["horizonte"], "pos": r["pos"], "area": sum(b.zona.area_mn2 for b in r["busquedas"]),
+            "noche": any("es de noche" in a for b in r["busquedas"] for a in b.avisos),
+            "elegidas": [{"nombre": encargos[i].unidad.nombre, "sube": sube, "salida": _iso(de[id(encargos[i].unidad)].salida), "entrada": _iso(de[id(encargos[i].unidad)].entrada)} for i, sube in r["elegidas"]],
+            "fuera": [{"nombre": encargos[i].unidad.nombre, "por": por} for i, por in r["fuera"].items()] + fuera}
 
 
 def repartir(p, encargos, zona, relieve, instante, claves, cabecera):

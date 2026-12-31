@@ -19,6 +19,7 @@ from .acciones import ruta as ruta_acciones
 from .hoja_deriva import ruta as ruta_deriva
 from .ais import ruta as ruta_ais
 from .actualizar import ruta as ruta_actualizar
+from .claude import ruta as ruta_claude
 from .calculo import TURNO, Entrada, resolver
 from .informes import ruta as ruta_informes
 from .mapa import ruta as ruta_mapa
@@ -123,6 +124,7 @@ app.include_router(ruta_deriva)
 app.include_router(ruta_ais)
 app.include_router(ruta_reportes)
 app.include_router(ruta_mapa)
+app.include_router(ruta_claude)
 app.include_router(ruta_supervivencia)
 
 

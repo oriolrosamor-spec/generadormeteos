@@ -294,7 +294,7 @@ form.addEventListener("submit", async e => {
       elegido = d.horizontes.length > 10 ? d.horizontes.length - 1 : Math.min(elegido, d.horizontes.length - 1);
       // Si se tocó algo mientras calculaba, el resultado ya nace viejo.
       $("#viejo").hidden = deEsta === version;
-      derechaCerrada = false; mostrar(true); acomodar(); pedirFrio();
+      derechaCerrada = false; mostrar(true); acomodar(); pedirFrio(); sugerirUnidades();
       if (matchMedia("(max-width: 760px)").matches) $("main").scrollIntoView({ behavior: "smooth" });
     }
   } catch (x) { if (deCaso === numeroCaso) error(x.message); }

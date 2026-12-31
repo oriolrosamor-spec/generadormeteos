@@ -104,8 +104,8 @@ async function llegadas() {
     if (turno !== turnoLlegada) return;
     lista.forEach((u, i) => { u.eta = r[i] && r[i].horas; });
     flota.sort((a, b) => (a.operativa ? a.eta ?? 1e6 : 1e7) - (b.operativa ? b.eta ?? 1e6 : 1e7));
-    // Propuesta: la aérea y las dos de superficie que antes llegan. En cuanto se toca, manda la persona.
-    if (!flota.some(u => u.tocada)) {
+    // Sin sugerencia aplicada: la aérea y las dos de superficie que antes llegan. En cuanto se toca, manda la persona.
+    if (!aplicada && !flota.some(u => u.tocada)) {
       const aerea = u => ["helicoptero", "avion"].includes(u.tipo), van = flota.filter(u => u.operativa && u.eta != null);
       const si = new Set([...van.filter(aerea).slice(0, 1), ...van.filter(u => !aerea(u)).slice(0, 2)]);
       flota.forEach(u => { u.va = si.has(u); });
@@ -115,6 +115,38 @@ async function llegadas() {
 }
 $("#plan").addEventListener("toggle", e => { if (e.target === $("#plan")) llegadas(); });
 $("#plan-zona").addEventListener("change", () => { quitarPlan(); llegadas(); });
+
+/* ---------- Unidades sugeridas ---------- */
+let aplicada = false, turnoSugerir = 0;
+/** Tras calcular, qué unidades mandar, cuándo entran y qué aporta cada una. No despliega nada: eso lo decide quien coordina. */
+async function sugerirUnidades() {
+  const caja = $("#unidades-sugeridas"), turno = ++turnoSugerir, r = resultado, hs = r.horizontes.map((h, i) => ({ h, i })).filter(({ h }) => h.relieve && h.zonas.length && h.etiqueta[0] === "+");
+  aplicada = false; caja.hidden = !hs.length; if (!hs.length) return;
+  const titulo = nodo("h4", "Despliegue sugerido"), boton = (t, f, clase) => { const b = nodo("button", t, clase); b.type = "button"; b.onclick = f; return b; };
+  caja.replaceChildren(titulo, nodo("p", "Probando las unidades…"));
+  try {
+    await listas;
+    const van = flota.filter(u => u.operativa).map(medio);
+    const d = await pedir("sugerir", { unidades: van, aviso: $("#plan-aviso").value + "Z", objetos: r.objetos,
+      horizontes: hs.map(({ h }) => ({ zona: h.zonas[0], instante: h.instante, viento_kt: h.viento[1], relieve: h.relieve })) });
+    if (turno !== turnoSugerir || r !== resultado) return;
+    const abrir = boton("Elegir a mano", () => { $("#plan").open = true; $("#plan").scrollIntoView({ block: "start" }); });
+    if (d.falta_barrido) return caja.replaceChildren(titulo, nodo("p", "Para este objeto falta el ancho de barrido de cada unidad: sin él no se puede comparar. Ponlo en los datos de la unidad."), abrir);
+    if (!d.elegidas.length) return caja.replaceChildren(titulo, nodo("p", "Ninguna unidad llega a tiempo a estas zonas."), abrir);
+    const { h, i } = hs[d.horizonte], lista = nodo("ol"), corta = iso => utc(iso, { hour: "2-digit", minute: "2-digit" }), fila = nodo("div", null, "fila"), resto = nodo("details");
+    for (const u of d.elegidas) { const l = nodo("li"); l.append(nodo("b", u.nombre), nodo("small", `sale ${corta(u.salida)}, en zona ${corta(u.entrada)} UTC · +${cifra(u.sube * 100, 1)} puntos de POS`)); lista.append(l); }
+    resto.append(nodo("summary", `Las otras ${d.fuera.length}`), ...d.fuera.map(u => nodo("p", `${u.nombre}: ${u.por}`)));
+    fila.append(boton("Ver en el mapa", async e => {
+      e.target.disabled = true;
+      const si = new Set(d.elegidas.map(u => u.nombre)); flota.forEach(u => { u.va = u.operativa && si.has(u.nombre); });
+      aplicada = true; elegido = i; mostrar(true); $("#plan").open = true; $("#plan-zona").value = 0; pintarFlota();
+      await $("#desplegar").onclick(); e.target.disabled = false; $("#plan-resultado").scrollIntoView({ block: "nearest" });
+    }, "principal"), abrir);
+    caja.replaceChildren(titulo, nodo("p", `${h.zonas[0].nombre} ${h.etiqueta} · POS ${cifra(d.pos * 100, 1)} % en ${cifra(d.area)} mn²`), lista,
+      ...(d.noche ? [nodo("p", "⚠ Parte es de noche: la POS está calculada con barrido visual de día y será menor.", "ojo")] : []), ...(d.fuera.length ? [resto] : []), fila);
+  } catch (x) { if (turno === turnoSugerir) caja.replaceChildren(titulo, nodo("p", x.message, "ojo")); }
+}
+$("#plan-aviso").addEventListener("change", () => { if (resultado && !plan) sugerirUnidades(); });
 
 /* ---------- Despliegue ---------- */
 function planNuevoCaso() {

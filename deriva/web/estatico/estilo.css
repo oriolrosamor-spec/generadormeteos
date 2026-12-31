@@ -345,3 +345,5 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #mapa .ola { transform: translateY(19px); }
 #hipotesis { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.4; padding: 8px 10px; border: 1px solid #8a97a3; border-radius: 6px; background: transparent; color: inherit; }
 #sugerir { width: 100%; margin-top: 8px; font-weight: 700; } #sugerido { margin-top: 8px; } #sugerido p { margin: 0 0 6px; } #sugerido small { display: block; }
+#caja-hipotesis .dos button { width: 100%; margin-top: 8px; font-weight: 700; padding: 6px; } #sugerido .propuesta { margin: 8px 0; } #sugerido details { margin: 6px 0; }
+#unidades-sugeridas { margin: 12px 0; } #unidades-sugeridas ol { margin: 6px 0; padding-left: 20px; } #unidades-sugeridas li { margin-bottom: 4px; } #unidades-sugeridas small { display: block; }

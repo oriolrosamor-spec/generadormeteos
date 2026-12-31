@@ -68,7 +68,7 @@
     <label for="hipotesis">Hipótesis</label>
     <textarea id="hipotesis" name="hipotesis" rows="4" maxlength="4000" aria-describedby="hipotesis-nota" placeholder="Hombre al agua visto por última vez a las 17:30, 5 millas al sur de Cabrera. No se sabe si llevaba chaleco."></textarea>
     <small id="hipotesis-nota">Cuéntalo con tus palabras, sin nombres ni teléfonos. Las horas, en hora local salvo que pongas UTC.</small>
-    <button type="button" id="sugerir">Sugerencia</button>
+    <div class="dos"><button type="button" id="sugerir">Sugerencia</button><button type="button" id="a-claude">Preguntar a Claude</button></div>
     <div id="sugerido" role="status" hidden></div>
   </div>
   <div class="campo">
@@ -208,6 +208,7 @@
     <p id="informe-deriva-error" class="fallo" role="alert" hidden></p>
     <div id="ambiente"></div>
     <div id="zonas"></div>
+    <section id="unidades-sugeridas" class="propuesta" role="status" hidden></section>
     <div id="avisos"></div>
     <details id="supervivencia" hidden><summary></summary><div id="supervivencia-cuerpo"></div></details>
     <details id="ais" hidden><summary></summary>
