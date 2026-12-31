@@ -45,13 +45,42 @@ COSTEROS_XML = f"""<root id="FQXX41"><origen><elaborado>2026-12-31T08:00:00</ela
 AVISOS_XML = '<root id="WONT40"><origen><elaborado>2026-12-31T08:00:00</elaborado></origen></root>'
 
 
-def falso_fetch(alta_mar):
+ASTURIAS_REAL = ("Oeste de Lastres: Componente W 5 o 6 arreciando a SW 6 o 7, principalmente mar adentro, al avanzar la "
+                 "noche. Marejada o fuerte marejada aumentando a gruesa mar adentro a partir de la madrugada. Este de "
+                 "Lastres: Componente W 5 o 6 arreciando a 7 mar adentro. Fuerte marejada o gruesa. Ambas zonas: Mar de "
+                 "fondo del NW de 5 a 6 m aumentando ocasionalmente a 6 a 7 m mar adentro durante la tarde y noche pero "
+                 "disminuyendo a 4 o 5 al avanzar la madrugada. Aguaceros.")
+TENDENCIA_REAL = ("Se esperan condiciones de aviso en: Aguas costeras de Asturias, Aguas costeras de Bizkaia, "
+                  "Aguas costeras de Cantabria, Aguas costeras de Gipuzkoa")
+
+
+def costeros_real_xml(fin="2027-01-01T12:00:00", tendencia=TENDENCIA_REAL):
+    """FQXX41MM con la estructura real del 31/12/2026: avisos, situación, cuatro zonas con subzona y tendencia."""
+    zona = lambda zid, nombre, texto: (f'<zona id="{zid}" nombre="{nombre}"><subzona id="{zid}" nombre="{nombre}">'
+                                       f"<texto>{texto}</texto></subzona></zona>")
+    tend = f"<tendencia><inicio>{fin}</inicio><fin>{fin}</fin><texto>{tendencia}</texto></tendencia>" if tendencia else ""
+    return f"""<root id="FQXX41" nombre="Boletín meteorológico y marino para las zonas costeras de las Comunidades Autónomas de Asturias, Cantabria y País Vasco.">
+<origen><elaborado>2026-12-31T12:00:00</elaborado><inicio>2026-12-31T12:00:00</inicio><fin>{fin}</fin></origen>
+<aviso id="A801" nombre="Avisos para Asturias, Cantabria y País Vasco"><inicio>2026-12-31T12:00:00</inicio><fin>{fin}</fin>
+<texto>Mar combinada del noroeste de 5 a 6 m aumentando temporalmente a 6 a 7 m, principalmente mar adentro.</texto></aviso>
+<situacion id="S801"><texto>Borrasca al N de Escocia, 980.</texto></situacion>
+<prediccion><inicio>2026-12-31T12:00:00</inicio><fin>{fin}</fin>
+{zona("8033010", "Aguas costeras de Asturias", ASTURIAS_REAL)}
+{zona("8063910", "Aguas costeras de Cantabria", "W o NW 6 o 7, ocasionalmente 8. Principalmente gruesa o muy gruesa. Aguaceros.")}
+{zona("8154810", "Aguas costeras de Bizkaia", "W o NW 6 o 7. Principalmente gruesa o muy gruesa. Aguaceros.")}
+{zona("8152010", "Aguas costeras de Gipuzkoa", "W o NW 6 o 7. Principalmente gruesa o muy gruesa. Aguaceros.")}
+</prediccion>{tend}</root>"""
+
+
+def falso_fetch(alta_mar, costeros=None):
     def fetch(nombre):
         if nombre.startswith("FQNT"):
             if alta_mar is None:
                 raise OSError("sin red")
             return ET.fromstring(alta_mar)
-        return ET.fromstring(COSTEROS_XML if nombre.startswith("FQXX") else AVISOS_XML)
+        if nombre.startswith("FQXX"):
+            return ET.fromstring(costeros or COSTEROS_XML)
+        return ET.fromstring(AVISOS_XML)
     return fetch
 
 
@@ -65,8 +94,8 @@ def lineas(boletin):
             if t in ("G_TIT", "G_CAMPO", "G_LINEA", "G_AVISO", "G_NOTA")]
 
 
-def hoja_desde_xml(alta_mar, tarifa=TARIFA_2):
-    with mock.patch.object(extractor_ccs, "fetch_parsed_xml", falso_fetch(alta_mar)):
+def hoja_desde_xml(alta_mar, tarifa=TARIFA_2, costeros=None):
+    with mock.patch.object(extractor_ccs, "fetch_parsed_xml", falso_fetch(alta_mar, costeros)):
         return boletin_nacional.construir_boletin("CCS_GIJON", config_gijon(), ["09:00", "21:00"], tarifa)
 
 
@@ -139,6 +168,80 @@ class HojaConXml(unittest.TestCase):
         self.assertTrue(pdf.startswith(b"%PDF"))
         self.assertTrue(docx.startswith(b"PK"))
         self.assertEqual(boletin_nacional.revisar_traducciones(b), [])
+
+
+class CosterosReales(unittest.TestCase):
+    """El XML costero real: cuatro zonas, subzonas dentro del texto de Asturias y tendencia de varias zonas."""
+
+    def hoja(self, **kw):
+        return hoja_desde_xml(alta_mar_xml(), costeros=costeros_real_xml(**kw))
+
+    def test_solo_asturias(self):
+        textos = " | ".join(lineas(self.hoja()))
+        self.assertIn("ASTURIAS", textos)
+        for otra in ("CANTABRIA", "BIZKAIA", "GIPUZKOA"):
+            self.assertNotIn(otra, textos)
+
+    def test_las_subzonas_se_conservan_en_cada_campo(self):
+        textos = lineas(self.hoja())
+        self.assertIn("VIENTO: OESTE DE LASTRES: COMP. W 5-6 ARRECIANDO A SW 6-7 PRINCIPALMENTE MAR ADENTRO AL AVANZAR LA NOCHE\n"
+                      "ESTE DE LASTRES: COMP. W 5-6 ARRECIANDO A 7 MAR ADENTRO", textos)
+        self.assertIn("WIND: W OF LASTRES: W'LY 5-6 INCREASING TO SW 6-7 MAINLY OFFSHORE DURING THE NIGHT\n"
+                      "E OF LASTRES: W'LY 5-6 INCREASING TO 7 OFFSHORE", textos)
+        self.assertIn("ESTADO DE LA MAR: OESTE DE LASTRES: MAREJADA O F. MAREJADA AUMENTANDO A GRUESA MAR ADENTRO A PARTIR DE LA "
+                      "MADRUGADA\nESTE DE LASTRES: F. MAREJADA O GRUESA", textos)
+
+    def test_ambas_zonas_no_se_rotula(self):
+        textos = lineas(self.hoja())
+        self.assertIn("ESTADO DEL TIEMPO: AGUACEROS", textos)
+        self.assertTrue(any(t.startswith("MAR TENDIDA DEL: NW 5-6 MTS AUMENTANDO OCASIONALMENTE A 6-7 MTS") for t in textos))
+        self.assertFalse([t for t in textos if "AMBAS ZONAS" in t])
+
+    def test_ninguna_frase_sin_colocar(self):
+        b = self.hoja()
+        self.assertEqual([f for f in b[0] if f[0] == "G_PAR" and not f[2]], [])
+
+    def test_validez_costera_del_xml_en_utc(self):
+        # 12:00 hora oficial: 11:00 UTC en invierno y 10:00 UTC en verano
+        with mock.patch.object(extractor_ccs, "fetch_parsed_xml", falso_fetch(None, costeros_real_xml("2027-01-01T12:00:00"))):
+            self.assertEqual(extractor_ccs.fin_prediccion("FQXX41MM.xml", "Europe/Madrid"), datetime(2027, 1, 1, 11, 0))
+            self.assertEqual(extractor_ccs.fin_prediccion("FQXX41MM.xml"), datetime(2027, 1, 1, 12, 0))
+        with mock.patch.object(extractor_ccs, "fetch_parsed_xml", falso_fetch(None, costeros_real_xml("2027-07-01T12:00:00"))):
+            self.assertEqual(extractor_ccs.fin_prediccion("FQXX41MM.xml", "Europe/Madrid"), datetime(2027, 7, 1, 10, 0))
+
+    def test_titulo_con_la_validez_del_xml(self):
+        textos = lineas(self.hoja())
+        self.assertTrue(any(t.startswith("WEATHER FORECAST FOR ASTURIAS COASTAL WATERS VALID UNTIL") and t.endswith("AT 11:00 HOURS UTC")
+                            for t in textos), textos)
+        self.assertTrue(any(t.startswith("PREDICCIÓN PARA AGUAS COSTERAS DE ASTURIAS VÁLIDA HASTA LAS 11:00 HORAS UTC")
+                            for t in textos), textos)
+
+    def test_tendencia_solo_de_asturias(self):
+        textos = lineas(self.hoja())
+        i = textos.index("TENDENCIA DE LOS AVISOS PARA LAS SIGUIENTES 24 HORAS")
+        self.assertEqual(textos[i + 1], "SE ESPERAN CONDICIONES DE AVISO EN: AGUAS COSTERAS DE ASTURIAS")
+
+    def test_tendencia_sin_asturias(self):
+        t = "Se esperan condiciones de aviso en: Aguas costeras de Bizkaia, Aguas costeras de Gipuzkoa"
+        textos = lineas(self.hoja(tendencia=t))
+        i = textos.index("TENDENCIA DE LOS AVISOS PARA LAS SIGUIENTES 24 HORAS")
+        self.assertEqual(textos[i + 1], "NO SE ESPERAN CONDICIONES DE AVISO EN AGUAS COSTERAS DE ASTURIAS")
+
+    def test_tendencia_de_otra_formula_va_tal_cual(self):
+        textos = lineas(self.hoja(tendencia="No se esperan condiciones de aviso en ninguna zona."))
+        i = textos.index("TENDENCIA DE LOS AVISOS PARA LAS SIGUIENTES 24 HORAS")
+        self.assertEqual(textos[i + 1], "NO SE ESPERAN CONDICIONES DE AVISO EN NINGUNA ZONA")
+
+    def test_sin_tendencia_queda_la_caja_en_blanco(self):
+        from services.formato_gijon import _filas_palma
+        con = sum(1 for f in _filas_palma(self.hoja()[0]) if f[0] == "hueco")
+        sin = sum(1 for f in _filas_palma(self.hoja(tendencia="")[0]) if f[0] == "hueco")
+        self.assertEqual((con, sin), (2, 3))  # los dos avisos especiales y, sin XML, también la tendencia
+
+    def test_los_documentos_salen(self):
+        b = self.hoja()
+        self.assertTrue(boletin_nacional.generar_pdf_oficial_bytes("CCS_GIJON", b)[0].startswith(b"%PDF"))
+        self.assertTrue(boletin_nacional.generar_docx_oficial_bytes("CCS_GIJON", b)[0].startswith(b"PK"))
 
 
 class DiaDeLaValidez(unittest.TestCase):

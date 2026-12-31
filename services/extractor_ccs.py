@@ -1,3 +1,4 @@
+from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import streamlit as st
@@ -21,19 +22,36 @@ def fetch_parsed_xml(filename: str):
     raw = descargar_bytes(f"{BASE_URL}{filename}", intentos=2)
     return parsear_avisos(raw) if filename.startswith("WO") else parsear_xml(raw)
 
-def fin_prediccion(filename: str):
-    """Hasta cuándo vale la predicción de un XML marítimo de AEMET, o None si no se puede leer.
+def fin_prediccion(filename: str, zona_horaria: str | None = None):
+    """Hasta cuándo vale la predicción de un XML marítimo de AEMET, en UTC, o None si no se puede leer.
 
-    Sale de <prediccion><fin> (y, si falta, de <origen><fin>), por ejemplo
-    2027-01-01T08:00:00. En alta mar AEMET lo da en UTC. No inventa nada: si el XML no
-    está o no trae la etiqueta, devuelve None.
+    Sale de <prediccion><fin> (y, si falta, de <origen><fin>), por ejemplo 2027-01-01T08:00:00.
+    En alta mar AEMET lo da en UTC. En las costeras lo da en hora oficial (su web lo rotula
+    «official time»): se pasa zona_horaria="Europe/Madrid" y aquí se convierte a UTC.
+    No inventa nada: si el XML no está o no trae la etiqueta, devuelve None.
     """
     try:
         root = fetch_parsed_xml(filename)
         texto = root.findtext("prediccion/fin") or root.findtext("origen/fin")
-        return datetime.fromisoformat(texto.strip()) if texto and texto.strip() else None
+        if not texto or not texto.strip():
+            return None
+        fin = datetime.fromisoformat(texto.strip())
+        if zona_horaria and fin.tzinfo is None:
+            fin = fin.replace(tzinfo=ZoneInfo(zona_horaria)).astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+        return fin
     except Exception:
         return None
+
+def tendencia_costera(filenames: list[str]) -> str | None:
+    """Texto de <tendencia> (tendencia de los avisos para las 24 h siguientes) del primer XML costero que lo traiga."""
+    for filename in filenames:
+        try:
+            texto = limpiar_texto(fetch_parsed_xml(filename).findtext("tendencia/texto") or "")
+        except Exception:
+            continue
+        if texto:
+            return texto
+    return None
 
 def _coincide(nombre: str, filtros: list[str]) -> bool:
     if not filtros:

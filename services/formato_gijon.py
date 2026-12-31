@@ -9,6 +9,8 @@ El texto de AEMET llega como un párrafo por zona: aquí se reparte en los cinco
 
 El aspecto (rejilla, bandas de color, tipografía) es el del boletín de Palma; el logo es
 assets/logo_sm.png. Si falta el logo, la hoja se genera igual sin él."""
+from __future__ import annotations
+
 import html
 import io
 import re
@@ -66,38 +68,90 @@ _VIENTO = re.compile(
 )
 
 
-def partir_campos(texto) -> tuple[dict, list[str]]:
-    """Reparte el texto de AEMET de una zona en los cinco campos de la hoja.
+_ETIQUETA = re.compile(r"^([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ ]{2,40}?):\s*(.+)$")
+AMBAS = "AMBAS ZONAS"
+_PUNTOS = {"NOROESTE": "NW", "NORESTE": "NE", "SUROESTE": "SW", "SURESTE": "SE",
+           "NORTE": "N", "SUR": "S", "ESTE": "E", "OESTE": "W"}
 
-    Devuelve ({campo: texto en español}, frases que no se supo colocar). Las frases sin
-    clasificar van a ESTADO DEL TIEMPO, y se devuelven para que se revisen."""
+
+def _segmentos(texto) -> tuple[dict, list[str]]:
+    """({campo: [(subzona o None, frase)]}, frases que no se supo colocar).
+
+    AEMET parte a veces el texto de una zona en subzonas («Oeste de Lastres: …. Este de
+    Lastres: …. Ambas zonas: …»). La subzona vale hasta la siguiente y cada frase va a su campo."""
     campos = {k: [] for k, _, _ in CAMPOS}
     sin_clasificar = []
     t = limpiar_texto(texto).upper()
     frases = [limpiar_texto(f) for f in t.split(".") if limpiar_texto(f)]
+    etiqueta = None
     for i, f in enumerate(frases):
+        if m := _ETIQUETA.match(f):
+            etiqueta, f = m.group(1).strip(), m.group(2).strip()
+        poner = lambda campo, txt: campos[campo].append((etiqueta, txt))
         if i == 0:
-            campos["viento"].append(f)
+            poner("viento", f)
         elif "MAR DE FONDO" in f:
-            campos["mar_tendida"].append(f)
+            poner("mar_tendida", f)
         elif m := _CON_VIS.match(f):
             if m.group(1):
-                campos["tiempo"].append(m.group(1))
-            campos["visibilidad"].append(m.group(2))
+                poner("tiempo", m.group(1))
+            poner("visibilidad", m.group(2))
         elif m := re.match(r"^VISIBILIDAD\s+(.*)$", f):
-            campos["visibilidad"].append(m.group(1))
+            poner("visibilidad", m.group(1))
         elif _VIS.match(f):
-            campos["visibilidad"].append(f)
+            poner("visibilidad", f)
         elif _MAR.search(f):
-            campos["mar"].append(f)
+            poner("mar", f)
         elif _TIEMPO.search(f):
-            campos["tiempo"].append(f)
+            poner("tiempo", f)
         elif _VIENTO.match(f):
-            campos["viento"].append(f)
+            poner("viento", f)
         else:
-            campos["tiempo"].append(f)
+            poner("tiempo", f)
             sin_clasificar.append(f)
-    return {k: " ".join(v) for k, v in campos.items()}, sin_clasificar
+    return campos, sin_clasificar
+
+
+def _grupos(entradas) -> list[tuple]:
+    """[(subzona, [frases])]: las frases seguidas de una misma subzona van juntas."""
+    grupos = []
+    for etq, frase in entradas:
+        if grupos and grupos[-1][0] == etq:
+            grupos[-1][1].append(frase)
+        else:
+            grupos.append((etq, [frase]))
+    return grupos
+
+
+def _con_subzona(etq, grupos) -> bool:
+    """«Ambas zonas» solo se rotula si el campo también habla de subzonas concretas."""
+    return etq is not None and (etq != AMBAS or any(g[0] not in (None, AMBAS) for g in grupos))
+
+
+def _subzona_en(etq: str) -> str:
+    """«OESTE DE LASTRES» -> «W OF LASTRES»."""
+    if etq == AMBAS:
+        return "BOTH AREAS"
+    if m := re.match(r"^(NOROESTE|NORESTE|SUROESTE|SURESTE|NORTE|SUR|ESTE|OESTE)\s+(?:DE|DEL)\s+(.+)$", etq):
+        return f"{_PUNTOS[m.group(1)]} OF {m.group(2)}"
+    if m := re.match(r"^CENTRO\s+(?:DE|DEL)\s+(.+)$", etq):
+        return f"CENTRE OF {m.group(1)}"
+    return traducir_en(etq)
+
+
+def partir_campos(texto) -> tuple[dict, list[str]]:
+    """Reparte el texto de AEMET de una zona en los cinco campos de la hoja.
+
+    Devuelve ({campo: texto en español}, frases que no se supo colocar). Las frases sin
+    clasificar van a ESTADO DEL TIEMPO, y se devuelven para que se revisen. Si el texto trae
+    subzonas, cada campo las conserva delante de su frase («OESTE DE LASTRES: …»)."""
+    campos, sin_clasificar = _segmentos(texto)
+    salida = {}
+    for clave, entradas in campos.items():
+        grupos = _grupos(entradas)
+        salida[clave] = " ".join(
+            (f"{etq}: " if _con_subzona(etq, grupos) else "") + " ".join(frases) for etq, frases in grupos)
+    return salida, sin_clasificar
 
 
 def _estilo(txt: str, ingles: bool = False) -> str:
@@ -122,22 +176,31 @@ def _corto(nombre: str) -> str:
 
 def _campos_zona(raw: str) -> tuple[dict, list[str]]:
     """({campo: (es_hoja, en_hoja, es_revisable, en_revisable)}, frases sin clasificar)."""
-    es_campos, sin_clasificar = partir_campos(raw)
+    segmentos, sin_clasificar = _segmentos(raw)
     salida = {}
     for clave, _, _ in CAMPOS:
-        es = es_campos[clave]
-        if not es:
+        grupos = _grupos(segmentos[clave])
+        if not grupos:
             salida[clave] = ("", "", "", "")
             continue
-        en_rev = en = traducir_en(es)  # en_rev: la traducción tal cual, para que la revise el revisor
-        if clave == "visibilidad":
-            en = re.sub(r"\s*\bVISIBILITY\b", "", en).strip()
-        es_hoja = es
-        if clave == "mar_tendida":
-            en = re.sub(rf"^({_DIR}(?:\s*&\s*{_DIR})?)\s+SWELL(?:\s+OF)?\s+", r"\1 ", en)
-            es_hoja = re.sub(r"^MAR\s+DE\s+FONDO\s+(?:DEL|DE\s+LA|DE)\s+", "", es)
-            es_hoja = re.sub(rf"^({_DIR}(?:\s+Y\s+{_DIR})?)\s+DE\s+", r"\1 ", es_hoja)
-        salida[clave] = (_estilo(es_hoja), _estilo(en, ingles=True), es, en_rev)
+        es_hoja, en_hoja, es_rev, en_rev = [], [], [], []
+        for etq, frases in grupos:
+            es = " ".join(frases)
+            en_rev_g = en = traducir_en(es)  # en_rev: la traducción tal cual, para el revisor
+            if clave == "visibilidad":
+                en = re.sub(r"\s*\bVISIBILITY\b", "", en).strip()
+            es_h = es
+            if clave == "mar_tendida":
+                en = re.sub(rf"^({_DIR}(?:\s*&\s*{_DIR})?)\s+SWELL(?:\s+OF)?\s+", r"\1 ", en)
+                es_h = re.sub(r"^MAR\s+DE\s+FONDO\s+(?:DEL|DE\s+LA|DE)\s+", "", es)
+                es_h = re.sub(rf"^({_DIR}(?:\s+Y\s+{_DIR})?)\s+DE\s+", r"\1 ", es_h)
+            rotulo = _con_subzona(etq, grupos)
+            es_hoja.append((f"{etq}: " if rotulo else "") + _estilo(es_h))
+            en_hoja.append((f"{_subzona_en(etq)}: " if rotulo else "") + _estilo(en, ingles=True))
+            es_rev.append(es)
+            en_rev.append(en_rev_g)
+        # una subzona por línea en la hoja; para el revisor, todo seguido
+        salida[clave] = ("\n".join(es_hoja), "\n".join(en_hoja), " ".join(es_rev), " ".join(en_rev))
     return salida, sin_clasificar
 
 
@@ -171,16 +234,39 @@ def _validez(hora, fin=None, ahora=None):
     return f" VALID UNTIL {dia_en} AT {hora} HOURS UTC", f" VÁLIDA HASTA LAS {hora} HORAS UTC {dia_es}"
 
 
+def _tendencia_zona(texto, filtros, nombres_costa) -> str:
+    """Tendencia de los avisos (<tendencia><texto> de AEMET) reducida a las zonas del CCS.
+
+    AEMET la da para varias zonas a la vez («Se esperan condiciones de aviso en: Aguas costeras
+    de Asturias, … de Bizkaia, …»); aquí solo cuentan las que casan con filtros (Asturias)."""
+    if not texto:
+        return ""
+    t = limpiar_texto(texto).upper().rstrip(".").strip()
+    m = re.match(r"^SE ESPERAN CONDICIONES DE AVISO EN:\s*(.+)$", t)
+    if not m:
+        return _estilo(t)  # otra fórmula de AEMET («NO SE ESPERAN … EN NINGUNA ZONA»): tal cual
+    zonas = [z.strip() for z in re.split(r",|\sY\s", m.group(1)) if z.strip()]
+    propias = [z for z in zonas if any(f.upper() in z for f in filtros)]
+    if propias:
+        return "SE ESPERAN CONDICIONES DE AVISO EN: " + " Y ".join(propias)
+    zona = f"AGUAS COSTERAS DE {nombres_costa[0]}" if nombres_costa else "LA ZONA"
+    return f"NO SE ESPERAN CONDICIONES DE AVISO EN {zona}"
+
+
 def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_utc, prox_en, prox_es,
-                         av_en, av_es, zonas_am, am, bloques_cos, cos, fin_altamar=None, ahora_utc=None):
+                         av_en, av_es, zonas_am, am, bloques_cos, cos, fin_altamar=None, ahora_utc=None,
+                         fin_costeros=None, tendencia_costeros=None):
     """Filas de la hoja de Gijón, en el orden del papel. Mismo contrato que construir_boletin.
 
-    fin_altamar: datetime con el fin de la predicción de alta mar según el XML de AEMET.
-    Si falta, se usa validez_altamar_utc de la configuración y, sin ella, el título va sin hora."""
+    fin_altamar, fin_costeros: datetime (UTC) con el fin de la predicción según el XML de AEMET.
+    Si falta, se usa validez_altamar_utc / validez_costeros_utc de la configuración y, sin ella,
+    el título va sin hora. tendencia_costeros: texto de <tendencia> del XML costero (se reduce a
+    las zonas del CCS); sin él, queda la caja en blanco para escribirla a mano."""
     ciudad = ccs_info["nombre"].upper().replace("CCS ", "").strip()
     canal = re.sub(r"\D", "", ccs_info["vhf"]) or "10"
     fecha = f"{f_str[4:6]}/{f_str[2:4]}/20{f_str[0:2]}"
-    v_cos = _validez(ccs_info.get("validez_costeros_utc"), None, ahora_utc)
+    v_cos = _validez(fin_costeros.strftime("%H:%M") if fin_costeros else ccs_info.get("validez_costeros_utc"),
+                     fin_costeros, ahora_utc)
     v_am = _validez(fin_altamar.strftime("%H:%M") if fin_altamar else ccs_info.get("validez_altamar_utc"),
                     fin_altamar, ahora_utc)
 
@@ -268,10 +354,11 @@ def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_u
     if quiere_am:
         filas += bloque(1, secciones_am, t_am, nd_am, nombres_am)
     filas += bloque(1, secciones_cos, t_cos, nd_cos, nombres_costa)
+    tendencia = _tendencia_zona(tendencia_costeros, ccs_info.get("filtro_ac", []), nombres_costa)
     filas += [
         ("G_TIT", "TENDENCIA DE LOS AVISOS PARA LAS SIGUIENTES 24 HORAS", "", T_AVISO),
-        ("G_VACIA", "", "", 0),
-        ("G_VACIA", "", "", 0),
+        *([("G_LINEA", tendencia, "", L_CIERRE), ("G_VACIA", "", "", 0)] if tendencia
+          else [("G_VACIA", "", "", 0), ("G_VACIA", "", "", 0)]),
         ("G_LINEA", cierre_es, "", L_CIERRE),
         ("G_VACIA", "", "", 0),
         ("G_NOTA", f"(NOTA: La emisión VHF de la información meteorológica será a: {' y '.join(h + ' UTC' for h in sorted(horarios_activos))})", "", 0),
@@ -338,11 +425,11 @@ def _filas_palma(filas_data):
 
 def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=28, rightMargin=28, topMargin=22, bottomMargin=22)
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=28, rightMargin=28, topMargin=18, bottomMargin=18)
     base = getSampleStyleSheet()["Normal"]
-    st_norm = ParagraphStyle("g_norm", parent=base, fontName=FUENTE_PDF, fontSize=8.6, leading=10.8, textColor=colors.black)
+    st_norm = ParagraphStyle("g_norm", parent=base, fontName=FUENTE_PDF, fontSize=8.3, leading=10.2, textColor=colors.black)
     st_bold = ParagraphStyle("g_bold", parent=st_norm, fontName=FUENTE_PDF_NEGRITA)
-    st_head = ParagraphStyle("g_head", parent=st_bold, fontSize=9.6, leading=12)
+    st_head = ParagraphStyle("g_head", parent=st_bold, fontSize=9.2, leading=11.4)
     st_head_c = ParagraphStyle("g_head_c", parent=st_head, alignment=TA_CENTER)
     esc = lambda t: html.escape(t).replace("\n", "<br/>")
     hexc = lambda h: colors.HexColor("#" + h)
@@ -353,8 +440,8 @@ def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 5),
         ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("TOPPADDING", (0, 0), (-1, -1), 1.8),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.8),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
     ]
     for r, fila in enumerate(_filas_palma(filas_data)):
         alturas.append(None)
@@ -386,7 +473,7 @@ def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
     return buffer.getvalue(), f"BOLETIN_CCS_GIJON_{f_str}_{m_num}.pdf"
 
 
-def _docx_celda(celda, texto="", negrita=False, tam=9.0, fondo=None, centrado=False, logo=False):
+def _docx_celda(celda, texto="", negrita=False, tam=8.5, fondo=None, centrado=False, logo=False):
     """Celda de la tabla con la tipografía de Palma (Calibri), márgenes y color de fondo."""
     celda.text = ""
     p = celda.paragraphs[0]
@@ -406,7 +493,7 @@ def _docx_celda(celda, texto="", negrita=False, tam=9.0, fondo=None, centrado=Fa
         r.font.color.rgb = RGBColor(0, 0, 0)
     tcPr = celda._tc.get_or_add_tcPr()
     mar = OxmlElement("w:tcMar")
-    for lado, val in (("top", 28), ("bottom", 28), ("left", 100), ("right", 100)):
+    for lado, val in (("top", 20), ("bottom", 20), ("left", 100), ("right", 100)):
         nodo = OxmlElement(f"w:{lado}")
         nodo.set(qn("w:w"), str(val))
         nodo.set(qn("w:type"), "dxa")
@@ -427,7 +514,7 @@ def generar_docx_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
     doc = Document()
     for sec in doc.sections:
         sec.page_width, sec.page_height = Cm(21.0), Cm(29.7)  # A4 (la plantilla trae Letter)
-        sec.top_margin = sec.bottom_margin = Cm(0.8)
+        sec.top_margin = sec.bottom_margin = Cm(0.6)
         sec.left_margin = sec.right_margin = Cm(1.4)
     filas = _filas_palma(filas_data)
     tabla = doc.add_table(rows=len(filas), cols=3)
@@ -450,7 +537,7 @@ def generar_docx_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
         elif fila[0] == "span":
             _, texto, fondo, negrita = fila
             _docx_celda(row.cells[0].merge(row.cells[2]), texto, negrita=negrita,
-                        tam=10 if fondo == COLOR_CABECERA else 9, fondo=fondo)
+                        tam=9.5 if fondo == COLOR_CABECERA else 8.5, fondo=fondo)
         elif fila[0] == "campo":
             _docx_celda(row.cells[0], fila[1], negrita=True)
             _docx_celda(row.cells[1].merge(row.cells[2]), fila[2])

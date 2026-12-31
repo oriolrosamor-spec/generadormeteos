@@ -9,7 +9,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-from services.extractor_ccs import extraer_boletin_ccs, fin_prediccion
+from services.extractor_ccs import extraer_boletin_ccs, fin_prediccion, tendencia_costera
 from services.formato_gijon import construir_hoja_gijon, generar_docx_gijon_bytes, generar_pdf_gijon_bytes
 from services.motor_palma import AVISOS_CAIDOS_ES
 from services.traductor import problemas
@@ -24,8 +24,12 @@ def construir_boletin(ccs_id: str, ccs_info: dict, horarios_activos: list[str], 
     if ccs_info.get("formato") == "gijon":
         # La validez de alta mar viene en el propio XML de AEMET (<prediccion><fin>).
         fin_am = next((f for f in map(fin_prediccion, ccs_info.get("xml_altamar", [])) if f), None) if "Tarifa 2" in tarifa else None
+        # En las costeras AEMET da las horas en hora oficial peninsular: se pasan a UTC.
+        fin_cos = next((f for f in (fin_prediccion(x, "Europe/Madrid") for x in ccs_info.get("xml_costeros", [])) if f), None)
+        tendencia = tendencia_costera(ccs_info.get("xml_costeros", []))
         return construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_utc, prox_en, prox_es,
-                                    av_en, av_es, zonas_am, am, bloques_cos, cos, fin_altamar=fin_am)
+                                    av_en, av_es, zonas_am, am, bloques_cos, cos, fin_altamar=fin_am,
+                                    fin_costeros=fin_cos, tendencia_costeros=tendencia)
     nom_ccs = ccs_info["nombre"].upper()
     ciudad_en = nom_ccs.replace("CCS ", "").strip()
     vhf_txt = ccs_info["vhf"].upper()
