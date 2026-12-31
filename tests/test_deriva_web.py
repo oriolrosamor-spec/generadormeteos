@@ -61,6 +61,11 @@ class Servidor(unittest.TestCase):
             self.assertEqual(r.status_code, 422, cambio)
             self.assertIn(texto, r.json()["error"])
 
+    def test_faros(self):
+        faros = self.web.get("/api/faros").json()
+        self.assertGreater(len(faros), 20)
+        self.assertTrue(all(38.5 < la < 40.2 and 1 < lo < 4.5 for la, lo in faros))
+
     def test_desplegar(self):
         flota = self.web.get("/api/unidades").json()["flota"]
         self.assertEqual(len(flota), 14)

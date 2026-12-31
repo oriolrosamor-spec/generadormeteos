@@ -81,10 +81,30 @@ function pintarLuces(fuentes) {
 
 /* ---------- Carta y bases ---------- */
 const ponerCapa = (capa, k) => { encendidas[k] && (!limpio || k === "ign") ? capa.addTo(mapa) : capa.remove(); };
+/* De lejos, OpenSeaMap manda las imágenes vacías y parecería que no funciona: hasta acercarse, los faros los pone GARBÍ. */
+const CERCA = 12, capaFaros = L.layerGroup();
+let llegan = 0, fallan = 0, losFaros = [];
+fetch("api/faros").then(r => r.json()).then(d => { losFaros = d; pintarFaros(); }).catch(() => { /* sin faros de lejos */ });
+function pintarFaros() {
+  const si = mapa.hasLayer(marino) && mapa.getZoom() < CERCA;
+  si ? capaFaros.addTo(mapa) : capaFaros.remove();
+  if (si && !capaFaros.getLayers().length) for (const p of losFaros)
+    L.marker(p, { icon: L.divIcon({ html: "★", className: "faro", iconSize: [16, 16] }), alt: "Faro", keyboard: false, bubblingMouseEvents: true }).bindTooltip("Faro. Acerca el mapa para ver las balizas de OpenSeaMap").addTo(capaFaros);
+}
+function cartaDice(nota) {
+  if (!encendidas.marino) return nota;
+  if (fallan > llegan) return "⚠ Este ordenador no consigue bajar OpenSeaMap: la red o el navegador bloquea tiles.openseamap.org";
+  return mapa.getZoom() < CERCA ? "Desde aquí, solo los faros (★). Acércate a la costa para ver balizas, luces y puertos" : nota;
+}
 for (const [k, capa, texto, nota] of [["marino", marino, "OpenSeaMap", "Balizas y puertos, de referencia"], ["ign", ign, "Mapa base del IGN", ""]]) {
   const fila = casilla("#capas-carta", texto, encendidas[k], si => { encendidas[k] = si; recordar(); if (si && limpio && k !== "ign") limpiarMapa(false); ponerCapa(capa, k); avisa(); }, nota);
-  // De lejos, OpenSeaMap manda las imágenes vacías: parecería que no funciona.
-  const avisa = () => { if (k === "marino") fila.nota(encendidas.marino && mapa.getZoom() < 12 ? "Acerca el mapa a un puerto para ver las balizas" : nota); };
+  const avisa = k === "marino" ? () => { fila.nota(cartaDice(nota)); pintarFaros(); } : () => {};
+  if (k === "marino") {
+    const b = nodo("button", "Ver las balizas de Palma"); b.type = "button";
+    b.onclick = () => { if (!fila.control.checked || limpio) { fila.control.checked = true; fila.control.onchange(); } mapa.setView([39.553, 2.632], 14); };
+    $("#capas-carta").append(b);
+    marino.on("loading", () => { llegan = fallan = 0; }).on("tileload", () => { llegan++; }).on("tileerror", () => { fallan++; }).on("load", avisa).on("add remove", avisa).redraw();   // las primeras se pidieron antes de escuchar
+  }
   mapa.on("zoomend", avisa); ponerCapa(capa, k); avisa();
 }
 /* Límites SAR: vértices de los mapas del Manual SAR de Salvamento Marítimo, vol. II (2025), págs. 376 a 449. Son líneas y no áreas:

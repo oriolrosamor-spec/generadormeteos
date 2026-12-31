@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from ..travesia import faros
 from .. import hipotesis
 from ..geo import leer_posicion, texto_posicion
 from ..objetos import NOMBRES, tabla
@@ -86,6 +87,11 @@ def objetos():
 def posicion(texto: str):
     lat, lon = leer_posicion(texto)
     return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon)}
+
+
+@app.get("/api/faros")
+def los_faros():
+    return faros().tolist()
 
 
 @app.get("/api/sitio")
