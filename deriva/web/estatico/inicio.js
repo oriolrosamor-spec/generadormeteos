@@ -121,13 +121,13 @@ function juntarBases() {
   capaBases.clearLayers();
   const juntas = [];
   for (const u of flota.filter(u => u.operativa && sitios[u.posicion])) {
-    const p = sitios[u.posicion], q = mapa.project([p.lat, p.lon]), otra = juntas.find(j => Math.abs(j.q.x - q.x) < 19 * (j.us.length + 1) + 4 && Math.abs(j.q.y - q.y) < 32);
+    const p = sitios[u.posicion], q = mapa.project([p.lat, p.lon]), otra = juntas.find(j => Math.abs(j.q.x - q.x) < 20 * (j.us.length + 1) && Math.abs(j.q.y - q.y) < 28);
     otra ? otra.us.push(u) : juntas.push({ p, q, us: [u] });
   }
   for (const { p, us } of juntas) {
     const e = nodo("div", null, "ficha-boya"); e.append(...us.map(u => nodo("p", u.nombre)));
-    const caja = nodo("div", null, "base"), ancho = 38 * us.length + 4; caja.append(...us.map(u => iconoUnidad(u.tipo)));
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ html: caja, className: "", iconSize: [ancho, 32] }), alt: us.map(u => u.nombre).join(", "), zIndexOffset: 1000, bubblingMouseEvents: false })
+    const caja = nodo("div", null, "base"), ancho = 40 * us.length; caja.append(...us.map(u => iconoUnidad(u.tipo)));
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ html: caja, className: "", iconSize: [ancho, 28] }), alt: us.map(u => u.nombre).join(", "), zIndexOffset: 1000, bubblingMouseEvents: false })
       .bindTooltip(e).bindPopup(e.cloneNode(true)).addTo(capaBases);
   }
 }

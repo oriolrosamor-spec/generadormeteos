@@ -72,8 +72,8 @@ button:disabled { opacity: .5; cursor: default; }
 .cabeza button { min-height: 34px; padding: 3px 10px; font-size: 14px; }
 .ola { width: 40px; line-height: 40px; text-align: center; font-weight: 700; font-size: 14px; color: #0f4a96; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .medido svg path:last-child { stroke: #7a1fa2; }
-.base { --hueco-icono: #1f2a6b; display: flex; height: 32px; padding: 0 2px; align-items: center; color: #fff; background: #1f2a6b; border: 2px solid #fff; border-radius: 7px; box-shadow: 0 1px 4px #0006; }
-.icono-unidad { display: block; flex: none; width: 36px; padding: 0 3px; } .icono-unidad svg { display: block; width: 30px; height: 20px; }
+.base { --hueco-icono: #fff; display: flex; height: 28px; align-items: center; color: #e87722; }
+.icono-unidad { display: block; flex: none; width: 40px; } .icono-unidad svg { display: block; width: 38px; height: 25px; overflow: visible; filter: drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff); }
 .ficha-boya p { margin: 2px 0; }
 #resultado { border-left: 1px solid var(--linea); display: flex; flex-direction: column; }
 h1 { font-size: 20px; margin: 0 8px 0 0; line-height: 0; }

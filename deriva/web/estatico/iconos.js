@@ -1,5 +1,5 @@
 "use strict";
-/* Un dibujo por tipo de unidad, para el mapa. Proa a la derecha; el avión, desde arriba, en blanco sobre el cuadro azul. */
+/* Un dibujo por tipo de unidad, para el mapa. Proa a la derecha; el avión, desde arriba. En el naranja de GARBÍ, sin marco. */
 const PERFILES = {
   helicoptero: `<path d="M3 4.2h24M15 4.2v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M11.5 7h8c4.3 0 7.5 3.3 7.5 6.4 0 1.7-1.5 2.6-3.5 2.6H15c-2.2 0-3.6-1.4-4.5-3.4L2.5 10.5 1.2 6.5h2.3l1.7 2.3 5.3.4z"/><path d="M20.5 8.7v3.8h5c-.6-1.9-2.4-3.6-5-3.8z" fill="var(--hueco-icono)"/><path d="M12 19h13M15 16v3M22 16v3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>`,
   avion: `<path d="M3 9.2h8.2L9.5.8h3.2l5.8 8.400h7.5c2.5 0 4.5.5 4.5 1.3s-2 1.3-4.5 1.3h-7.5l-5.8 8.400H9.5l1.7-8.400H5.5L3.3 14.8H1.5l1-4.3-1-4.3h1.8L5.5 9.2z"/>`,
