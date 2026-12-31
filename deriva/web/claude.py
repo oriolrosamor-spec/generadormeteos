@@ -176,7 +176,8 @@ def _campos(h, texto, ahora):
         sitios = {}
         for k in ("origen", "destino"):
             sitios[k] = []
-            for x in getattr(r, k):
+            dicho = getattr(r, k)
+            for x in hipotesis.costa(dicho[0]) or dicho if len(dicho) == 1 else dicho:
                 try:
                     hipotesis.situar(x)
                     sitios[k].append(x)

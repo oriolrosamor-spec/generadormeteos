@@ -89,6 +89,16 @@ def _argelia():
     return d
 
 
+COSTA_SUR = {"Mallorca": ("Far des Cap Blanc", "Portocolom"), "Menorca": ("Cap d'Artrutx", "Illa de l'Aire"), "Ibiza": ("es Vedrà", "Tagomago"),
+             "Formentera": ("Cap de Barbaria", "Punta de sa Ruda")}      # a donde se llega viniendo de Argelia
+
+
+def costa(texto):
+    """Los dos extremos de la costa sur de una isla grande, si el texto es solo su nombre; None si no."""
+    k = clave(texto)
+    return COSTA_SUR.get(ISLAS.get(k[1:] if k[:1] == ("illa",) else k))
+
+
 def situar(texto):
     """(nombre o None, lat, lon) de unas coordenadas o de un sitio de la costa de Baleares o de Argelia. ValueError si no se sabe cuál."""
     if re.search(r"\d", texto):

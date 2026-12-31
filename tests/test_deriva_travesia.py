@@ -159,8 +159,18 @@ class Pantalla(unittest.TestCase):
         self.assertAlmostEqual(hipotesis.situar("Cabrera")[1], 39.15, delta=0.05)
         self.assertEqual(hipotesis.situar("Argel")[0], "Algiers")
         self.assertIsNone(hipotesis.situar("36 46 N 3 28 E")[0])
-        for malo in ("Mallorca", "", "Narnia del Mar"):
+        for malo in ("", "Narnia del Mar"):
             self.assertEqual(TestClient(app).get("/api/sitio", params={"texto": malo}).status_code, 422, malo)
+
+    def test_isla_entera_es_su_costa_sur(self):
+        for isla in ("Mallorca", "Isla de Menorca", "Eivissa", "Formentera"):
+            tramo = TestClient(app).get("/api/sitio", params={"texto": isla}).json()["tramo"]
+            for x in tramo:
+                self.assertTrue(hipotesis.situar(x)[0], x)
+        self.assertIsNone(hipotesis.costa("Cabrera"))
+        # Las distancias de un mapa publicado, en km.
+        for a, b, km in (("Tipasa", "Far des Penjats", 265), ("Dellys", "Cap de ses Salines", 271), ("Bugía", "Cap de ses Salines", 330), ("Jijel", "Illa de l'Aire", 357)):
+            self.assertAlmostEqual(float(Travesia.millas(*hipotesis.situar(a)[1:], *hipotesis.situar(b)[1:])) * 1.852, km, delta=5)
 
     def test_calcular(self):
         ahora = datetime.now(timezone.utc)

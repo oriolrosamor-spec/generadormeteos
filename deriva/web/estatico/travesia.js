@@ -26,15 +26,20 @@ form.ba_por.addEventListener("change", notaBaliza);
 const leerBaliza = () => form.tipo_caso.value !== "baliza" ? null : { tipo: form.ba_tipo.value, por: form.ba_por.value, error95_mn: numero(form.ba_error) };
 
 async function leerSitios() {
-  const turno = ++turnoRuta, malos = {};
+  const turno = ++turnoRuta, malos = {}; let otra = false;
   await Promise.all(SITIOS.map(async k => {
     const de = form[k].value.trim(); if (!de) { delete situados[k]; return; }
     if (situados[k]?.de === de) return;
     delete situados[k];
     const r = await fetch("api/sitio?texto=" + encodeURIComponent(de)).catch(() => null), d = await r?.json().catch(() => null);
     if (form[k].value.trim() !== de) return;
+    if (d?.tramo) {   // una isla grande: su costa sur, de punta a punta
+      const base = k.replace("2", ""); if (k !== base) { malos[k] = `«${de}» es una isla entera: pon un sitio de su costa`; return; }
+      [form[base].value, form[base + "2"].value] = d.tramo; otra = true; return;
+    }
     if (r?.ok && d) situados[k] = { ...d, de }; else malos[k] = d?.error ?? "GARBÍ no contesta";
   }));
+  if (otra) return leerSitios();
   if (turno !== turnoRuta || !esTravesia()) return;
   for (const k of ["tr_origen", "tr_destino"]) {
     const n = $(`[data-nota=${k}]`), mal = malos[k] ?? malos[k + "2"], van = [situados[k], situados[k + "2"]].filter(Boolean);
@@ -57,6 +62,12 @@ function dibujarRuta({ origen, destino, traza }, texto) {
   for (const [p, color, letra] of [[origen, "#dc3c3d", "Salida"], [destino, "#0f4a96", "Destino"]]) {
     if (p.length > 1) { linea(p, { color: "#fff", weight: 8 }); linea(p, { color, weight: 5 }); }
     p.forEach((q, i) => { const c = L.circleMarker(q, { radius: 6, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 }).addTo(capaRuta); if (!i) c.bindTooltip(letra, { permanent: true, direction: "left", offset: [-6, 0], className: "lkp" }); });
+  }
+}
+for (const caja of document.querySelectorAll("[data-sitios]")) {
+  const k = caja.dataset.sitios;
+  for (const n of k === "tr_origen" ? ["Tipasa", "Argel", "Dellys", "Bugía", "Jijel"] : ["Formentera", "Ibiza", "Cabrera", "Mallorca", "Menorca"]) {
+    const b = nodo("button", n); b.type = "button"; b.onclick = () => { form[k].value = n; form[k + "2"].value = ""; leerSitios(); cambio(); }; caja.append(b);
   }
 }
 for (const k of SITIOS) { form[k].addEventListener("change", leerSitios); form[k].addEventListener("focus", () => { campoMapa = k; }); }

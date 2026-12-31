@@ -78,6 +78,7 @@
   <div id="travesia" hidden>
     <div class="campo"><label for="tr-origen">Salió de</label>
       <div class="dos"><input id="tr-origen" name="tr_origen" placeholder="Boumerdès" spellcheck="false"><input name="tr_origen2" placeholder="hasta… (si es un tramo)" aria-label="Salió de: el otro extremo del tramo de costa" spellcheck="false"></div>
+      <div class="fila sitios" data-sitios="tr_origen"></div>
       <small data-nota="tr_origen">Un sitio, unas coordenadas o un toque en el mapa. Si no se sabe, los dos extremos de la costa.</small></div>
     <div class="campo"><label for="tr-salida">Salió a las (UTC)</label>
       <div class="horas"><input id="tr-salida" name="tr_salida" type="datetime-local"><input name="tr_salida2" type="datetime-local" aria-label="Salió, como muy tarde, a las (UTC)"></div>
@@ -85,6 +86,7 @@
       <small id="tr-hora-nota">Con una hora sola, es la exacta. Con dos, cualquiera entre las dos.</small></div>
     <div class="campo"><label for="tr-destino">Iba hacia</label>
       <div class="dos"><input id="tr-destino" name="tr_destino" placeholder="Cabrera" spellcheck="false"><input name="tr_destino2" placeholder="hasta… (si es un tramo)" aria-label="Iba hacia: el otro extremo del tramo de costa" spellcheck="false"></div>
+      <div class="fila sitios" data-sitios="tr_destino"></div>
       <small data-nota="tr_destino"></small></div>
     <div class="campo tr-tres"><label>Velocidad, de<input name="tr_nudos" inputmode="decimal" placeholder="4"></label><label>a, en kt<input name="tr_nudos2" inputmode="decimal" placeholder="8"></label><label>Gobierna<select name="tr_gobierno"><option value="incierto">No se sabe</option><option value="rumbo">A rumbo</option><option value="gps">Con GPS</option></select></label></div>
     <div class="campo"><small id="tr-gobierno-nota"></small><label class="tr-desvio">Desvío de más, en %<input name="tr_desvio" inputmode="decimal" placeholder="15"></label></div>

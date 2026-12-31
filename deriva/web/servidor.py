@@ -91,6 +91,8 @@ def posicion(texto: str):
 @app.get("/api/sitio")
 def sitio(texto: str):
     """Como `posicion`, y además conoce los nombres de la costa de Baleares y de Argelia."""
+    if tramo := hipotesis.costa(texto):
+        return {"tramo": tramo}
     nombre, lat, lon = hipotesis.situar(texto)
     return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon), "nombre": nombre}
 
