@@ -297,16 +297,19 @@ def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_u
     """Filas de la hoja de Gijón, en el orden del papel. Mismo contrato que construir_boletin.
 
     fin_altamar, fin_costeros: datetime (UTC) con el fin de la predicción según el XML de AEMET.
-    Si falta, se usa validez_altamar_utc / validez_costeros_utc de la configuración y, sin ella,
-    el título va sin hora. tendencia_costeros: texto de <tendencia> del XML costero (se reduce a
+    Alta mar: se usa la hora del XML; si falta, validez_altamar_utc. Costeras: si la configuración
+    trae validez_costeros_utc (la hoja de Gijón dice 19:00 UTC), esa es la hora y del XML solo se
+    toma el día (hoy/mañana); sin ella, la hora del XML. Sin nada de eso, el título va sin hora. tendencia_costeros: texto de <tendencia> del XML costero (se reduce a
     las zonas del CCS); sin él, queda la caja en blanco para escribirla a mano.
     avisos_especiales: {"avisos", "errores"} de avisos_costeros (Meteoalerta); rellena las cajas
     del aviso especial de costeras. Sin él, o sin avisos vigentes, quedan en blanco."""
     ciudad = ccs_info["nombre"].upper().replace("CCS ", "").strip()
     canal = re.sub(r"\D", "", ccs_info["vhf"]) or "10"
     fecha = f"{f_str[4:6]}/{f_str[2:4]}/20{f_str[0:2]}"
-    v_cos = _validez(fin_costeros.strftime("%H:%M") if fin_costeros else ccs_info.get("validez_costeros_utc"),
-                     fin_costeros, ahora_utc)
+    hora_cos = ccs_info.get("validez_costeros_utc")                    # hora fija de la hoja de papel (p. ej. 19:00 UTC)
+    if hora_cos and fin_costeros:                                      # el día sale del XML; la hora, de la hoja
+        fin_costeros = fin_costeros.replace(hour=int(hora_cos[:2]), minute=int(hora_cos[3:5]))
+    v_cos = _validez(fin_costeros.strftime("%H:%M") if fin_costeros else hora_cos, fin_costeros, ahora_utc)
     v_am = _validez(fin_altamar.strftime("%H:%M") if fin_altamar else ccs_info.get("validez_altamar_utc"),
                     fin_altamar, ahora_utc)
 

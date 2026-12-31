@@ -228,12 +228,21 @@ class CosterosReales(unittest.TestCase):
         with mock.patch.object(extractor_ccs, "fetch_parsed_xml", falso_fetch(None, costeros_real_xml("2027-07-01T12:00:00"))):
             self.assertEqual(extractor_ccs.fin_prediccion("FQXX41MM.xml", "Europe/Madrid"), datetime(2027, 7, 1, 10, 0))
 
-    def test_titulo_con_la_validez_del_xml(self):
+    def test_titulo_con_la_validez_de_la_hoja_a_las_19_utc(self):
         textos = lineas(self.hoja())
+        self.assertTrue(any(t.startswith("WEATHER FORECAST FOR ASTURIAS COASTAL WATERS VALID UNTIL") and t.endswith("AT 19:00 HOURS UTC")
+                            for t in textos), textos)
+        self.assertTrue(any(t.startswith("PREDICCIÓN PARA AGUAS COSTERAS DE ASTURIAS VÁLIDA HASTA LAS 19:00 HORAS UTC")
+                            for t in textos), textos)
+        self.assertFalse([t for t in textos if "11:00 HOURS UTC" in t or "11:00 HORAS UTC" in t])
+
+    def test_sin_hora_fija_en_la_configuracion_se_usa_la_del_xml(self):
+        info = {k: v for k, v in config_gijon().items() if k != "validez_costeros_utc"}
+        with mock.patch.object(extractor_ccs, "fetch_parsed_xml", falso_fetch(alta_mar_xml(), costeros_real_xml())), \
+                mock.patch.object(extractor_ccs, "fetch_bytes", falso_fetch_bytes(None)):
+            b = boletin_nacional.construir_boletin("CCS_GIJON", info, ["09:00", "21:00"], TARIFA_2)
         self.assertTrue(any(t.startswith("WEATHER FORECAST FOR ASTURIAS COASTAL WATERS VALID UNTIL") and t.endswith("AT 11:00 HOURS UTC")
-                            for t in textos), textos)
-        self.assertTrue(any(t.startswith("PREDICCIÓN PARA AGUAS COSTERAS DE ASTURIAS VÁLIDA HASTA LAS 11:00 HORAS UTC")
-                            for t in textos), textos)
+                            for t in lineas(b)))
 
     def test_tendencia_solo_de_asturias(self):
         textos = lineas(self.hoja())

@@ -35,7 +35,7 @@ ZONAS_CCS = {
         # Hoja de Gijón con el formato del papel, los colores de Palma y el logo SM
         # (services/formato_gijon.py). Sin «formato» sale el boletín genérico, sin logo.
         "formato": "gijon",
-        "validez_costeros_utc": "19:00",  # solo si el XML costero no trae <fin>
+        "validez_costeros_utc": "19:00",  # hora de validez de las costeras en la hoja (el día sale del XML)
         # Avisos de costeros de Meteoalerta (feed CAP_AFAZ<id>_RSS.xml) de las zonas litorales de
         # Asturias: rellenan el «aviso especial para las aguas costeras» de la hoja.
         "avisos_costeros": [
