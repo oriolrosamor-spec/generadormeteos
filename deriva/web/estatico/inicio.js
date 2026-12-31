@@ -12,7 +12,7 @@ const DEL_MAR = {
   radares: { texto: "Radares de corriente", fuentes: ["radar", "radar_ebro"], si: false },
   boyas: { texto: "Boyas", fuentes: ["boyas", "boyas_puertos"], si: true } };
 const DEL_CASO = ["viento", "corriente"];  // con un caso calculado mandan los suyos, que son de otra hora
-const encendidas = { ...Object.fromEntries(Object.entries(DEL_MAR).map(([k, c]) => [k, c.si])), marino: true, ign: true, bases: true, sar_es: false, sar_dz: false, ...leerGuardado(PREFERENCIAS, {}) };
+const encendidas = { ...Object.fromEntries(Object.entries(DEL_MAR).map(([k, c]) => [k, c.si])), marino: true, fondo: "carta", bases: true, sar_es: false, sar_dz: false, ...leerGuardado(PREFERENCIAS, {}) };
 const recordar = () => { try { localStorage.setItem(PREFERENCIAS, JSON.stringify(encendidas)); } catch { /* solo esta sesión */ } };
 const PALABRA = { buena: "Al día", regular: "Con retraso", mala: "Sin datos" };
 
@@ -80,45 +80,23 @@ function pintarLuces(fuentes) {
 }
 
 /* ---------- Carta y bases ---------- */
-const ponerCapa = (capa, k) => { encendidas[k] && (!limpio || k === "ign") ? capa.addTo(mapa) : capa.remove(); };
-/* De lejos, OpenSeaMap manda las imágenes vacías y parecería que no funciona: hasta acercarse, los faros los pone GARBÍ. */
-const FARO = `<svg viewBox="0 0 9 13" width="9" height="13" aria-hidden="true"><path d="M3 5h3l1 7.500H2z" fill="#fff" stroke="#1f2a6b" stroke-width=".9" stroke-linejoin="round"/><path d="M2.700 7.200h3.600l.3 2.300H2.400z" fill="#1f2a6b"/><path d="M3.100 2.600h2.800V5H3.100z" fill="#f5b800" stroke="#1f2a6b" stroke-width=".8"/><path d="M2.500 2.600L4.500.6l2 2z" fill="#1f2a6b"/></svg>`;
-const CERCA = 12, capaFaros = L.layerGroup();
-let llegan = 0, fallan = 0, losFaros = [];
-const lienzoCarta = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); lienzoCarta.canvas.width = lienzoCarta.canvas.height = 256;
-/** Si la imagen trae algo pintado; las de donde no hay nada marcado llegan transparentes. */
-function conDibujo(img) {
-  try { lienzoCarta.clearRect(0, 0, 256, 256); lienzoCarta.drawImage(img, 0, 0, 256, 256); return lienzoCarta.getImageData(0, 0, 256, 256).data.some((v, i) => i % 4 === 3 && v); } catch { return true; }
+const ponerCapa = (capa, k) => { encendidas[k] && !limpio ? capa.addTo(mapa) : capa.remove(); };
+/* Fondo: uno de los dos, o ninguno. Si la carta no llega, el del IGN, para no quedarse sin mapa. */
+const FONDOS = { carta: { capa: carta, texto: "Carta náutica", nota: "La electrónica oficial del Instituto Hidrográfico" }, ign: { capa: ign, texto: "Mapa del IGN", nota: "Para verlo por tierra" }, no: { texto: "Sin fondo", nota: "" } };
+let cartaBien = 0, cartaMal = 0;
+function ponerFondo(k) {
+  for (const [q, f] of Object.entries(FONDOS)) { f.control.checked = q === k; if (f.capa) q === k ? f.capa.addTo(mapa) : f.capa.remove(); }
 }
-/** Si alguna de las que se ven ahora trae algo. */
-function hayMarcas() {
-  const m = mapa.getContainer().getBoundingClientRect();
-  return Object.values(marino._tiles).some(({ el, current }) => { if (!current || !el.conDibujo) return false; const r = el.getBoundingClientRect(); return r.right > m.left && r.left < m.right && r.bottom > m.top && r.top < m.bottom; });
+for (const [k, f] of Object.entries(FONDOS)) {
+  const l = nodo("label", null, "capa"), d = nodo("span"); f.control = nodo("input"); f.letra = nodo("small", f.nota);
+  f.control.type = "radio"; f.control.name = "fondo"; f.control.onchange = () => { encendidas.fondo = k; recordar(); FONDOS.carta.letra.textContent = FONDOS.carta.nota; ponerFondo(k); };
+  d.append(f.texto, f.letra); l.append(f.control, d); $("#capas-carta").append(l);
 }
-fetch("api/faros").then(r => r.json()).then(d => { losFaros = d; pintarFaros(); }).catch(() => { /* sin faros de lejos */ });
-function pintarFaros() {
-  const si = mapa.hasLayer(marino) && mapa.getZoom() < CERCA;
-  si ? capaFaros.addTo(mapa) : capaFaros.remove();
-  if (si && !capaFaros.getLayers().length) for (const p of losFaros)
-    L.marker(p, { icon: L.divIcon({ html: FARO, className: "faro", iconSize: [9, 13], iconAnchor: [4.5, 12] }), alt: "Faro", keyboard: false, bubblingMouseEvents: true }).bindTooltip("Faro. Acerca el mapa para ver las balizas de OpenSeaMap").addTo(capaFaros);
-}
-function cartaDice(nota) {
-  if (!encendidas.marino) return nota;
-  if (limpio) return "⚠ Escondido: el mapa está limpio. Pulsa el ojo tachado del mapa para volver a verlo";
-  if (fallan > llegan) return "⚠ Este ordenador no consigue bajar OpenSeaMap: la red o el navegador bloquea tiles.openseamap.org";
-  return mapa.getZoom() < CERCA ? "Desde aquí, solo los faros. Acércate a la costa para ver balizas, luces y puertos" : hayMarcas() ? "Hay balizas, luces o puertos en esta vista" : "En esta vista OpenSeaMap no tiene nada marcado";
-}
-for (const [k, capa, texto, nota] of [["marino", marino, "OpenSeaMap", "Balizas y puertos, de referencia"], ["ign", ign, "Mapa base del IGN", ""]]) {
-  const fila = casilla("#capas-carta", texto, encendidas[k], si => { encendidas[k] = si; recordar(); if (si && limpio && k !== "ign") limpiarMapa(false); ponerCapa(capa, k); avisa(); }, nota);
-  const avisa = k === "marino" ? () => { fila.nota(cartaDice(nota)); pintarFaros(); } : () => {};
-  if (k === "marino") {
-    const b = nodo("button", "Ver las balizas de Palma"); b.type = "button";
-    b.onclick = () => { if (!fila.control.checked || limpio) { fila.control.checked = true; fila.control.onchange(); } mapa.setView([39.553, 2.632], 14); };
-    $("#capas-carta").append(b);
-    marino.on("loading", () => { llegan = fallan = 0; }).on("tileload", e => { llegan++; e.tile.conDibujo = conDibujo(e.tile); }).on("tileerror", () => { fallan++; }).on("load", avisa).on("add remove", avisa).redraw();   // las primeras se pidieron antes de escuchar
-  }
-  mapa.on("zoomend moveend", avisa); ponerCapa(capa, k); avisa();
-}
+carta.on("loading", () => { cartaBien = cartaMal = 0; }).on("tileload", () => { cartaBien++; }).on("tileerror", () => { cartaMal++; })
+  .on("load", () => { if (cartaMal > cartaBien) { FONDOS.carta.letra.textContent = "⚠ Ahora no llega: se ve el mapa del IGN. Vuelve a marcarla para probar"; setTimeout(() => ponerFondo("ign")); } });
+ponerFondo(encendidas.fondo in FONDOS ? encendidas.fondo : "carta");
+casilla("#capas-carta", "OpenSeaMap", encendidas.marino, si => { encendidas.marino = si; recordar(); if (si && limpio) limpiarMapa(false); ponerCapa(marino, "marino"); }, "Balizas y puertos encima del fondo. Solo de cerca");
+ponerCapa(marino, "marino");
 /* Límites SAR: vértices de los mapas del Manual SAR de Salvamento Marítimo, vol. II (2025), págs. 376 a 449. Son líneas y no áreas:
    el mapa no las cierra por tierra. Las dos comparten la frontera; la argelina va a trazos para que se vean ambas. */
 const FRONTERA = [[39, 4 + 40 / 60], [38 + 20 / 60, 3.75], [36.25, -1.5], [35 + 50 / 60, -2.1]];

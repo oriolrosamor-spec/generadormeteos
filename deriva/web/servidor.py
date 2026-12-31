@@ -11,7 +11,6 @@ from pydantic import BaseModel, Field
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from ..travesia import faros
 from .. import hipotesis
 from ..geo import leer_posicion, texto_posicion
 from ..objetos import NOMBRES, tabla
@@ -54,7 +53,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost
 async def _cabeceras(peticion, siguiente):
     r = await siguiente(peticion)
     r.headers["Content-Security-Policy"] = (
-        "default-src 'self'; img-src 'self' data: https://www.ign.es https://tiles.openseamap.org; style-src 'self' 'unsafe-inline'; "
+        "default-src 'self'; img-src 'self' data: https://www.ign.es https://ideihm.covam.es https://tiles.openseamap.org; style-src 'self' 'unsafe-inline'; "
         "frame-ancestors 'none'")
     r.headers["Cache-Control"] = "no-store"
     return r
@@ -87,11 +86,6 @@ def objetos():
 def posicion(texto: str):
     lat, lon = leer_posicion(texto)
     return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon)}
-
-
-@app.get("/api/faros")
-def los_faros():
-    return faros().tolist()
 
 
 @app.get("/api/sitio")
