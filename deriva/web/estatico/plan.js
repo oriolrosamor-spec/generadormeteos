@@ -543,9 +543,12 @@ function escena3d() {
   const e = plan.escena; if (!e) return null;
   // La altura se compara con la nube más apretada de la búsqueda, para que siempre quepa.
   const ancho = t => { const q = nubeEn(t); return q ? q[2] * q[3] : 1; };
-  const minimo = e.minimo ??= Math.min(...Array.from({ length: 25 }, (_, i) => ancho(mitad(plan.t0, plan.t1, i / 24)))), alto = minimo / ancho(plan.t), tope = e.tope ??= Math.max(...e.masa.map((_, c) => muestra(e.origen, e.punto(c)))) || 1;
-  const valores = Float64Array.from(e.masa, (_, c) => muestra(e.origen, llevar(e.punto(c), plan.t, e.t0)) / tope * 1000 * alto);
-  return { r: { ...e.r, valores }, rastro: resultado.hasta ? null : rastro(plan.t),
+  const minimo = e.minimo ??= Math.min(...Array.from({ length: 25 }, (_, i) => ancho(mitad(plan.t0, plan.t1, i / 24)))), alto = minimo / ancho(plan.t);
+  const o = e.origen, valores = Float64Array.from(o.valores, (_, c) => {
+    const i = Math.floor(c / o.columnas), j = c % o.columnas;
+    return muestra(o, llevar([o.sur + (i + .5) * (o.norte - o.sur) / o.filas, o.oeste + (j + .5) * (o.este - o.oeste) / o.columnas], plan.t, e.t0)) * alto;
+  });
+  return { r: { ...o, valores }, rastro: resultado.hasta ? null : rastro(plan.t),
     nota: "Probabilidad y deriva, sin contar lo ya barrido. Las unidades se ven en el mapa." };
 }
 

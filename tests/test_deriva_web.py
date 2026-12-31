@@ -220,6 +220,14 @@ class CapasDeAhora(unittest.TestCase):
         z = np.full((2, len(lats), len(lons)), float(u))
         return datos.Campo(nombre, ahora, (ahora, ahora + datos.HORA), lats, lons, z, z * 0)
 
+    def test_la_costa_lleva_las_islas(self):
+        from shapely.geometry import Point, Polygon
+        tierra = [Polygon([(lo, la) for la, lo in a]) for a in self.web.get("/api/costa").json()]
+        en_tierra = lambda la, lo: any(p.contains(Point(lo, la)) for p in tierra)
+        for sitio in ((39.6, 3.0), (39.0, 1.43), (38.69, 1.45), (39.97, 4.1)):
+            self.assertTrue(en_tierra(*sitio), sitio)
+        self.assertFalse(en_tierra(39.3, 2.0))   # Canal de Mallorca
+
     def test_la_corriente_es_la_media_de_lo_que_conteste(self):
         with mock.patch.object(datos, "descargar_wmop", return_value=self.campo(1)), mock.patch.object(datos, "descargar_medsea", side_effect=OSError), \
                 mock.patch.object(datos, "descargar", return_value=self.campo(3, "SMOC")):

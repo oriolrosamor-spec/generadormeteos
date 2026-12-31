@@ -441,12 +441,14 @@ function pintar3d() {
   if (c && vectores.centro) Object.assign(vectores.centro, { viento: visibles.has("viento") && c.viento, corriente: visibles.has("corriente") && c.corriente });
   monte.pintar(h, resultado.lkp, visibles, sim, vectores);
 }
+let costaPedida = false;
 function ver3d(si) {
   en3d = si;
   $("#monte").hidden = !si; $("#zoom3d").hidden = !si; $("#vistas").hidden = si;
   $("#boton3d").setAttribute("aria-pressed", si);
   $("#lectura").hidden = true;
   if (si) pintar3d(); else if (plan) mover();
+  if (si && !costaPedida) { costaPedida = true; fetch("api/costa").then(x => x.json()).then(monte.ponerCosta).catch(() => { costaPedida = false; }); }
   verReloj();
 }
 $("#boton3d").addEventListener("click", () => ver3d(!en3d));

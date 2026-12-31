@@ -149,6 +149,28 @@ def _iso(x):
     return [_iso(v) for v in x] if isinstance(x, list) and x and isinstance(x[0], dict) else x
 
 
+def _costa():
+    """Tierra de la zona entera como anillos [[lat, lon]…]: la misma GSHHG con la que el motor decide qué vara."""
+    import roaring_landmask as rl
+    from shapely import clip_by_rect, wkb
+    oeste, sur, este, norte = -2, 36, 7, 43.5
+    anillos = []
+    for g in wkb.loads(bytes(rl.Shapes.wkb(rl.LandmaskProvider.Gshhg))).geoms:
+        a, b, c, d = g.bounds
+        if c < oeste or a > este or d < sur or b > norte:
+            continue
+        corte = clip_by_rect(g, oeste, sur, este, norte).simplify(0.003)
+        for p in getattr(corte, "geoms", [corte]):
+            if p.geom_type == "Polygon" and p.area > 2e-5:   # islotes de menos de 0,2 km², fuera
+                anillos.append([[round(y, 4), round(x, 4)] for x, y in p.exterior.coords])
+    return anillos
+
+
+@ruta.get("/api/costa")
+def costa():
+    return datos._una_vez(("mapa", "costa"), _costa, 1e9)
+
+
 @ruta.get("/api/mapa/{capa}")
 def ahora(capa: str):
     if capa not in CAPAS:

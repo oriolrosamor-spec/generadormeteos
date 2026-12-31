@@ -7,8 +7,48 @@ function tono(v) {
   return RAMPA[i].map((c, k) => Math.round(c + (RAMPA[i + 1][k] - c) * (f - i)));
 }
 
+/** Nombre, latitud, longitud y si es mar. */
+const LUGARES = [["Mallorca", 39.62, 2.98], ["Ibiza", 38.98, 1.42], ["Formentera", 38.69, 1.46], ["Menorca", 39.97, 4.08], ["Cabrera", 39.14, 2.95],
+  ["València", 39.47, -0.42], ["Dénia", 38.8, 0.02], ["Alacant", 38.38, -0.52], ["Barcelona", 41.42, 2.1], ["Tarragona", 41.15, 1.22],
+  ["Canal de Mallorca", 39.45, 1.8, true], ["Canal de Menorca", 39.86, 3.6, true], ["Canal de Ibiza", 38.8, 0.72, true], ["Mar Balear", 40.4, 2.6, true]];
+const NIVELES = [{ parte: 0.25, ancho: 3, trazo: [] }, { parte: 0.5, ancho: 2.6, trazo: [16, 5] }, { parte: 0.75, ancho: 2.4, trazo: [9, 7] }, { parte: 0.9, ancho: 2.2, trazo: [3, 7] }];
+/** Curvas que encierran el 25, 50, 75 y 90 % de la probabilidad: líneas de [fila, columna, altura]. */
+function curvas({ filas, columnas, valores }) {
+  const orden = Float64Array.from(valores).sort().reverse(), total = orden.reduce((a, v) => a + v, 0); if (!total) return [];
+  return NIVELES.map(({ parte }) => {
+    let suma = 0, k = 0; while (k < orden.length - 1 && (suma += orden[k]) < total * parte) k++;
+    const corte = orden[k] + 1e-6, v = (i, j) => valores[i * columnas + j], vecinos = new Map(), donde = new Map();
+    const cruce = (i, j, a, b) => {
+      const clave = `${i},${j},${a}`, p = v(i, j), q = v(i + a, j + b), f = (corte - p) / (q - p);
+      donde.set(clave, [i + a * f, j + b * f, corte / 1000]); return clave;
+    };
+    const une = (a, b) => { for (const [x, y] of [[a, b], [b, a]]) vecinos.has(x) ? vecinos.get(x).push(y) : vecinos.set(x, [y]); };
+    for (let i = 0; i < filas - 1; i++) for (let j = 0; j < columnas - 1; j++) {
+      const [a, b, c, d] = [v(i, j) > corte, v(i, j + 1) > corte, v(i + 1, j + 1) > corte, v(i + 1, j) > corte], x = [];
+      if (a !== b) x.push(cruce(i, j, 0, 1));
+      if (b !== c) x.push(cruce(i, j + 1, 1, 0));
+      if (c !== d) x.push(cruce(i + 1, j, 0, 1));
+      if (d !== a) x.push(cruce(i, j, 1, 0));
+      if (x.length === 2) une(...x); else if (x.length === 4) { a ? (une(x[0], x[1]), une(x[2], x[3])) : (une(x[0], x[3]), une(x[1], x[2])); }
+    }
+    const lineas = [];
+    for (const inicio of vecinos.keys()) {
+      if (!vecinos.get(inicio)?.length) continue;
+      const l = [donde.get(inicio)]; let aqui = inicio;
+      while (vecinos.get(aqui).length) {
+        const otro = vecinos.get(aqui).pop(), w = vecinos.get(otro); w.splice(w.indexOf(aqui), 1);
+        l.push(donde.get(otro)); aqui = otro;
+      }
+      if (l.length > 8) lineas.push(l);   // las motas sueltas solo ensucian
+    }
+    return { parte, lineas };
+  });
+}
+
 function Monte(lienzo) {
-  let giro = -0.5, alza = 0.75, zoom = 1, datos = null, pendiente = false;
+  let giro = -0.12, alza = 0.62, zoom = 0.6, datos = null, pendiente = false, costa = [];
+  // Hasta dónde se ve alrededor del caso, en lados de su recuadro, y cuánto encoge lo lejano.
+  const LEJOS = 3, FUGA = 0.17;
   const MAR = [173, 211, 240], TIERRA = [226, 219, 200], ALTURA = 0.55;
 
   function repintar() {
@@ -25,11 +65,17 @@ function Monte(lienzo) {
     const tinta = getComputedStyle(document.body).color;
     const [ca, sa, ce, se] = [Math.cos(giro), Math.sin(giro), Math.cos(alza), Math.sin(alza)];
     const escala = Math.min(caja.width / 1.42, (caja.height - 90) / (1.2 * se + ALTURA * ce * 0.7)) * zoom;
-    const cx = caja.width / 2, cy = caja.height / 2 + ALTURA * ce * escala * 0.25;
+    const cx = caja.width / 2, cy = caja.height * 0.56 + ALTURA * ce * escala * 0.25;
     // x al este, y al norte, z arriba; el lado mayor mide 1.
-    const punto = (x, y, z) => [cx + (x * ca - y * sa) * escala, cy - ((x * sa + y * ca) * se + z * ALTURA * ce) * escala];
+    const punto = (x, y, z) => {
+      const f = escala / (1 + FUGA * ((x * sa + y * ca) * ce - z * ALTURA * se));
+      return [cx + (x * ca - y * sa) * f, cy - ((x * sa + y * ca) * se + z * ALTURA * ce) * f];
+    };
     const v = (i, j) => r.valores[Math.max(0, Math.min(n - 1, i)) * m + Math.max(0, Math.min(m - 1, j))] / 1000;
     const px = j => (j - (m - 1) / 2) / lado, py = i => (i - (n - 1) / 2) / lado;
+
+    const plano = (lat, lon) => [px((lon - r.oeste) / (r.este - r.oeste) * m - 0.5), py((lat - r.sur) / (r.norte - r.sur) * n - 0.5)];
+    alrededor(g, plano, punto);
 
     // De lejos a cerca, para que lo próximo tape lo que hay detrás.
     const filas = [...Array(n - 1).keys()], cols = [...Array(m - 1).keys()];
@@ -38,6 +84,7 @@ function Monte(lienzo) {
     const malla = Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => punto(px(j), py(i), v(i, j))));
     for (const i of filas) for (const j of cols) {
       const [a, b, c, d] = [v(i, j), v(i, j + 1), v(i + 1, j + 1), v(i + 1, j)], h = (a + b + c + d) / 4;
+      if (h < 0.004) continue;   // ahí ya están el mar y la costa
       const base = r.tierra[i * m + j] === "1" ? TIERRA : MAR;
       const peso = Math.min(1, h / 0.05), t = tono(h);
       // Luz fija desde el noroeste: es lo que da volumen a la ladera.
@@ -57,7 +104,31 @@ function Monte(lienzo) {
       const i = (lat - r.sur) / (r.norte - r.sur) * n - 0.5, j = (lon - r.oeste) / (r.este - r.oeste) * m - 0.5;
       return { dentro: i >= 0 && j >= 0 && i <= n - 1 && j <= m - 1, x: px(j), y: py(i), z: suave(i, j, alto) };
     };
+    // ¿Lo tapa el relieve? Se camina hacia quien mira y se compara la altura de la vista con la de la ladera.
+    const seVe = (x, y, z) => {
+      for (let s = 0.02; s < 0.9; s += 0.02) {
+        const alto = z + 0.015 + s * se / ce / ALTURA; if (alto > 1) return true;
+        if (suave((y - s * ca) * lado + (n - 1) / 2, (x - s * sa) * lado + (m - 1) / 2, v0) > alto) return false;
+      }
+      return true;
+    };
     const carteles = [];
+    // Curvas de nivel: cuanto más probable lo de dentro, más continuo el trazo. El % es la probabilidad que encierra cada una.
+    for (const { parte, lineas } of curvas(r)) {
+      const camino = new Path2D(), sitios = [];
+      for (const l of lineas) {
+        let antes = false;
+        for (const [i, j, z] of l) {
+          const x = px(j), y = py(i), se_ve = seVe(x, y, z), p = punto(x, y, z + 0.004);
+          if (se_ve) { camino[antes ? "lineTo" : "moveTo"](...p); sitios.push(p); }
+          antes = se_ve;
+        }
+      }
+      const { ancho, trazo } = NIVELES.find(q => q.parte === parte);
+      g.lineCap = "butt"; g.setLineDash(trazo); g.strokeStyle = "#7a2e08b0"; g.lineWidth = ancho + 2; g.stroke(camino); g.strokeStyle = "#fff"; g.lineWidth = ancho; g.stroke(camino); g.setLineDash([]);
+      const sitio = sitios.filter(([x, y]) => carteles.every(c => Math.abs(c.x - x) > 60 || Math.abs(c.y - y) > 24)).sort((a, b) => (a[0] - a[1] * 0.5) - (b[0] - b[1] * 0.5))[0];
+      if (sitio) carteles.push({ texto: `${parte * 100} %`, color: "#fff", tinta: "#16222b", x: sitio[0], y: sitio[1] });
+    }
     for (const z of zonas) {
       // La línea sigue la ladera; fuera de la malla no se dibuja.
       const camino = new Path2D(), sitios = []; let dentro = false;
@@ -66,16 +137,17 @@ function Monte(lienzo) {
         for (let s = 0; s <= 60; s++) {
           const q = situar(a[0] + (b[0] - a[0]) * s / 60, a[1] + (b[1] - a[1]) * s / 60, v0);
           const p = punto(q.x, q.y, q.z + 0.006);
+          if (q.dentro && !seVe(q.x, q.y, q.z)) q.dentro = false;
           if (q.dentro) { camino[dentro ? "lineTo" : "moveTo"](...p); if (s % 10 === 0) sitios.push(p); }
           dentro = q.dentro;
         }
       });
-      const [color, ancho, trazo] = { prioritaria: ["#16222b", 4, []], amplia: ["#16222b", 2, []] }[z.capa] ?? ["#6a4ce2", 3, [9, 6]];
+      const [color, ancho, trazo] = { prioritaria: ["#16222b", 3, []], amplia: ["#16222b", 2, []] }[z.capa] ?? ["#6a4ce2", 3, [9, 6]];
       g.lineCap = "butt"; g.strokeStyle = "#ffffffd0"; g.lineWidth = ancho + 3; g.stroke(camino);
       g.setLineDash(trazo); g.strokeStyle = color; g.lineWidth = ancho; g.stroke(camino); g.setLineDash([]);
       // El nombre va en el borde más cercano a quien mira, sin pisar otro ni salirse.
       const texto = `${z.capa === "iamsar" ? "IAMSAR" : z.nombre} · ${Math.round(z.poc * 100)} %`;
-      const sitio = sitios.filter(([x, y]) => x > 90 && x < caja.width - 90 && y < caja.height - 60 && carteles.every(c => Math.abs(c.x - x) > 150 || Math.abs(c.y - y) > 26)).sort((a, b) => b[1] - a[1])[0];
+      const sitio = sitios.filter(([x, y]) => x > 90 && x < caja.width - 90 && y < caja.height - 60 && carteles.every(c => Math.abs(c.x - x) > 110 || Math.abs(c.y - y) > 26)).sort((a, b) => b[1] - a[1])[0];
       if (sitio) carteles.push({ texto, color, x: sitio[0], y: sitio[1] });
     }
 
@@ -84,11 +156,6 @@ function Monte(lienzo) {
       g.lineWidth = 4; g.strokeStyle = "#fff"; g.strokeText(texto, x, y); g.fillStyle = "#16222b"; g.fillText(texto, x, y);
     };
     const u = situar(...lkp);
-    for (const c of carteles) {
-      g.font = "700 14px system-ui, sans-serif"; const w = g.measureText(c.texto).width + 18;
-      g.beginPath(); g.roundRect(c.x - w / 2, c.y - 12, w, 24, 6); g.fillStyle = c.color; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
-      g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText(c.texto, c.x, c.y + 5);
-    }
     if (u.dentro) {
       const pie = punto(u.x, u.y, u.z), alto = [pie[0], pie[1] - 46];
       g.strokeStyle = "#dc3c3d"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(...pie); g.lineTo(...alto); g.stroke();
@@ -101,6 +168,7 @@ function Monte(lienzo) {
     }
     // Viento (oscuro) y corriente (azul), sobre el mar; los dos apuntan hacia donde empujan.
     let cerca = null;
+    const enTierra = (la, lo) => r.tierra[Math.floor((la - r.sur) / (r.norte - r.sur) * n) * m + Math.floor((lo - r.oeste) / (r.este - r.oeste) * m)] === "1";
     const soplo = (w, q, talla = 1) => {
       const tender = (w, largo, color, aparte) => {
         const l = Math.hypot(...w), sale = talla > 1 ? largo : 0; if (l < 0.05) return;
@@ -117,9 +185,11 @@ function Monte(lienzo) {
     for (const w of vectores ?? []) {
       const q = situar(w.lat, w.lon);
       // En la ladera parecerían trepar: ahí hablan las del centro.
-      if (!q.dentro || q.z > 0.12) continue;
+      if (!q.dentro || q.z > 0.02 || enTierra(w.lat, w.lon)) continue;
+      const pie = punto(q.x, q.y, q.z), bandera = u.dentro && punto(u.x, u.y, u.z);
+      if (bandera && pie[0] > bandera[0] - 150 && pie[0] < bandera[0] + 30 && Math.abs(pie[1] - bandera[1] + 40) < 40) continue;   // no pisa «Última posición»
       soplo(w, q);
-      const pie = punto(q.x, q.y, q.z); if (!cerca || pie[1] > cerca.pie[1]) cerca = { pie };
+      if (!cerca || pie[1] > cerca.pie[1]) cerca = { pie };
     }
     if (cerca) vectores.texto.forEach((x, k) => rotulo(x, cerca.pie[0], cerca.pie[1] + 30 + 18 * k));
     // Centro de la probabilidad: palo discontinuo, punto verde y, en lo alto, lo que empuja ahí.
@@ -136,6 +206,12 @@ function Monte(lienzo) {
     const k = sim || q?.dentro ? -1 : r.valores.indexOf(1000), cima = punto(px(k % m), py(Math.floor(k / m)), 1);
     if (k >= 0) rotulo(`${(r.maximo * 100).toLocaleString("es-ES", { maximumSignificantDigits: 2 })} % por mn²`, cima[0], cima[1] - 12);
 
+    for (const c of carteles) {
+      g.font = "700 14px system-ui, sans-serif"; const w = g.measureText(c.texto).width + 18;
+      g.beginPath(); g.roundRect(c.x - w / 2, c.y - 12, w, 24, 6); g.fillStyle = c.color; g.fill(); g.strokeStyle = c.tinta ?? "#fff"; g.lineWidth = c.tinta ? 1 : 2; g.stroke();
+      g.textAlign = "center"; g.fillStyle = c.tinta ?? "#fff"; g.fillText(c.texto, c.x, c.y + 5);
+    }
+
     // Norte
     const [nx, ny] = [-sa, -ca * se], l = Math.hypot(nx, ny) || 1, o = [caja.width - 46, 52];
     const punta = [o[0] + nx / l * 24, o[1] + ny / l * 24];
@@ -145,6 +221,44 @@ function Monte(lienzo) {
     g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("N", o[0] + nx / l * 38, o[1] + ny / l * 38); g.textBaseline = "alphabetic";
     g.font = "13px system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = tinta;
     g.fillText(sim?.nota ?? ("Arrastra para girar, rueda para acercar. La altura es relativa al máximo de este horizonte."), 12, caja.height - 14, caja.width - 24);
+  }
+
+  /** Mar, costa plana, cuadrícula de medio grado y nombres: dice dónde está el caso. */
+  function alrededor(g, plano, punto) {
+    const relleno = (puntos, color, borde) => {
+      g.beginPath(); for (const [x, y] of puntos) g.lineTo(...punto(x, y, 0)); g.closePath(); g.fillStyle = color; g.fill();
+      if (borde) { g.strokeStyle = borde; g.lineWidth = 1; g.stroke(); }
+    };
+    const orilla = Array.from({ length: 73 }, (_, k) => [LEJOS * Math.cos(k * Math.PI / 36), LEJOS * Math.sin(k * Math.PI / 36)]);
+    relleno(orilla, `rgb(${MAR})`);
+    g.save(); g.beginPath(); for (const [x, y] of orilla) g.lineTo(...punto(x, y, 0)); g.clip();
+    g.strokeStyle = "#ffffff80"; g.lineWidth = 1;
+    // Fuera de ±LEJOS no se proyecta nada: detrás de quien mira, la perspectiva se daría la vuelta.
+    const recta = (a, b) => { const l = recortar([plano(...a), plano(...b)], false); if (l.length > 1) { g.beginPath(); for (const [x, y] of l) g.lineTo(...punto(x, y, 0)); g.stroke(); } };
+    for (let q = 36; q <= 43.5; q += 0.5) recta([q, -2], [q, 7]);
+    for (let q = -2; q <= 7; q += 0.5) recta([36, q], [43.5, q]);
+    for (const anillo of costa) { const l = recortar(anillo.map(p => plano(...p)), true); if (l.length > 2) relleno(l, `rgb(${TIERRA})`, "#8b8468"); }
+    g.restore();
+    for (const [texto, lat, lon, mar] of LUGARES) {
+      const [x, y] = plano(lat, lon); if (Math.hypot(x, y) > LEJOS * 0.95) continue;
+      g.font = mar ? "italic 14px system-ui, sans-serif" : "600 14px system-ui, sans-serif"; g.textAlign = "center";
+      g.lineWidth = 3; g.strokeStyle = mar ? `rgb(${MAR})` : `rgb(${TIERRA})`; g.fillStyle = mar ? "#1d4f86" : "#4a4430";
+      const p = punto(x, y, 0); g.strokeText(texto, ...p); g.fillText(texto, ...p);
+    }
+  }
+  /** Recorta una línea o un anillo al cuadrado de ±LEJOS. */
+  function recortar(puntos, cerrado) {
+    for (const [eje, signo] of [[0, 1], [0, -1], [1, 1], [1, -1]]) {
+      const dentro = p => p[eje] * signo <= LEJOS, sale = [];
+      for (let k = cerrado ? 0 : 1; k < puntos.length; k++) {
+        const a = puntos[(k || puntos.length) - 1], b = puntos[k], f = (signo * LEJOS - a[eje]) / (b[eje] - a[eje]);
+        if (!cerrado && k === 1 && dentro(a)) sale.push(a);
+        if (dentro(a) !== dentro(b)) sale.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+        if (dentro(b)) sale.push(b);
+      }
+      puntos = sale; if (!puntos.length) break;
+    }
+    return puntos;
   }
 
   /** El barco perdido mientras abre camino. Las unidades de búsqueda solo se ven en el mapa: en 3D confunden. `situar` da el punto del relieve bajo una posición. */
@@ -172,7 +286,7 @@ function Monte(lienzo) {
   }
 
   const mover = (dx, dy) => { giro += dx; alza = Math.max(0.25, Math.min(1.5, alza + dy)); repintar(); };
-  const acercar = f => { zoom = Math.max(0.6, Math.min(4, zoom * f)); repintar(); };
+  const acercar = f => { zoom = Math.max(0.3, Math.min(4, zoom * f)); repintar(); };
   const dedos = new Map();
   lienzo.addEventListener("pointerdown", e => { lienzo.setPointerCapture(e.pointerId); dedos.set(e.pointerId, e); });
   lienzo.addEventListener("pointermove", e => {
@@ -194,6 +308,7 @@ function Monte(lienzo) {
   new ResizeObserver(repintar).observe(lienzo);
   return {
     acercar,
+    ponerCosta(anillos) { costa = anillos; repintar(); },
     pintar(h, lkp, visibles, sim, vectores) {
       datos = { vectores, r: sim?.r ?? h.relieve, sim, lkp, zonas: sim?.sinZonas ? [] : h.zonas.filter(z => visibles.has(z.capa)) };
       repintar();
