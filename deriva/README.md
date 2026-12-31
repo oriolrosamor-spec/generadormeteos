@@ -44,7 +44,11 @@ servidor de [SOCIB](https://thredds.socib.es). No hace falta cuenta:
   Donde y cuando hay medida, manda ella; después, su media y su giro inercial de las últimas 36 h, que pierden peso frente
   al modelo (un 63 % en 24 h). En el semáforo se puede poner en duda (corrige la mitad) o descartar. Si falla, se sigue sin él.
 
-Cubren más o menos los últimos 6 días y los horizontes de hasta 10 días. Si la descarga falla, da error:
+Lo de los últimos 6 días sale de las pasadas, con horizontes de hasta 10 días. Lo anterior sale solo del archivo, hacia delante y hacia
+atrás: viento de AROME, ARPEGE y ECMWF desde finales de 2023, mayo de 2023 y enero de 2024, y de su reanálisis ERA5 desde 1940; corriente de SMOC desde
+finales de 2021 y de SOCIB, por días, desde 2013. Si un día falta la pasada de SOCIB, sale de la previsión de una o dos antes; con tres seguidas entra SMOC.
+En el archivo no hay previsiones, sino la mejor estimación de cada hora: un caso antiguo sale mejor de lo que habría salido aquel día.
+`deriva/vigilancia.py` (y el desplegable de encima de «Calcular») dice qué ha llegado y qué va con retraso. Si la descarga falla, da error:
 nunca calcula en silencio sin viento. Al servidor de datos se le pide un recuadro de varios grados, no la
 posición del caso.
 
@@ -170,8 +174,13 @@ buscado; g) informe final; h) valorar funciones nuevas.
 Disponibilidad en 2026, según los archivos (dice si el dato existe, no si llegó a su hora): corriente de SOCIB, 362 de 365 días (faltan el
 4 de junio, el 20 de julio y el 22 de diciembre); fichero del radar de Ibiza, prácticamente todas las horas (sin mirar cuánta zona cubre cada una);
 viento en boya, 99 % de las horas en Bahía de Palma, 84 % en Canal de Ibiza, 38 % en Sóller y 30 % en Porto Colom. De 188 pasadas
-de viento desde el 28 de septiembre faltan una de AROME, una de ECMWF y ninguna de ARPEGE. Por hacer: si falta un día de SOCIB dentro del caso, hoy se pierde
-SOCIB entero y entra SMOC; debería seguir con la pasada del día anterior. Y los datos automáticos solo llegan a 6 días atrás.
+de viento desde el 28 de septiembre faltan una de AROME, una de ECMWF y ninguna de ARPEGE. La corriente de SOCIB
+llega a las 7,9 h de su día (el 90 % antes de 9,9); en el catálogo no hay ficheros nuevos del 25 de marzo al 9 de abril, o se rehicieron después. SMOC
+estuvo 4 días sin pasada en octubre. El radar mide el 61 % de las horas. En la zona del CCS Palma, AROME cubre el 97 % del mar, SOCIB el 99 %,
+SAPO el 45 %, el radar el 3 % y las boyas, a 60 mn, el 56 %; los demás modelos, todo. Ver `validacion/d1_puntualidad.py`, `d2_cobertura.py` y `d3_informe.py`.
+
+Fuentes por añadir: de Puertos del Estado se abren sin clave las corrientes costeras de Palma, Ibiza y Mahón (300-600 m, 72 h, desde 2022) y la ola
+de Baleares (desde 2018); su viento HARMONIE pide usuario. MEDSEA y las observaciones de Copernicus Marine piden cuenta gratuita.
 
 ## Valores por revisar
 

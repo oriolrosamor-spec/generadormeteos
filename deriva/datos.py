@@ -1,7 +1,7 @@
 """Viento y corriente automáticos: SOCIB y el archivo público de Open-Meteo (CC BY 4.0).
 
 Se pide siempre un recuadro de grados enteros alrededor de la zona, nunca la posición
-del caso. El archivo guarda más o menos la última semana.
+del caso. Lo de los últimos días sale de las pasadas; lo anterior, del archivo (ver `ARCHIVO_DIAS`).
 """
 import json
 import threading
@@ -16,6 +16,8 @@ from .caso import Conjunto
 from .geo import KT
 
 RAIZ = "https://openmeteo.s3.amazonaws.com/data_spatial/"
+RAIZ_ARCHIVO = "https://openmeteo.s3.amazonaws.com/data/"
+ARCHIVO_DIAS = 6  # las pasadas se guardan una semana larga; lo más antiguo está en el archivo, ya sin pasadas
 HORA = timedelta(hours=1)
 VIENTO = ("wind_u_component_10m", "wind_v_component_10m")
 CORRIENTE = ("ocean_u_current", "ocean_v_current")
@@ -37,12 +39,15 @@ class Modelo:
     ciclo_h: int       # cada cuánto hay pasada
     paso_h: int        # cada cuánto hay dato
     margen: int        # grados alrededor del caso
+    trozo_h: int       # horas de cada fichero del archivo
 
 
-AROME = Modelo("meteofrance_arome_france0025", "AROME 2,5 km (Météo-France)", 37.5, -12, 0.025, 717, 1121, 3, 1, 2)
-ECMWF = Modelo("ecmwf_ifs025", "ECMWF IFS 0,25°", -90, -180, 0.25, 721, 1440, 6, 3, 4)
-ARPEGE = Modelo("meteofrance_arpege_europe", "ARPEGE 0,1° (Météo-France)", 20, -32, 0.1, 521, 741, 6, 1, 3)
-SMOC = Modelo("meteofrance_currents", "SMOC 1/12° (Copernicus/Mercator)", -80, -180, 1 / 12, 2041, 4320, 24, 1, 4)
+AROME = Modelo("meteofrance_arome_france0025", "AROME 2,5 km (Météo-France)", 37.5, -12, 0.025, 717, 1121, 3, 1, 2, 108)
+ECMWF = Modelo("ecmwf_ifs025", "ECMWF IFS 0,25°", -90, -180, 0.25, 721, 1440, 6, 3, 4, 312)
+ARPEGE = Modelo("meteofrance_arpege_europe", "ARPEGE 0,1° (Météo-France)", 20, -32, 0.1, 521, 741, 6, 1, 3, 186)
+SMOC = Modelo("meteofrance_currents", "SMOC 1/12° (Copernicus/Mercator)", -80, -180, 1 / 12, 2041, 4320, 24, 1, 4, 360)
+# Reanálisis del mismo centro y en la misma malla que ECMWF: lo releva antes de 2024, donde el archivo no llega.
+ERA5 = Modelo("copernicus_era5", "ERA5 0,25° (Copernicus/ECMWF)", -90, -180, 0.25, 721, 1440, 24, 1, 4, 504)
 
 
 @dataclass(frozen=True)
@@ -339,16 +344,67 @@ def _caja(modelo, lat, lon):
     return (*tramo(lat, modelo.sur, modelo.filas), *tramo(lon, modelo.oeste, modelo.columnas))
 
 
+def _ahora():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _banda(modelo, variable, t, n, filas, columnas):
+    """[lat, lon, hora] en nudos: `n` horas del archivo desde `t`, todas del mismo fichero."""
+    from omfiles import OmFileReader
+    if modelo is ERA5 and t.year <= 2021:
+        trozo, inicio = f"year_{t.year}", datetime(t.year, 1, 1)
+    else:
+        k = (t - datetime(1970, 1, 1)) // (modelo.trozo_h * HORA)
+        trozo, inicio = f"chunk_{k}", datetime(1970, 1, 1) + k * modelo.trozo_h * HORA
+    url = f"{RAIZ_ARCHIVO}{modelo.clave}/{variable}/{trozo}.om"
+    raiz, a = OmFileReader.from_fsspec(_fichero(url), url), (t - inicio) // (modelo.paso_h * HORA)
+    if len(raiz.shape) == 3:
+        m = raiz[filas[0]:filas[1], columnas[0]:columnas[1], a:a + n]
+    else:  # los primeros años, con la malla en una sola dimensión
+        m = np.stack([raiz[i * modelo.columnas + columnas[0]:i * modelo.columnas + columnas[1], a:a + n] for i in range(*filas)])
+    return m.astype("float32") / KT
+
+
+def _archivo(modelo, variables, tiempos, caja, hilos):
+    """[(pasada, hora, [variable, lat, lon])] de horas antiguas. Lo que el archivo no tiene no sale."""
+    clave = "archivo", modelo.clave, variables, tuple(tiempos), caja
+    with _candado:
+        if clave in _memoria:
+            return _memoria[clave]
+    fichero = lambda t: ((t - datetime(1970, 1, 1)) // (modelo.trozo_h * HORA), t.year if modelo is ERA5 else 0)
+    tramos = {}
+    for t in tiempos:
+        tramos.setdefault(fichero(t), []).append(t)
+    i0, i1, j0, j1 = caja
+    bandas = [(i, min(i + 12, i1)) for i in range(i0, i1, 12)]
+    salida = []
+    pedidos = {f: {v: [hilos.submit(_banda, modelo, v, ts[0], len(ts), b, (j0, j1)) for b in bandas] for v in dict.fromkeys(variables)}
+               for f, ts in tramos.items()}
+    for f, ts in tramos.items():
+        try:
+            leidas = {v: np.concatenate([x.result() for x in xs]) for v, xs in pedidos[f].items()}
+        except OSError:
+            continue
+        m = np.stack([leidas[v] for v in variables])
+        salida += [(t, t, m[..., k]) for k, t in enumerate(ts) if np.isfinite(m[..., k]).any()]
+    with _candado:
+        _memoria[clave] = salida
+    return salida
+
+
 def descargar(modelo, variables, t0, t1, lat, lon, hilos):
-    """Campo entre t0 y t1. En lo ya pasado, cada hora sale de la pasada más próxima."""
+    """Campo entre t0 y t1. En lo ya pasado, cada hora sale de la pasada más próxima o, si es antigua, del archivo."""
     caja = _caja(modelo, lat, lon)
     if caja[1] - caja[0] < 2 or caja[3] - caja[2] < 2:
         return None
-    ultima, validos = _ultima(modelo)
     paso, ciclo = modelo.paso_h * HORA, modelo.ciclo_h * HORA
     epoca = datetime(2020, 1, 1)
     t = epoca + (t0 - epoca) // paso * paso
-    pedidos = []
+    pedidos, viejas = [], []
+    while t < t1 + paso and t < _ahora() - ARCHIVO_DIAS * 24 * HORA:
+        viejas.append(t)
+        t += paso
+    ultima, validos = _ultima(modelo) if t < t1 + paso else (None, ())
     while t < t1 + paso:
         pasada = min(epoca + (t - epoca) // ciclo * ciclo, ultima)
         if pasada < ultima or t in validos:
@@ -360,8 +416,9 @@ def descargar(modelo, variables, t0, t1, lat, lon, hilos):
             return _recorte(modelo, *pedido, variables, caja)
         except OSError:
             return None
+    antiguos = _archivo(modelo, variables, viejas, caja, hilos) if viejas else []
     trozos = list(hilos.map(uno, pedidos))
-    buenos = [(p, t, m) for (p, t), m in zip(pedidos, trozos) if m is not None]
+    buenos = antiguos + [(p, t, m) for (p, t), m in zip(pedidos, trozos) if m is not None]
     if not buenos:
         return None
     tiempos = tuple(t for _, t, _ in buenos)
@@ -412,14 +469,15 @@ def _ejes(url, *nombres):
     return ejes
 
 
-def _wmop_dia(dia, lat, lon, pasos):
-    """(tiempos, lats, lons, [hora, 2, lat, lon] en nudos) de la pasada de un día."""
-    clave = ("wmop", dia, np.floor(lat), np.floor(lon), pasos)
+def _wmop_dia(dia, lat, lon, desde, hasta):
+    """(tiempos, lats, lons, [hora, 2, lat, lon] en nudos) de la pasada de un día, entre dos de sus 25 pasos de 3 h."""
+    pasos = hasta - desde
+    clave = ("wmop", dia, np.floor(lat), np.floor(lon), desde, hasta)
     with _candado:
         if clave in _memoria:
             return _memoria[clave]
     url = f"{WMOP_RAIZ}{dia:%Y/%m}/roms_wmop_surface_{dia:%Y%m%d}.nc"
-    s, lats, lons = _opendap(url, (f"ocean_time[0:1:{pasos - 1}]", (pasos,), ">f8"),
+    s, lats, lons = _opendap(url, (f"ocean_time[{desde}:1:{hasta - 1}]", (pasos,), ">f8"),
                              ("lat_uv", (539,), ">f8"), ("lon_uv", (631,), ">f8"))
 
     def tramo(eje, valor):
@@ -431,7 +489,7 @@ def _wmop_dia(dia, lat, lon, pasos):
     if not i or not j:
         raise SinDatos(f"{WMOP} no cubre esta zona")
     forma = (pasos, i[1] - i[0] + 1, j[1] - j[0] + 1)
-    corte = f"[0:1:{pasos - 1}][{i[0]}:1:{i[1]}][{j[0]}:1:{j[1]}]"
+    corte = f"[{desde}:1:{hasta - 1}][{i[0]}:1:{i[1]}][{j[0]}:1:{j[1]}]"
     uv = np.stack(_opendap(url, *((f"{c}.{c}{corte}", forma, ">f4") for c in "uv")), 1).astype("float32") / KT
     valor = ([WMOP_EPOCA + timedelta(seconds=float(x)) for x in s], lats[i[0]:i[1] + 1], lons[j[0]:j[1] + 1], uv)
     with _candado:
@@ -440,19 +498,27 @@ def _wmop_dia(dia, lat, lon, pasos):
 
 
 def descargar_wmop(t0, t1, lat, lon, hilos):
-    """Corriente de SOCIB. Cada día pasado sale de su propia pasada; lo demás, de la última."""
-    dia = lambda t: datetime(t.year, t.month, t.day)
-    ultima, final = dia(datetime.now(timezone.utc).replace(tzinfo=None)), None
-    for _ in range(2):  # la de hoy sale a media mañana
+    """Corriente de SOCIB. Cada día pasado sale de su propia pasada y, si falta, de la previsión de una o dos antes."""
+    dia, un_dia = lambda t: datetime(t.year, t.month, t.day), timedelta(days=1)
+    ultima, final = dia(min(_ahora(), t1)), None
+    for _ in range(3):  # la de hoy sale a media mañana y algunos días no hay
         try:
-            final = _wmop_dia(ultima, lat, lon, 25)
+            final = _wmop_dia(ultima, lat, lon, 0, 25)
             break
         except OSError:
-            ultima -= timedelta(days=1)
+            ultima -= un_dia
     if final is None:
         return None
-    dias = [dia(t0) + timedelta(days=k) for k in range((ultima - dia(t0)).days)]
-    partes = [*hilos.map(lambda d: _wmop_dia(d, lat, lon, 8), dias), final]
+
+    def pasado(d):
+        for k in range(3):
+            try:
+                return _wmop_dia(d - k * un_dia, lat, lon, 8 * k, 8 * k + 8)
+            except OSError:
+                if k == 2:
+                    raise
+    dias = [dia(t0) + k * un_dia for k in range((ultima - dia(t0)).days)]
+    partes = [*hilos.map(pasado, dias), final]
     tiempos = tuple(t for p in partes for t in p[0])
     if max(b - a for a, b in zip(tiempos, tiempos[1:])) > 6 * HORA:
         return None
@@ -482,8 +548,6 @@ def completar(caso):
 def bajar(caso):
     """{magnitud: {clave: Campo o None}} de lo que falte en el caso, y lo que midan el radar y las boyas si están cerca."""
     t0, t1 = _ventana(caso)
-    if t0 < datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=6):
-        raise SinDatos("Los datos automáticos solo llegan a los últimos 6 días: pon viento y corriente a mano")
     faltan = [m for m in FUENTES if getattr(caso, m) is None]
     variables = {"viento": VIENTO, "corriente": CORRIENTE}
     # Dos niveles de hilos: uno por modelo y otro, común, por fichero.
@@ -507,7 +571,18 @@ def bajar(caso):
             desde = t0 - previas * HORA
             if modelo is None:
                 return modelos.submit(wmop, desde)
+            if modelo is ECMWF and magnitud == "viento":
+                return modelos.submit(ecmwf, desde)
             return modelos.submit(descargar, modelo, variables[magnitud], desde, t1, caso.lat, caso.lon, hilos)
+
+        def ecmwf(desde):
+            """Antes de 2024 no hay archivo de su previsión: sirve su reanálisis."""
+            try:
+                campo = descargar(ECMWF, VIENTO, desde, t1, caso.lat, caso.lon, hilos)
+            except OSError:
+                campo = None
+            return campo or (descargar(ERA5, VIENTO, desde, t1, caso.lat, caso.lon, hilos)
+                             if t1 < _ahora() - ARCHIVO_DIAS * 24 * HORA else None)
         pedidos = {m: {k: pedir(m, x) for k, x in FUENTES[m].items()} for m in faltan}
 
         observados = {}
@@ -554,7 +629,7 @@ def preparar(caso, combinar=False, experiencia=None):
         # Manda la experiencia y, a igualdad, el orden de FUENTES.
         orden = sorted((k for k in valen if valen[k].cubre(t0)), key=lambda k: -peso(k))
         if not orden:
-            raise SinDatos(f"No se han podido bajar los datos de {magnitud}. Ponlos a mano o inténtalo otra vez")
+            raise SinDatos(f"No hay datos automáticos de {magnitud} para esa zona y esas fechas. Ponlos a mano o inténtalo otra vez")
         largos = [k for k in LARGOS[magnitud] if k in orden and valen[k].cubre(t1)]
         largo = largos[0] if largos else None
 

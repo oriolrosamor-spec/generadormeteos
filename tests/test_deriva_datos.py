@@ -2,6 +2,7 @@
 import importlib.util
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -14,7 +15,7 @@ if importlib.util.find_spec("opendrift") is None:
 
 import numpy as np
 
-from deriva import Ajustes, Caso, Serie, calcular, datos, iamsar, montecarlo, semaforo
+from deriva import Ajustes, Caso, Serie, calcular, datos, iamsar, montecarlo, semaforo, vigilancia
 from deriva.geo import a_plano
 
 HORA = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
@@ -196,8 +197,65 @@ class Completar(unittest.TestCase):
         self.assertIn("24 mn por la corriente", " ".join(s["textos"]))
 
     def test_caso_antiguo(self):
-        with self.assertRaisesRegex(datos.SinDatos, "6 días"):
-            datos.completar(Caso(LAT, LON, HORA - timedelta(days=20), ajustes=MEDIO))
+        """Un caso de hace un mes sale entero del archivo, sin preguntar por la última pasada."""
+        t0 = datos._ahora().replace(minute=0, second=0, microsecond=0) - timedelta(days=30)
+        pedidas = []
+
+        def banda(modelo, variable, t, n, filas, columnas):
+            pedidas.append((t, n))
+            m = np.full((filas[1] - filas[0], columnas[1] - columnas[0], n), 5.0)
+            m[..., [k for k in range(n) if t + timedelta(hours=k) == t0 + timedelta(hours=2)]] = np.nan  # una hora sin dato
+            return m
+        with mock.patch.object(datos, "_banda", banda), mock.patch.object(datos, "_ultima", side_effect=AssertionError), \
+                mock.patch.dict(datos._memoria, clear=True), ThreadPoolExecutor(4) as hilos:
+            c = datos.descargar(datos.AROME, datos.VIENTO, t0, t0 + timedelta(hours=130), LAT, LON, hilos)
+        self.assertTrue(c.cubre(t0) and c.cubre(t0 + timedelta(hours=130)))
+        self.assertNotIn(t0 + timedelta(hours=2), c.tiempos)
+        self.assertGreater(len({t for t, _ in pedidas}), 1)  # de dos ficheros
+        self.assertTrue((c.u == 5).all() and (np.diff(c.lats) > 0).all())
+
+    def test_a_caballo_entre_el_archivo_y_las_pasadas(self):
+        corte = datos._ahora().replace(minute=0, second=0, microsecond=0) - timedelta(days=datos.ARCHIVO_DIAS)
+        t0, t1 = corte - timedelta(hours=5), corte + timedelta(hours=5)
+        with mock.patch.object(datos, "_banda", lambda m, v, t, n, f, c: np.ones((f[1] - f[0], c[1] - c[0], n))), \
+                mock.patch.object(datos, "_ultima", lambda m: (datos._ahora(), frozenset())), \
+                mock.patch.object(datos, "_recorte", lambda m, p, t, v, c: np.full((2, c[1] - c[0], c[3] - c[2]), 2.0)), \
+                mock.patch.dict(datos._memoria, clear=True), ThreadPoolExecutor(4) as hilos:
+            c = datos.descargar(datos.AROME, datos.VIENTO, t0, t1, LAT, LON, hilos)
+        self.assertEqual({b - a for a, b in zip(c.tiempos, c.tiempos[1:])}, {timedelta(hours=1)})
+        self.assertEqual((c.u[0, 0, 0], c.u[-1, 0, 0]), (1, 2))
+
+    def test_antes_de_2024_manda_el_reanalisis(self):
+        viejo, w = Caso(LAT, LON, HORA - timedelta(days=2000), ajustes=MEDIO), campo(lambda *_: 1, lambda *_: 0)
+        w = replace(w, tiempos=tuple(t - timedelta(days=2000) for t in w.tiempos))
+        caso, _ = self.con({(datos.ERA5.clave, datos.VIENTO): replace(w, nombre="ERA5"), (datos.SMOC.clave, datos.CORRIENTE): w}, viejo)
+        self.assertEqual(caso.viento.nombre, "ERA5")
+        with self.assertRaisesRegex(datos.SinDatos, "viento para esa zona y esas fechas"):
+            self.con({}, viejo)
+
+    def socib(self, faltan, t0, t1):
+        """SOCIB con días sin pasada. La velocidad de cada hora es el día de la pasada de la que sale."""
+        def dia(d, lat, lon, desde, hasta):
+            if d in faltan:
+                raise OSError("404")
+            ejes = np.linspace(38, 41, 4), np.linspace(1, 4, 4)
+            return [d + timedelta(hours=3 * k) for k in range(desde, hasta)], *ejes, np.full((hasta - desde, 2, 4, 4), d.toordinal(), "float32")
+        with mock.patch.object(datos, "_wmop_dia", dia), ThreadPoolExecutor(4) as hilos:
+            return datos.descargar_wmop(t0, t1, LAT, LON, hilos)
+
+    def test_un_dia_sin_socib_sale_de_la_pasada_anterior(self):
+        d = datetime(2026, 6, 4)
+        un = timedelta(days=1)
+        t0, t1 = d - un + timedelta(hours=10), d + un + timedelta(hours=10)
+        c = self.socib({d}, t0, t1)
+        self.assertEqual({b - a for a, b in zip(c.tiempos, c.tiempos[1:])}, {timedelta(hours=3)})
+        self.assertEqual(c.u[c.tiempos.index(d + timedelta(hours=12)), 0, 0], (d - un).toordinal())
+        self.assertEqual(c.u[c.tiempos.index(d + un), 0, 0], (d + un).toordinal())
+        self.assertEqual(self.socib({d - un, d}, t0, t1).u[0, 0, 0], (d - 2 * un).toordinal())
+        self.assertTrue(self.socib({d + un}, t0, t1).cubre(t1))           # falta el último día
+        with self.assertRaises(OSError):                                  # tres seguidos: entra SMOC
+            self.socib({d - 3 * un, d - 2 * un, d - un}, t0, t1)
+        self.assertIsNone(self.socib({d - un, d, d + un}, t0, t1))
 
     def test_no_se_pide_la_posicion(self):
         cajas = {datos._caja(datos.SMOC, la, lo) for la in (39.01, 39.5, 39.99) for lo in (2.01, 2.99)}
@@ -356,6 +414,30 @@ class BoyasFijas(unittest.TestCase):
             self.assertIsNone(datos._boya_leer("x", T0 - timedelta(hours=1), T0))
         self.assertAlmostEqual(viento[T0].imag, -5 / datos.KT * np.log(5e4) / np.log(1e4), places=6)
         self.assertAlmostEqual(viento[T0].real, 0, places=6)
+
+
+
+class Vigilancia(unittest.TestCase):
+    def estado(self, **respuestas):
+        """Todas las fuentes recién salidas menos las que se digan: horas de edad, None (sin datos) o una excepción."""
+        def leer(clave):
+            r = respuestas.get(clave, 1)
+            if isinstance(r, Exception):
+                raise r
+            return None if r is None else (datos._ahora() - timedelta(hours=r), None)
+        fuentes = tuple((k, m, n, lambda k=k: leer(k)) for k, m, n, _ in vigilancia.FUENTES)
+        with mock.patch.object(vigilancia, "FUENTES", fuentes), mock.patch.dict(vigilancia._guardado, clear=True):
+            e = vigilancia.estado()
+        return {f["clave"]: f["luz"] for f in e["fuentes"]}, e["faltan"]
+
+    def test_luces(self):
+        luces, faltan = self.estado()
+        self.assertEqual((set(luces.values()), faltan), ({"buena"}, []))
+        luces, faltan = self.estado(socib=50, smoc=OSError(), arome=None)
+        self.assertEqual((luces["socib"], luces["smoc"], luces["arome"], faltan), ("regular", "mala", "mala", []))
+
+    def test_avisa_si_no_queda_ningun_modelo(self):
+        self.assertEqual(self.estado(socib=OSError(), smoc=OSError(), ecmwf=OSError(), sapo=None, mfwam=None)[1], ["corriente", "ola"])
 
 
 if __name__ == "__main__":

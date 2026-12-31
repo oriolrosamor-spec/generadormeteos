@@ -82,7 +82,7 @@ def valorar(caso, campos, experiencia=None):
             continue
         for clave, campo in todos.items():
             modelo, nota = FUENTES[magnitud][clave], experiencia.get(clave, "normal")
-            ficha = {"magnitud": magnitud, "clave": clave, "nombre": modelo.nombre if modelo else WMOP, "experiencia": nota,
+            ficha = {"magnitud": magnitud, "clave": clave, "nombre": campo.nombre if campo else modelo.nombre if modelo else WMOP, "experiencia": nota,
                      "usada": campo is not None and _usa(getattr(caso, magnitud), campo)}
             salida.append(ficha)
             if campo is None or not campo.cubre(t0):

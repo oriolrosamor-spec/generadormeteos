@@ -20,6 +20,7 @@ from ..gpx import gpx
 from ..motor import calcular, corrientes, flechas
 from ..objetos import NOMBRES, tabla
 from ..semaforo import sugerir, valorar
+from ..vigilancia import estado
 from .acciones import ruta as ruta_acciones
 from .informes import ruta as ruta_informes
 from .plan import ruta
@@ -109,6 +110,14 @@ def objetos():
 def posicion(texto: str):
     lat, lon = leer_posicion(texto)
     return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon)}
+
+
+@app.get("/api/estado")
+def estado_de_los_datos():
+    iso = lambda t: t and t.isoformat() + "Z"
+    e = estado()
+    return {"mirado": iso(e["mirado"]), "faltan": e["faltan"],
+            "fuentes": [{**f, "ultima": iso(f["ultima"]), "hasta": iso(f["hasta"])} for f in e["fuentes"]]}
 
 
 def _etiqueta(signo, horas):

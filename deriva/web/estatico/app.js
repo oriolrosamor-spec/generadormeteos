@@ -159,6 +159,24 @@ function leerCaso() {
 /* ---------- Semáforo de fuentes ---------- */
 const NOTAS = { fiable: "Fiable", normal: "Sin opinión", dudosa: "Dudosa", no_usar: "No usar" };
 const LUZ = { buena: "●", regular: "▲", mala: "■" };
+const luzDe = l => nodo("b", `${LUZ[l]} ${l[0].toUpperCase()}${l.slice(1)}`, "luz " + l);
+async function pintarEstado() {
+  const cabeza = $("#estado-resumen");
+  try {
+    const r = await fetch("/api/estado");
+    if (!r.ok) throw new Error(r.status);
+    const { fuentes, faltan } = await r.json(), tarde = fuentes.filter(f => f.luz !== "buena").length;
+    cabeza.replaceChildren(luzDe(faltan.length ? "mala" : tarde ? "regular" : "buena"),
+      faltan.length ? ` Sin datos de ${faltan.join(" ni de ")}: ponlos a mano` : tarde ? ` Datos disponibles; ${tarde} de ${fuentes.length} fuentes con retraso o sin respuesta` : " Todos los datos al día");
+    $("#estado-lista").replaceChildren(...fuentes.map(f => {
+      const d = nodo("div", null, "fuente"), cab = nodo("p");
+      cab.append(luzDe(f.luz), ` ${f.magnitud} · ${f.nombre}`);
+      d.append(cab, nodo("small", f.motivo + (f.hasta ? ` · llega al ${f.hasta.slice(8, 10)}/${f.hasta.slice(5, 7)} ${f.hasta.slice(11, 16)} UTC` : "")));
+      return d;
+    }));
+  } catch { cabeza.textContent = "Datos: no se ha podido comprobar su estado"; }
+}
+pintarEstado(); setInterval(pintarEstado, 15 * 60 * 1000);
 let experiencia = {};
 try {
   const guardada = Object.entries(JSON.parse(localStorage.getItem("deriva-fuentes")) ?? {});
