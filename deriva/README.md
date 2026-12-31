@@ -64,8 +64,9 @@ el punto de la ruta en que pudo ocurrir.
 
 - **Monte Carlo** (OpenDrift, modelo Leeway): mapa de probabilidad, zona prioritaria (50 %) y amplia (90 %).
   Tiene en cuenta la costa.
-- **IAMSAR**: dátums a ambos lados del viento y E = √(De² + X² + Y²), como el Manual SAR.
-  Con `formula_error="sarmap"`, E = De + X. No tiene en cuenta la costa.
+- **IAMSAR**: dátums a ambos lados del viento y E = √(De² + X² + Y²), como el Manual SAR. De es 1/8 de la deriva o
+  0,3 nudos por hora (`error_corriente_kt`), lo mayor: con 1/8 a secas, el área dejaba fuera el 95 % de las [boyas reales](validacion/README.md).
+  Con `formula_error="sarmap"`, E = De + X, sin ese mínimo, como el programa. No tiene en cuenta la costa.
 
 ## Ajustes de SARMAP
 
@@ -131,7 +132,7 @@ El reparto no adelanta las franjas para seguir la deriva, ni tiene en cuenta la 
 3. SAR REPORT.
 4. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
 
-Pendientes, por la validación con boyas: error del área IAMSAR y radar HF de Ibiza. También casos de hasta 10 días con animación cada
+Pendiente, por la validación con boyas: radar HF de Ibiza. También casos de hasta 10 días con animación cada
 15 o 20 minutos, corriente de arrastre calculada con el viento de
 48 h, dos lugares de siniestro en un mismo caso, wet/dry y escenario aeronáutico.
 

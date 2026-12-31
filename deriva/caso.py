@@ -136,7 +136,7 @@ class Ajustes:
     error_corriente_kt: float = 0.3
     # Área IAMSAR
     formula_error: str = "manual"          # "manual" (cuadrática) o "sarmap" (suma)
-    error_deriva: float = 0.125            # fracción de la deriva; 1/8 a 1/3
+    error_deriva: float = 0.125            # fracción de la deriva; 1/8 a 1/3. En "manual", como poco error_corriente_kt por hora
     error_medio_mn: float = 0.1            # Y, navegación de la unidad de búsqueda
     num_busqueda: int = 1
     factor_seguridad: float | None = None  # si se da, manda sobre `num_busqueda`

@@ -99,7 +99,8 @@ class Resultado:
                 lineas.append(f"  En la costa: {h.varadas:.0%}")
         formula = "E = √(De²+X²+Y²), Manual SAR II" if a.formula_error == "manual" else "E = De + X, SARMAP"
         if "iamsar" in a.metodos and not self.caso.es_derrota:
-            lineas.append(f"\nÁrea IAMSAR: {formula} · factor de seguridad {a.fs:g} · error de deriva {a.error_deriva:.1%}")
+            lineas.append(f"\nÁrea IAMSAR: {formula} · factor de seguridad {a.fs:g} · error de deriva {a.error_deriva:.1%}"
+                          + (f", mínimo {a.error_corriente_kt:g} kt por hora" if a.formula_error == "manual" else ""))
         return "\n".join(lineas + [f"AVISO: {x}" for x in self.avisos])
 
 

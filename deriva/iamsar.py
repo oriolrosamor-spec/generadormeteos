@@ -55,6 +55,10 @@ def calcular(caso):
                     puntos.append([float(np.interp(s0, s, c)) for c in (x, y, largo)])
                 (xl, yl, ll), (xr, yr, lr) = puntos
                 de_l, de_r = ll * a.error_deriva, lr * a.error_deriva
+                if a.formula_error == "manual":
+                    # La corriente puede fallar aunque la deriva prevista sea corta: ver validacion/README.md.
+                    suelo = a.error_corriente_kt * s0
+                    de_l, de_r = max(de_l, suelo), max(de_r, suelo)
                 separacion = float(np.hypot(xr - xl, yr - yl))
                 if a.formula_error == "sarmap":
                     # E = De + X alrededor de cada dátum.

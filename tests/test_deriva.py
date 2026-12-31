@@ -98,13 +98,22 @@ class Iamsar(unittest.TestCase):
         self.assertAlmostEqual(iamsar.error_total(0, 5, 1), 5.099, places=3)
 
     def test_solo_corriente(self):
-        c = caso(corriente=Serie.constante(90, 1), error_posicion_mn=1, error_medio_mn=0)
+        c = caso(corriente=Serie.constante(90, 1), error_posicion_mn=1, error_medio_mn=0, error_corriente_kt=0)
         r = iamsar.calcular(c)[24]["persona"]
         self.assertAlmostEqual(r["deriva_mn"], 24, places=4)
         self.assertAlmostEqual(r["rumbo"], 90, places=4)
         # De = (3 + 3 + 0) / 2 = 3 -> E = √10; lado = 2 · 1,1 · E
         self.assertAlmostEqual(r["error_probable_mn"], np.sqrt(10), places=4)
         self.assertAlmostEqual(r["zona"].largo_mn, 2.2 * np.sqrt(10), places=4)
+
+    def test_el_error_no_baja_del_de_la_corriente(self):
+        def error(kt, **mas):
+            c = caso(corriente=Serie.constante(90, kt), error_posicion_mn=0, error_medio_mn=0, **mas)
+            return iamsar.calcular(c)[24]["persona"]["error_probable_mn"]
+        self.assertAlmostEqual(error(0.2), 0.3 * 24, places=4)
+        self.assertAlmostEqual(error(0.2, error_corriente_kt=0.5), 0.5 * 24, places=4)
+        self.assertAlmostEqual(error(4), 4 * 24 / 8, places=4)            # deriva larga: manda la fracción
+        self.assertAlmostEqual(error(0.2, formula_error="sarmap"), 0.2 * 24 / 8, places=4)
 
     def test_formula_sarmap(self):
         c = caso(corriente=Serie.constante(90, 1), error_posicion_mn=1, formula_error="sarmap", error_deriva=0.3)
