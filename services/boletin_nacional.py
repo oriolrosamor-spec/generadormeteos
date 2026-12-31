@@ -104,6 +104,10 @@ def avisos_especiales_no_disponibles(boletin: tuple) -> bool:
     return any(tipo == "G_AVISO" and (NO_DISPONIBLE_ES in izq + der or NO_DISPONIBLE_EN in izq + der)
                for tipo, izq, der, _ in boletin[0])
 
+def avisos_especiales_motivos(boletin: tuple) -> list[str]:
+    """Por qué no se pudo leer el aviso especial de cada zona (texto técnico, solo para la pantalla)."""
+    return [izq for tipo, izq, _, _ in boletin[0] if tipo == "G_DIAG"]
+
 def revisar_traducciones(boletin: tuple) -> list[tuple[str, str, list[str]]]:
     """Textos del boletín cuya traducción no supera el revisor: (español, inglés, motivos)."""
     filas_data, _, _ = boletin

@@ -268,6 +268,7 @@ def _filas_especiales(especiales, ahora):
     for z in especiales["errores"]:
         en.append(("G_AVISO", f"{NO_DISPONIBLE_EN} FOR {z['en']} – CHECK WITH AEMET.", "", 0))
         es.append(("G_AVISO", "", f"{NO_DISPONIBLE_ES} PARA {z['es']} – CONSULTAR AEMET.", 0))
+        pares.append(("G_DIAG", f"{z['es']}: {z.get('motivo', 'sin detalle')}", "", 0))  # solo para la pantalla
     return en, es, pares
 
 
@@ -424,7 +425,7 @@ def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_u
 
 def _lineas(filas):
     """Las filas que se imprimen (sin los pares de revisión)."""
-    return [f for f in filas if f[0] != "G_PAR"]
+    return [f for f in filas if f[0] not in ("G_PAR", "G_DIAG")]
 
 
 def _filas_palma(filas_data):

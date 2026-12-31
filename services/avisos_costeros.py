@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urljoin
 from zoneinfo import ZoneInfo
 
 URL_FEED = "https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/rss/CAP_AFAZ{zona}_RSS.xml"
@@ -47,19 +48,29 @@ def _utc(texto: str) -> datetime:
     return d.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def urls_cap(feed: bytes) -> list[str]:
+def urls_cap(feed: bytes, base: str = URL_FEED) -> list[str]:
     """Enlaces a los XML CAP que lista un feed RSS o Atom. Feed sin avisos -> lista vacía.
 
+    Se busca en el texto y en todos los atributos de cada aviso (<link>, <guid>, href, url...).
     Un aviso del feed sin enlace a un XML es un error (no se sabría qué dice): mejor avisar
-    de que no se pudo leer que dejar pasar un aviso sin mirarlo."""
+    de que no se pudo leer que dejar pasar un aviso sin mirarlo. El error lleva un trozo del
+    aviso para ver cómo viene."""
     raiz = ET.fromstring(feed)
     urls = []
     for aviso in (e for e in raiz.iter() if _local(e.tag) in ("item", "entry")):
-        candidatas = [" ".join(aviso.itertext())] + [e.get("href") or "" for e in aviso.iter()]
-        enlace = next((m.group(0) for c in candidatas for m in re.finditer(r"https?://[^\s<>\"']+\.xml", c)
-                       if not re.search(r"_(?:RSS|ATOM)\.xml$", m.group(0))), None)
+        candidatas = [" ".join(aviso.itertext())] + [v for e in aviso.iter() for v in e.attrib.values()]
+        enlace = None
+        for c in candidatas:
+            for m in re.finditer(r"(?:https?://|/)[^\s<>\"']+?\.xml\b", c):
+                url = urljoin(base, m.group(0))
+                if not re.search(r"_(?:RSS|ATOM)\.xml$", url):
+                    enlace = url
+                    break
+            if enlace:
+                break
         if enlace is None:
-            raise ValueError("un aviso del feed no enlaza a su XML CAP")
+            trozo = re.sub(r"\s+", " ", ET.tostring(aviso, encoding="unicode"))[:300]
+            raise ValueError(f"un aviso del feed no enlaza a su XML CAP: {trozo}")
         if enlace not in urls:
             urls.append(enlace)
     return urls
@@ -126,9 +137,24 @@ def vigentes(avisos: list[dict], ahora: datetime, horizonte_horas: int = HORIZON
 
 def avisos_de_zona(zona_id: str, ahora: datetime, fetch) -> list[dict]:
     """Avisos vigentes de una zona. fetch(url) -> bytes; cualquier fallo sube como excepción."""
-    urls = urls_cap(fetch(URL_FEED.format(zona=zona_id)))[:MAX_CAP_POR_ZONA]
-    leidos = [a for a in (parsear_cap(fetch(u)) for u in urls) if a]
+    feed = URL_FEED.format(zona=zona_id)
+    urls = urls_cap(_bajar(fetch, feed), base=feed)[:MAX_CAP_POR_ZONA]
+    leidos = []
+    for u in urls:
+        try:
+            a = parsear_cap(_bajar(fetch, u))
+        except Exception as e:
+            raise type(e)(f"{u.rsplit('/', 1)[-1]}: {e}") from e
+        if a:
+            leidos.append(a)
     return vigentes(leidos, ahora)
+
+
+def _bajar(fetch, url: str) -> bytes:
+    try:
+        return fetch(url)
+    except Exception as e:
+        raise type(e)(f"{url.rsplit('/', 1)[-1]}: {e}") from e
 
 
 def avisos_especiales(zonas: list[dict], fetch, ahora: datetime | None = None) -> dict:
@@ -143,6 +169,6 @@ def avisos_especiales(zonas: list[dict], fetch, ahora: datetime | None = None) -
         try:
             for a in avisos_de_zona(z["id"], ahora, fetch):
                 salida["avisos"].append({**a, "zona_es": z["es"], "zona_en": z["en"]})
-        except Exception:
-            salida["errores"].append(z)
+        except Exception as e:
+            salida["errores"].append({**z, "motivo": f"{type(e).__name__}: {e}"[:400]})
     return salida

@@ -10,6 +10,7 @@ from services.aemet_engine import preload_all_aemet_xmls
 from services.avisos_mapa import avisos_por_ccs
 from services.pines_mapa import PinCCS
 from services.boletin_nacional import (
+    avisos_especiales_motivos,
     avisos_especiales_no_disponibles,
     avisos_no_disponibles,
     construir_boletin,
@@ -192,6 +193,8 @@ with col_right:
             "🚨 **AVISO ESPECIAL DE COSTERAS NO DISPONIBLE** · No se ha podido leer de AEMET (Meteoalerta). "
             "Mira «Avisos» en aemet.es para el litoral de Asturias, escríbelo a mano en la hoja y pulsa «Forzar recarga» para reintentar."
         )
+        for motivo in avisos_especiales_motivos(boletin):
+            st.caption(f"Detalle técnico · {motivo}")
     docx_bytes, docx_filename = generar_docx_oficial_bytes(selected_id, boletin)
     pdf_bytes, pdf_filename = generar_pdf_oficial_bytes(selected_id, boletin)
 

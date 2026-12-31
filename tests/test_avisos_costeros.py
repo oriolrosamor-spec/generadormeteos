@@ -103,6 +103,19 @@ class Feed(unittest.TestCase):
         self.assertEqual(ac.urls_cap(feed_xml(*urls)), urls)
         self.assertEqual(ac.urls_cap(feed_xml(*urls, atom=True)), urls)
 
+    def test_el_enlace_puede_ir_en_un_atributo_o_ser_relativo(self):
+        enclosure = (b'<rss version="2.0"><channel><item><title>a</title><link>https://www.aemet.es/es/eltiempo/prediccion/avisos</link>'
+                     b'<enclosure url="https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_1.xml" type="application/xml"/>'
+                     b'</item></channel></rss>')
+        self.assertEqual(ac.urls_cap(enclosure), ["https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_1.xml"])
+        relativo = b'<rss version="2.0"><channel><item><link>/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_2.xml</link></item></channel></rss>'
+        self.assertEqual(ac.urls_cap(relativo), ["https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_2.xml"])
+
+    def test_el_error_de_un_aviso_sin_enlace_enseña_como_viene(self):
+        feed = b'<rss version="2.0"><channel><item><title>aviso raro</title><link>https://www.aemet.es/es/avisos</link></item></channel></rss>'
+        with self.assertRaisesRegex(ValueError, "aviso raro"):
+            ac.urls_cap(feed)
+
     def test_feed_sin_avisos_es_una_lista_vacia(self):
         self.assertEqual(ac.urls_cap(FEED_VACIO), [])
 
@@ -177,6 +190,43 @@ class Vigentes(unittest.TestCase):
         cancelacion = ac.parsear_cap(cap_xml("c", "2026-12-31T12:00:00+00:00", "2026-12-31T00:00:00+01:00", "2026-12-31T23:59:59+01:00",
                                              "naranja", T_OCC, tipo="Cancel", referencias="web@aemet.es,occ31,2026-12-30T09:53:22+00:00"))
         self.assertEqual(ac.vigentes([base, cancelacion], AHORA), [])
+
+
+# Litoral oriental asturiano a las 13:00 UTC del 31/12: tres avisos naranja que se solapan (el último
+# actualiza a los otros dos) y los de la madrugada y mañana del 2/1, que aún quedan a más de 24 horas.
+T_ORI_A = T_OCC
+T_ORI_B = ("Viento del oeste o suroeste de 50 a 61 km/h (fuerza 7), localmente de 62 a 74 km/h (fuerza 8) mar adentro. "
+           "Mar combinada del noroeste de 5 a 7 metros.")
+T_ORI_D = ("Viento del oeste o suroeste de 50 a 74 km/h (fuerza 7 u 8) de madrugada. Mar combinada del noroeste de 5 a 6 metros.")
+REFS_ORI_C = "web@aemet.es,ori_a,2026-12-30T09:53:22+00:00 web@aemet.es,ori_b,2026-12-30T10:39:23+00:00"
+ORIENTAL_REAL = {
+    "ori_a": cap_xml("ori_a", "2026-12-30T09:53:22+00:00", "2026-12-31T00:00:00+01:00", "2026-12-31T23:59:59+01:00", "naranja", T_ORI_A),
+    "ori_b": cap_xml("ori_b", "2026-12-30T10:39:23+00:00", "2027-01-01T00:00:00+01:00", "2027-01-01T23:59:59+01:00", "naranja", T_ORI_B),
+    "ori_c": cap_xml("ori_c", "2026-12-31T10:13:48+00:00", "2026-12-31T11:00:00+01:00", "2027-01-01T23:59:59+01:00", "naranja", T_ORI,
+                     tipo="Update", referencias=REFS_ORI_C),
+    "ori_d": cap_xml("ori_d", "2026-12-31T10:25:52+00:00", "2027-01-02T00:00:00+01:00", "2027-01-02T11:59:59+01:00", "naranja", T_ORI_D),
+    "ori_e": cap_xml("ori_e", "2026-12-31T10:25:52+00:00", "2027-01-02T12:00:00+01:00", "2027-01-02T17:59:59+01:00", "amarillo", T_AMARILLO),
+}
+
+
+class LitoralOrientalReal(unittest.TestCase):
+    def ids(self, caps):
+        return [a["id"] for a in ac.vigentes([ac.parsear_cap(c) for c in caps.values()], AHORA)]
+
+    def test_con_las_referencias_queda_solo_la_ultima_actualizacion(self):
+        self.assertEqual(self.ids(ORIENTAL_REAL), ["ori_c"])
+
+    def test_sin_referencias_tambien_porque_se_solapan(self):
+        sin_refs = {**ORIENTAL_REAL, "ori_c": cap_xml("ori_c", "2026-12-31T10:13:48+00:00", "2026-12-31T11:00:00+01:00",
+                                                      "2027-01-01T23:59:59+01:00", "naranja", T_ORI)}
+        self.assertEqual(self.ids(sin_refs), ["ori_c"])
+
+    def test_al_acercarse_el_2_de_enero_entran_los_avisos_de_ese_dia(self):
+        caps = [ac.parsear_cap(c) for c in ORIENTAL_REAL.values()]
+        # 23:30 hora oficial del día 1 (22:30 UTC): c acaba a las 22:59 UTC, d empieza a las 23:00 UTC y e 12 h después
+        self.assertEqual([a["id"] for a in ac.vigentes(caps, datetime(2027, 1, 1, 22, 30))], ["ori_c", "ori_d", "ori_e"])
+        # 00:30 hora oficial del día 2 (23:30 UTC): c ya ha caducado
+        self.assertEqual([a["id"] for a in ac.vigentes(caps, datetime(2027, 1, 1, 23, 30))], ["ori_d", "ori_e"])
 
 
 class Especiales(unittest.TestCase):
@@ -291,6 +341,18 @@ class HojaCompleta(unittest.TestCase):
         self.assertIn("AVISO ESPECIAL NO DISPONIBLE PARA LITORAL ORIENTAL ASTURIANO – CONSULTAR AEMET.", t)
         self.assertTrue(boletin_nacional.avisos_especiales_no_disponibles(b))
         self.assertFalse(boletin_nacional.avisos_no_disponibles(b))           # no es el aviso de temporal
+
+    def test_el_motivo_del_fallo_llega_a_la_pantalla_y_no_a_la_hoja(self):
+        feeds = {ac.URL_FEED.format(zona=OCC): OSError("HTTP Error 404: Not Found"),
+                 ac.URL_FEED.format(zona=ORI): feed_xml("https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_roto.xml")}
+        feeds["https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/cap/Z_CAP_roto.xml"] = b"<html>Error</html>"
+        b = self.hoja(feeds)
+        motivos = boletin_nacional.avisos_especiales_motivos(b)
+        self.assertEqual(len(motivos), 2)
+        self.assertIn("CAP_AFAZ633301_RSS.xml: HTTP Error 404", motivos[0])
+        self.assertIn("Z_CAP_roto.xml", motivos[1])
+        pdf, _ = boletin_nacional.generar_pdf_oficial_bytes("CCS_GIJON", b)
+        self.assertNotIn("HTTP Error", " ".join(lineas(b)))                    # no sale en el texto de la hoja
 
     def test_el_revisor_recibe_las_frases_de_los_avisos(self):
         b = self.hoja(self.feeds_de_hoy())
