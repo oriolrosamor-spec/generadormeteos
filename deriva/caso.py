@@ -212,7 +212,7 @@ class Caso:
             if self.ajustes.hacia_atras:
                 raise ValueError("Una travesía se calcula hacia delante")
             utc = lambda t: t.replace(tzinfo=timezone.utc)
-            for k, v in zip(("lat", "lon", "lat_hasta", "lon_hasta", "hora", "hora_hasta"), (*r.medio(r.origen), *r.medio(r.destino), utc(r.salida[0]), utc(r.fin))):
+            for k, v in zip(("lat", "lon", "lat_hasta", "lon_hasta", "hora", "hora_hasta"), (*r.medio(r.origen), *(sum(x) / len(r.destino) for x in zip(*map(r.medio, r.destino))), utc(r.salida[0]), utc(r.fin))):
                 object.__setattr__(self, k, v)
         objetos = (self.objetos,) if isinstance(self.objetos, str) else tuple(self.objetos)
         object.__setattr__(self, "objetos", objetos)

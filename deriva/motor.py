@@ -85,7 +85,7 @@ class Resultado:
 
     @cached_property
     def traza(self):
-        """[(lat, lon)] de por dónde la habrían llevado la corriente y el viento, y a dónde creía ir; None con GPS."""
+        """Por cada destino, [(lat, lon)] de por dónde la habrían llevado la corriente y el viento, y a dónde creía ir; None con GPS."""
         return montecarlo.traza(self.caso) if self.caso.travesia and self.caso.travesia.gobierno != "gps" else None
 
     def derrota(self):
@@ -96,8 +96,7 @@ class Resultado:
         if c.travesia:
             arrastre = ""
             if self.traza:
-                ruta, creia = self.traza
-                x, y = (float(v) for v in a_plano(*ruta[-1], *creia))
+                x, y = np.mean([a_plano(*ruta[-1], *creia) for ruta, creia in self.traza], 0)
                 arrastre = f". Saliendo a media hora y a media velocidad, y sin corregir, el arrastre es de {np.hypot(x, y):.0f} mn hacia el {rumbo(x, y):03.0f}°"
             return c.travesia.texto() + arrastre
         horas = (c.t1 - c.t0).total_seconds() / 3600

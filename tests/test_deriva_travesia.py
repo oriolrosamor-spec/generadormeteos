@@ -22,7 +22,7 @@ A, B = (37.0, 3.0), (38.0, 3.0)           # 60 millas de mar abierto, al norte
 
 
 def ruta(origen=(A, A), destino=(B, B), salida=(0, 0), nudos=(6, 6), tope=48, desvio=0, gobierno="gps"):
-    return Travesia(origen, destino, tuple(T0 + timedelta(hours=h) for h in salida), nudos, T0 + timedelta(hours=tope), gobierno, desvio)
+    return Travesia(origen, destino if isinstance(destino[0][0], tuple) else (destino,), tuple(T0 + timedelta(hours=h) for h in salida), nudos, T0 + timedelta(hours=tope), gobierno, desvio)
 
 
 def paradas(n=20000, **k):
@@ -60,6 +60,15 @@ class Sorteo(unittest.TestCase):
         lejos = (y > 45) & (y < 55)
         self.assertAlmostEqual(np.median(np.abs(x[lejos])), 0.15 * 50 / 1.1774 * 0.6745, delta=0.4)
         self.assertLess(np.abs(x[y < 5]).max(), np.abs(x[lejos]).max() / 2)
+
+    def test_varios_destinos(self):
+        c = (38.0, 4.0)
+        y, x, _ = paradas(destino=((B, B), (c, c)))
+        self.assertAlmostEqual((x > 1).mean(), 0.5, delta=0.02)               # la mitad, a cada uno
+        self.assertAlmostEqual(float(np.max(x / np.maximum(y, 1e-9))), np.cos(np.radians(37.5)), delta=0.01)
+        t = ruta(destino=((B, B), (c, c)))
+        self.assertIn("hacia 2 destinos posibles", t.texto())
+        self.assertEqual(len(t.traza(lambda t, a, b: (0 * a, 0 * a))), 2)
 
     def test_no_en_tierra(self):
         lat, lon, _ = ruta(origen=((36.77, 3.48),) * 2, destino=((39.8, 3.0),) * 2, tope=200).sortear(3000, np.random.default_rng(0))   # cruza Mallorca
@@ -100,7 +109,7 @@ class EnElMotor(unittest.TestCase):
         self.assertAlmostEqual(np.median(x), 11, delta=0.2)
         self.assertLess(x.std(), 0.3)
         self.assertIn("el arrastre es de 10 mn hacia el 090°", r.derrota())
-        self.assertAlmostEqual(r.traza[0][-1][0], 38, delta=0.02)
+        self.assertAlmostEqual(r.traza[0][0][-1][0], 38, delta=0.02)
         self.assertIsNone(calcular(self.caso()).traza)
 
     def test_cada_una_navega_y_deriva_en_su_modelo(self):
@@ -116,7 +125,7 @@ class EnElMotor(unittest.TestCase):
         t = ruta(gobierno="rumbo")
         for viento, este in ((0, 0), (20, 1)):
             e = montecarlo.empuje(replace(self.caso(), viento=Serie.constante(270, viento), corriente=Serie.constante(0, 0)), propiedades("patera")[0])
-            marcas, creia = t.traza(e)
+            (marcas, creia), = t.traza(e)
             self.assertAlmostEqual(creia[0], 38, delta=1e-6)
             self.assertEqual(marcas[-1][1] > 3.02, bool(este))
 
@@ -168,6 +177,9 @@ class Pantalla(unittest.TestCase):
             for x in tramo:
                 self.assertTrue(hipotesis.situar(x)[0], x)
         self.assertIsNone(hipotesis.costa("Cabrera"))
+        self.assertEqual([x["nombre"] for x in hipotesis.destinos("Mallorca")], ["Cabrera", "Colònia de Sant Jordi", "SE de Mallorca"])
+        self.assertEqual(len(hipotesis.destinos("Ibiza")), 2)
+        self.assertIsNone(hipotesis.destinos("Menorca"))
         # Las distancias de un mapa publicado, en km.
         for a, b, km in (("Tipasa", "Far des Penjats", 265), ("Dellys", "Cap de ses Salines", 271), ("Bugía", "Cap de ses Salines", 330), ("Jijel", "Illa de l'Aire", 357)):
             self.assertAlmostEqual(float(Travesia.millas(*hipotesis.situar(a)[1:], *hipotesis.situar(b)[1:])) * 1.852, km, delta=5)
@@ -183,6 +195,11 @@ class Pantalla(unittest.TestCase):
         self.assertEqual(d["horizontes"][0]["etiqueta"], "+1 h")
         self.assertIn("Travesía de", d["derrota"])
         self.assertEqual(len(d["travesia"]["origen"]), 2)
+        self.assertEqual(len(d["travesia"]["destino"]), 1)                    # también como se guardaba antes, sin lista de destinos
+        caso["travesia"] |= {"destino": [["39 09 N 2 57 E"], ["39 16 N 3 03 E", "39 25 N 3 15 E"]], "nombres": ["Cabrera", "SE"]}
+        d = TestClient(app).post("/api/calcular", json=caso).json()
+        self.assertEqual((len(d["travesia"]["destino"]), len(d["travesia"]["traza"])), (2, 2))
+        self.assertTrue(any("Cabrera, SE" in a for a in d["avisos"]))
         self.assertTrue(d["nacimiento"]["marcos"])
         caso["travesia"]["salida"] = [iso(-3)]
         self.assertEqual(TestClient(app).post("/api/calcular", json=caso).status_code, 422)

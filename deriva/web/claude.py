@@ -177,7 +177,10 @@ def _campos(h, texto, ahora):
         for k in ("origen", "destino"):
             sitios[k] = []
             dicho = getattr(r, k)
-            for x in hipotesis.costa(dicho[0]) or dicho if len(dicho) == 1 else dicho:
+            if len(dicho) == 1 and (tramo := hipotesis.costa(dicho[0])):      # una isla entera: la pantalla la abre en sus destinos habituales
+                sitios[k] = dicho if k == "destino" else list(tramo)
+                continue
+            for x in dicho:
                 try:
                     hipotesis.situar(x)
                     sitios[k].append(x)

@@ -2,10 +2,10 @@
 import threading
 from dataclasses import replace
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..caso import Ajustes, Caso, Serie, a_utc, con_horizontes
 from ..datos import preparar
@@ -24,16 +24,23 @@ class Ruta(BaseModel):
     """Una travesía: de cada cosa, uno o dos valores. Con dos, vale cualquiera de los que hay en medio."""
     model_config = ConfigDict(extra="forbid")
     origen: list[str] = Field(min_length=1, max_length=2)
-    destino: list[str] = Field(min_length=1, max_length=2)
+    destino: list[Annotated[list[str], Field(min_length=1, max_length=2)]] = Field(min_length=1, max_length=8)
+    nombres: list[Annotated[str, Field(max_length=80)]] = []   # de los destinos, para contarlo
     salida: list[datetime] = Field(min_length=1, max_length=2)
     nudos: list[float] = Field(min_length=1, max_length=2)
     desvio: float = 0.15
     gobierno: Literal["incierto", "rumbo", "gps"] = "incierto"
     tope: datetime
 
+    @field_validator("destino", mode="before")
+    @classmethod
+    def _un_destino(cls, v):
+        return [v] if isinstance(v, list) and v and isinstance(v[0], str) else v      # como se guardaba antes
+
     def travesia(self):
         dos = lambda x: (x[0], x[-1])
-        return Travesia(*(dos([leer_posicion(p) for p in t]) for t in (self.origen, self.destino)), dos([a_utc(t) for t in self.salida]), dos(self.nudos), a_utc(self.tope), self.gobierno, self.desvio)
+        tramo = lambda t: dos([leer_posicion(p) for p in t])
+        return Travesia(tramo(self.origen), tuple(map(tramo, self.destino)), dos([a_utc(t) for t in self.salida]), dos(self.nudos), a_utc(self.tope), self.gobierno, self.desvio)
 
 
 class Baliza(BaseModel):
@@ -145,6 +152,8 @@ def resolver(entrada, pasadas=(), mas=()):
     with TURNO:
         r = calcular(caso, pasadas)
     r.avisos[:0] = avisos + ([f"La posición es la de una {entrada.baliza.tipo}: puede ir suelta, lejos de quien se busca"] if entrada.baliza else [])
+    if entrada.travesia and len(entrada.travesia.destino) > 1:
+        r.avisos.insert(0, f"Destinos posibles, a partes iguales: {', '.join(entrada.travesia.nombres) or len(entrada.travesia.destino)}. En los informes, el fin de la derrota es el punto medio")
     signo = "-" if caso.ajustes.hacia_atras else "+"
     horizontes = []
     for h in r.horizontes:
@@ -162,7 +171,7 @@ def resolver(entrada, pasadas=(), mas=()):
             "mar": h.mar and {"prioritaria": _zona("Prioritaria", "prioritaria", h.mar[0]), "amplia": _zona("Amplia", "amplia", h.mar[1]), "relieve": _relieve(h.mar[2])},
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return caso, r, {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(),
-            "travesia": caso.travesia and {"origen": caso.travesia.origen, "destino": caso.travesia.destino, "traza": r.traza and [[round(la, 4), round(lo, 4)] for la, lo in r.traza[0]]}, "parametros": parametros,
+            "travesia": caso.travesia and {"origen": caso.travesia.origen, "destino": caso.travesia.destino, "traza": r.traza and [[[round(la, 4), round(lo, 4)] for la, lo in t] for t, _ in r.traza]}, "parametros": parametros,
             "nube_atras": _nube_atras(r.nube) if caso.ajustes.hacia_atras else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),

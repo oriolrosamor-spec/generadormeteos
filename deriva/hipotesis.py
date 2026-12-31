@@ -93,10 +93,24 @@ COSTA_SUR = {"Mallorca": ("Far des Cap Blanc", "Portocolom"), "Menorca": ("Cap d
              "Formentera": ("Cap de Barbaria", "Punta de sa Ruda")}      # a donde se llega viniendo de Argelia
 
 
+_IBIZA = (("Sur de la Mola", ("Punta de sa Ruda",)), ("NE de la Mola", ("Far de Formentera", "Tagomago")))
+DESTINOS = {"Mallorca": (("Cabrera", ("Cabrera",)), ("Colònia de Sant Jordi", ("Colònia de Sant Jordi",)), ("SE de Mallorca", ("Cap de ses Salines", "Portocolom"))),
+            "Ibiza": _IBIZA, "Formentera": _IBIZA}                       # a dónde suelen ir, según el CCS
+
+
+def _isla(texto):
+    k = clave(texto)
+    return ISLAS.get(k[1:] if k[:1] == ("illa",) else k)
+
+
+def destinos(texto):
+    """[{nombre, puntos: [{lat, lon, texto}]}] de los sitios de una isla grande a los que se suele ir; None si el texto no es una de ellas."""
+    return [{"nombre": n, "puntos": [{"lat": la, "lon": lo, "texto": texto_posicion(la, lo)} for _, la, lo in map(situar, ps)]} for n, ps in DESTINOS.get(_isla(texto), ())] or None
+
+
 def costa(texto):
     """Los dos extremos de la costa sur de una isla grande, si el texto es solo su nombre; None si no."""
-    k = clave(texto)
-    return COSTA_SUR.get(ISLAS.get(k[1:] if k[:1] == ("illa",) else k))
+    return COSTA_SUR.get(_isla(texto))
 
 
 def situar(texto):

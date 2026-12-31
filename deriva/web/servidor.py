@@ -92,7 +92,7 @@ def posicion(texto: str):
 def sitio(texto: str):
     """Como `posicion`, y además conoce los nombres de la costa de Baleares y de Argelia."""
     if tramo := hipotesis.costa(texto):
-        return {"tramo": tramo}
+        return {"tramo": tramo, "destinos": hipotesis.destinos(texto)}
     nombre, lat, lon = hipotesis.situar(texto)
     return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon), "nombre": nombre}
 

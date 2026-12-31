@@ -42,7 +42,7 @@ def _mar(lat, lon):
 class Travesia:
     """Horas en UTC sin zona. Un sitio exacto son dos puntos iguales; una hora exacta, dos horas iguales."""
     origen: tuple            # ((lat, lon), (lat, lon)): el tramo de costa de donde pudo salir
-    destino: tuple
+    destino: tuple           # uno o varios tramos: cada embarcación iba a uno, todos igual de probables
     salida: tuple            # (primera, última) hora posible
     nudos: tuple             # (mínima, máxima)
     tope: datetime
@@ -50,6 +50,8 @@ class Travesia:
     desvio: float = 0.15     # error probable del rumbo, en fracción de lo navegado: el de la estima en el Manual SAR para embarcaciones menores
 
     def __post_init__(self):
+        if not self.destino:
+            raise ValueError("Travesía: falta el destino")
         if self.gobierno not in ("incierto", "rumbo", "gps"):
             raise ValueError("Travesía: gobierno no válido")
         if self.salida[1] < self.salida[0]:
@@ -60,8 +62,7 @@ class Travesia:
             raise ValueError("Travesía: la velocidad va de 0,5 a 60 nudos, de menor a mayor")
         if not 0 <= self.desvio <= 0.5:
             raise ValueError("Travesía: el desvío va del 0 al 50 %")
-        millas = self.millas(*[np.array([p[k] for p in (*self.origen, *self.origen)]) for k in (0, 1)],
-                             *[np.array([p[k] for p in (*self.destino, *self.destino[::-1])]) for k in (0, 1)])
+        millas = np.array([self.millas(*a, *b) for a in self.origen for d in self.destino for b in d])
         if millas.min() < 1:
             raise ValueError("Travesía: la salida y el destino son el mismo sitio")
         if millas.max() > 600:
@@ -124,8 +125,11 @@ class Travesia:
         return lat, lon, llego
 
     def traza(self, empuje):
-        """Por dónde habría ido sin corregir, saliendo a media zona y a media hora, a la velocidad media: [(lat, lon)], y a dónde creía llegar."""
-        a, b = self.medio(self.origen), self.medio(self.destino)
+        """Por cada destino, por dónde habría ido sin corregir, saliendo a media zona y a media hora, a la velocidad media: ([(lat, lon)], a dónde creía llegar)."""
+        return [self._traza(empuje, self.medio(d)) for d in self.destino]
+
+    def _traza(self, empuje, b):
+        a = self.medio(self.origen)
         v, sale = sum(self.nudos) / 2, (self.salida[1] - self.salida[0]).total_seconds() / 2
         tope = (self.tope - self.salida[0]).total_seconds()
         if sale >= tope:
@@ -143,7 +147,9 @@ class Travesia:
         for _ in range(60):
             m = max(4 * faltan, 2000)
             u, w, f, s, k = rng.random((5, m))
-            (la, lo), (la2, lo2) = ([a + q * (b - a) for a, b in zip(*t)] for q, t in ((u, self.origen), (w, self.destino)))
+            la, lo = (a + u * (b - a) for a, b in zip(*self.origen))
+            d = np.array(self.destino)[rng.integers(0, len(self.destino), m)]
+            la2, lo2 = (d[:, 0] + w[:, None] * (d[:, 1] - d[:, 0])).T
             millas = f * self.millas(la, lo, la2, lo2)
             sale, nudos = s * (self.salida[1] - self.salida[0]).total_seconds(), self.nudos[0] + k * (self.nudos[1] - self.nudos[0])
             t = sale + millas / nudos * 3600
@@ -174,7 +180,7 @@ class Travesia:
         """Lo que se supone, en una frase."""
         rango = lambda a, b, u: f"{a:.3g} {u}" if a == b else f"{a:.3g} a {b:.3g} {u}"
         a, b = self.llegada
-        return (f"Travesía de {rango(*(round(m) for m in self._millas), 'mn')} a {rango(*self.nudos, 'kt')}".replace(".", ",")
+        return (f"Travesía {f'hacia {len(self.destino)} destinos posibles, a partes iguales, ' if len(self.destino) > 1 else ''}de {rango(*(round(m) for m in self._millas), 'mn')} a {rango(*self.nudos, 'kt')}".replace(".", ",")
                 + f". Habría llegado {f'entre el {a:%d/%m %H:%M} y el {b:%d/%m %H:%M}' if a != b else f'el {a:%d/%m %H:%M}'} UTC"
                 + f". No se supone dónde se paró: cualquier milla navegada antes del {self.fin:%d/%m %H:%M} UTC vale igual, y desde ahí deriva"
                 + {"rumbo": ". Va a rumbo fijo: la corriente y el viento la empujan también navegando", "gps": ". Con GPS se ciñe a su ruta",
