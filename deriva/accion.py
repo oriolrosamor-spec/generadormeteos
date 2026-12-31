@@ -293,7 +293,7 @@ def _banda(c, hoja, caso, ahora):
         x += 40
     c.setFillColor(HexColor("#ffffff"))
     c.setFont("Inter-Bold", 7.5)
-    c.drawString(x, A4[1] - 34, f"SAR ACTION · {caso.nombre.upper()}")
+    c.drawString(x, A4[1] - 34, f"{hoja.get('serie', 'SAR ACTION')} · {caso.nombre.upper()}")
     c.setFillColor(HexColor(MELOCOTON))
     c.setFont("Inter-Bold", 8.5)
     c.drawString(MARGEN, y0 + 62, hoja["antetitulo"].upper())
@@ -342,17 +342,16 @@ def _recortado(dibujo):
     return Recorte()
 
 
-def _mapa(ancho, alto, caso, unidades, una=None):
-    """Zonas y trazas sobre la costa. Con `una`, la suya en grande y las demás en gris; sin ella, cada una en su color."""
-    from reportlab.graphics.shapes import Circle, Drawing, Group, Line, Polygon, PolyLine, Rect, String
+def _lienzo(ancho, alto, puntos):
+    """Mar, costa, malla, escala y norte alrededor de `puntos`. Devuelve (dibujo, de lat-lon a papel, rotular, cerrar)."""
+    from reportlab.graphics.shapes import Drawing, Line, Polygon, Rect, String
     from reportlab.lib.colors import HexColor
-    ve = np.array(una.vertices if una else caso.zona["vertices"], float)
-    lat0, lon0 = ve.mean(axis=0)
+    lat0, lon0 = np.mean(puntos, axis=0)
     plano = lambda p: np.column_stack(a_plano(*np.array(p, float).reshape(-1, 2).T, lat0, lon0))
-    extremos = np.vstack([plano(ve), plano([una.puntos[0]]) if una else plano([caso.lkp])])
+    extremos = plano(puntos)
     bajo, sobre = extremos.min(axis=0), extremos.max(axis=0)
     centro, e = (bajo + sobre) / 2, min((ancho - 60) / max(sobre[0] - bajo[0], 0.2), (alto - 46) / max(sobre[1] - bajo[1], 0.2))
-    q = lambda p: ((np.array(p) - centro) * e + (ancho / 2, alto / 2)).ravel().tolist()
+    q = lambda p: ((plano(p) - centro) * e + (ancho / 2, alto / 2)).ravel().tolist()
     d = Drawing(ancho, alto)
     d.add(Rect(0, 0, ancho, alto, fillColor=HexColor("#e7f0f7"), strokeColor=None))
     la0, lo0 = (float(v) for v in a_geo(*centro, lat0, lon0))
@@ -371,44 +370,66 @@ def _mapa(ancho, alto, caso, unidades, una=None):
             if not 14 < t < tam - 14:
                 continue
             letra = ("N" if m >= 0 else "S") if eje == 0 else ("E" if m >= 0 else "W")
-            texto = f"{abs(m) // 60}°{abs(m) % 60:02d}'{letra}"
+            marca = f"{abs(m) // 60}°{abs(m) % 60:02d}'{letra}"
             d.add(Line(0, t, ancho, t, strokeColor=HexColor("#c3d3e2"), strokeWidth=0.4) if eje == 0 else Line(t, 0, t, alto, strokeColor=HexColor("#c3d3e2"), strokeWidth=0.4))
-            d.add(String(3, t + 2, texto, fontName="Inter", fontSize=5.8, fillColor=HexColor(GRIS)) if eje == 0
-                  else String(t + 2, 3, texto, fontName="Inter", fontSize=5.8, fillColor=HexColor(GRIS)))
-    g = Group()
-    for u in unidades:
-        color = TIPO[u.tipo][0]
-        ajena = una is not None and u is not una
-        if not ajena:
-            g.add(Polygon(q(plano(u.vertices)), fillColor=HexColor(color[2]), strokeColor=None))
-            g.add(PolyLine(q(plano(u.puntos)), strokeColor=HexColor(color[0]), strokeWidth=0.8 if una else 0.5))
-        g.add(Polygon(q(plano(u.vertices)), fillColor=None, strokeColor=HexColor("#9aa1b3" if ajena else color[0]), strokeWidth=0.8 if ajena else 1.6, strokeDashArray=(3, 2) if ajena else None))
-    d.add(g)
+            d.add(String(3, t + 2, marca, fontName="Inter", fontSize=5.8, fillColor=HexColor(GRIS)) if eje == 0
+                  else String(t + 2, 3, marca, fontName="Inter", fontSize=5.8, fillColor=HexColor(GRIS)))
 
     def texto(x, y, t, color, ancla="start", tam=7.5):
         w = 0.56 * tam * len(t)
         x0 = {"start": x, "end": x - w, "middle": x - w / 2}[ancla]
         d.add(Rect(x0 - 2, y - 2.5, w + 4, tam + 3, fillColor=HexColor("#ffffff"), fillOpacity=0.82, strokeColor=None))
         d.add(String(x, y, t, fontName="Inter-Bold", fontSize=tam, fillColor=HexColor(color), textAnchor=ancla))
+
+    def cerrar():
+        mn = next(m for m in (50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1) if m * e <= ancho / 4 or m == 0.1)
+        x = ancho - 10 - mn * e
+        d.add(Line(x, 16, ancho - 10, 16, strokeColor=HexColor("#1f2a6b"), strokeWidth=2.2))
+        d.add(String(ancho - 10, 20, f"{mn:g} mn".replace(".", ","), fontName="Inter-Bold", fontSize=6.5, fillColor=HexColor("#1f2a6b"), textAnchor="end"))
+        d.add(Line(ancho - 14, alto - 32, ancho - 14, alto - 18, strokeColor=HexColor("#1f2a6b"), strokeWidth=1.2))
+        d.add(String(ancho - 14, alto - 14, "N", fontName="Inter-Bold", fontSize=8, fillColor=HexColor("#1f2a6b"), textAnchor="middle"))
+        d.add(Rect(0, 0, ancho, alto, fillColor=None, strokeColor=HexColor(LINEA), strokeWidth=0.6))
+        return _recortado(d)
+    return d, q, texto, cerrar
+
+
+def _punto_partida(d, q, texto, caso):
+    from reportlab.graphics.shapes import Circle
+    from reportlab.lib.colors import HexColor
+    x, y = q([caso.lkp])
+    d.add(Circle(x, y, 4.5, fillColor=HexColor("#dc3c3d"), strokeColor=HexColor("#ffffff"), strokeWidth=1.4))
+    texto(x + 8, y + 5, "Inicio de la derrota" if caso.hasta else "Última posición", "#8e2c20")
+
+
+def _mapa(ancho, alto, caso, unidades, una=None):
+    """Zonas y trazas sobre la costa. Con `una`, la suya en grande y las demás en gris; sin ella, cada una en su color."""
+    from reportlab.graphics.shapes import Circle, Line, Polygon, PolyLine, String
+    from reportlab.lib.colors import HexColor
+    d, q, texto, cerrar = _lienzo(ancho, alto, [*una.vertices, una.puntos[0]] if una else [*caso.zona["vertices"], caso.lkp])
+    for u in unidades:
+        color = TIPO[u.tipo][0]
+        ajena = una is not None and u is not una
+        if not ajena:
+            d.add(Polygon(q(u.vertices), fillColor=HexColor(color[2]), strokeColor=None))
+            d.add(PolyLine(q(u.puntos), strokeColor=HexColor(color[0]), strokeWidth=0.8 if una else 0.5))
+        d.add(Polygon(q(u.vertices), fillColor=None, strokeColor=HexColor("#9aa1b3" if ajena else color[0]), strokeWidth=0.8 if ajena else 1.6, strokeDashArray=(3, 2) if ajena else None))
     if una:
-        for letra, v in zip("ABCD", plano(una.vertices)):
-            x, y = q(v)
-            f = v - plano(una.vertices).mean(axis=0)
-            f = f / (np.hypot(*f) or 1) * 11
-            d.add(String(x + f[0], y + f[1] - 3, letra, fontName="Inter-Bold", fontSize=8, fillColor=HexColor(TIPO[una.tipo][0][0]), textAnchor="middle"))
-        x, y = q(plano([una.puntos[0]]))
+        vs = np.array(q(una.vertices)).reshape(-1, 2)
+        medio = vs.mean(axis=0)
+        for letra, v in zip("ABCD", vs):
+            f = (v - medio) / (np.hypot(*(v - medio)) or 1) * 11
+            d.add(String(v[0] + f[0], v[1] + f[1] - 3, letra, fontName="Inter-Bold", fontSize=8, fillColor=HexColor(TIPO[una.tipo][0][0]), textAnchor="middle"))
+        x, y = q([una.puntos[0]])
         d.add(Circle(x, y, 4.5, fillColor=HexColor(NARANJA), strokeColor=HexColor("#ffffff"), strokeWidth=1.4))
         # Por fuera de la zona, para no tapar la traza.
-        derecha = x > q(plano(una.vertices).mean(axis=0))[0]
+        derecha = x > medio[0]
         texto(min(x + 9, ancho - 36) if derecha else max(x - 9, 36), y - 13, "ENTRADA", "#b4470b", "start" if derecha else "end")
     else:
-        d.add(Polygon(q(plano(caso.zona["vertices"])), fillColor=None, strokeColor=HexColor("#1f2a6b"), strokeWidth=1, strokeDashArray=(5, 3)))
-        for u in unidades:
-            x, y = q(plano(u.vertices).mean(axis=0))
-            texto(x, y - 3, str(unidades.index(u) + 1), TIPO[u.tipo][0][0], "middle", 9)
-        x, y = q(plano([caso.lkp]))
-        d.add(Circle(x, y, 4.5, fillColor=HexColor("#dc3c3d"), strokeColor=HexColor("#ffffff"), strokeWidth=1.4))
-        texto(x + 8, y + 5, "Inicio de la derrota" if caso.hasta else "Última posición", "#8e2c20")
+        d.add(Polygon(q(caso.zona["vertices"]), fillColor=None, strokeColor=HexColor("#1f2a6b"), strokeWidth=1, strokeDashArray=(5, 3)))
+        for i, u in enumerate(unidades):
+            x, y = q([np.mean(u.vertices, axis=0)])
+            texto(x, y - 3, str(i + 1), TIPO[u.tipo][0][0], "middle", 9)
+        _punto_partida(d, q, texto, caso)
     # Viento y corriente a la entrada, los dos hacia donde empujan.
     t = (una or unidades[0]).tiempo
     if t:
@@ -418,14 +439,7 @@ def _mapa(ancho, alto, caso, unidades, una=None):
             d.add(Line(x - 11 * s, y - 11 * k, x + 6 * s, y + 6 * k, strokeColor=HexColor(color), strokeWidth=2))
             d.add(Polygon([x + 12 * s, y + 12 * k, x + 4 * s + 4 * k, y + 4 * k - 4 * s, x + 4 * s - 4 * k, y + 4 * k + 4 * s], fillColor=HexColor(color), strokeColor=None))
             texto(x, y - 22, rot, color, "middle", 6.5)
-    mn = next(m for m in (50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1) if m * e <= ancho / 4 or m == 0.1)
-    x = ancho - 10 - mn * e
-    d.add(Line(x, 16, ancho - 10, 16, strokeColor=HexColor("#1f2a6b"), strokeWidth=2.2))
-    d.add(String(ancho - 10, 20, f"{mn:g} mn".replace(".", ","), fontName="Inter-Bold", fontSize=6.5, fillColor=HexColor("#1f2a6b"), textAnchor="end"))
-    d.add(Line(ancho - 14, alto - 32, ancho - 14, alto - 18, strokeColor=HexColor("#1f2a6b"), strokeWidth=1.2))
-    d.add(String(ancho - 14, alto - 14, "N", fontName="Inter-Bold", fontSize=8, fillColor=HexColor("#1f2a6b"), textAnchor="middle"))
-    d.add(Rect(0, 0, ancho, alto, fillColor=None, strokeColor=HexColor(LINEA), strokeWidth=0.6))
-    return _recortado(d)
+    return cerrar()
 
 
 def _crono(unidades):
@@ -481,16 +495,21 @@ def _tiempo(filas, color, ancho):
                   [("BACKGROUND", (0, 0), (-1, 0), HexColor(color[0])), ("BACKGROUND", (0, 1), (0, -1), HexColor(color[2])), ("LINEBELOW", (0, 1), (-1, -1), 0.5, HexColor(LINEA))])
 
 
-def _general(caso, unidades):
-    from reportlab.lib.colors import HexColor
-    from reportlab.platypus import Spacer
-    f, z = lambda k: str(caso.campos.get(k) or "").strip() or FALTA, caso.zona
-    media = (ANCHO - 10) / 2
+def _donde(caso):
     if caso.hasta:
         donde = [("Derrota", f"De {texto_posicion(*caso.lkp)} a {texto_posicion(*caso.hasta)}"),
                  ("Horas", f"{local(caso.inicio):%d/%m} {_hl(caso.inicio)} a {local(caso.ultima):%d/%m} {_hl(caso.ultima)}")]
     else:
         donde = [("Última posición", f"{texto_posicion(*caso.lkp)} · {local(caso.inicio):%d/%m} {_hl(caso.inicio)}")]
+    return donde
+
+
+def _general(caso, unidades):
+    from reportlab.lib.colors import HexColor
+    from reportlab.platypus import Spacer
+    f, z = lambda k: str(caso.campos.get(k) or "").strip() or FALTA, caso.zona
+    media = (ANCHO - 10) / 2
+    donde = _donde(caso)
     inicio = ("Inicio de la derrota", "Start of track") if caso.hasta else ("Última posición", "Last known position")
     partes = [_fichas([(f"{local(caso.inicio):%H:%M}", *inicio), (f"{local(caso.aviso):%H:%M}", "Movilización", "Alert"),
                        (f"{local(min(u.horas[1] for u in unidades)):%H:%M}", "Primera en zona", "First on scene"), (_pct(caso.pos), "POS prevista", "Planned POS")]),
@@ -553,17 +572,9 @@ def _de_unidad(caso, u, unidades):
             "lema": f"Buscar: {caso.objeto}. Base {u.base}." if u.base else f"Buscar: {caso.objeto}.", "partes": partes}
 
 
-def sar_action(caso, unidades, ahora, solo=None):
-    """El PDF completo; con `solo` (nombre de unidad), únicamente su hoja."""
+def _componer(hojas, caso, centro, ahora, titulo):
     from reportlab.platypus import BaseDocTemplate, Frame, NextPageTemplate, PageBreak, PageTemplate
-    if not unidades:
-        raise ValueError("No hay ninguna unidad desplegada")
-    unidades = sorted(unidades, key=lambda u: (u.horas[1], u.nombre))
-    if solo is not None and solo not in [u.nombre for u in unidades]:
-        raise ValueError(f"{solo} no está en el despliegue")
-    _fuentes()
-    hojas = ([] if solo else [_general(caso, unidades)]) + [_de_unidad(caso, u, unidades) for u in unidades if solo in (None, u.nombre)]
-    lat, lon = np.mean(caso.zona["vertices"], axis=0)
+    lat, lon = centro
     escala = 3.6                                   # puntos por milla en la banda
     costa = _costa(lat, lon, A4[0] * 1.3 / escala, BANDA * 1.4 / escala, 0.5, (2, 4, 6, 9, 12, 16, 20, 25, 30))
     plantillas, cuerpo, salida = [], [], BytesIO()
@@ -576,5 +587,17 @@ def sar_action(caso, unidades, ahora, solo=None):
         marco = lambda alto: [Frame(MARGEN, 40, ANCHO, alto - 40, 0, 0, 0, 0)]
         plantillas += [PageTemplate(f"h{i}", marco(A4[1] - BANDA - 12), onPage=primera), PageTemplate(f"s{i}", marco(A4[1] - 40), onPage=lambda c, d: _pie(c, caso, ahora, d.page))]
         cuerpo += ([NextPageTemplate(f"h{i}"), PageBreak()] if i else []) + [NextPageTemplate(f"s{i}"), *h["partes"]]
-    BaseDocTemplate(salida, pagesize=A4, pageTemplates=plantillas, title=f"SAR Action · {caso.nombre}", author="", creator="Deriva SAR").build(cuerpo)
+    BaseDocTemplate(salida, pagesize=A4, pageTemplates=plantillas, title=titulo, author="", creator="Deriva SAR").build(cuerpo)
     return salida.getvalue()
+
+
+def sar_action(caso, unidades, ahora, solo=None):
+    """El PDF completo; con `solo` (nombre de unidad), únicamente su hoja."""
+    if not unidades:
+        raise ValueError("No hay ninguna unidad desplegada")
+    unidades = sorted(unidades, key=lambda u: (u.horas[1], u.nombre))
+    if solo is not None and solo not in [u.nombre for u in unidades]:
+        raise ValueError(f"{solo} no está en el despliegue")
+    _fuentes()
+    hojas = ([] if solo else [_general(caso, unidades)]) + [_de_unidad(caso, u, unidades) for u in unidades if solo in (None, u.nombre)]
+    return _componer(hojas, caso, np.mean(caso.zona["vertices"], axis=0), ahora, f"SAR Action · {caso.nombre}")
