@@ -152,7 +152,7 @@ $("#desplegar").onclick = async () => {
     const van = flota.filter(u => u.va && u.operativa);
     if (!van.length) throw Error("Marca al menos una unidad");
     const aviso = $("#plan-aviso").value + "Z", visibilidad = numeroDe("#plan-visibilidad", "Visibilidad");
-    const medios = van.map(medio), ajustes = { ola_m: olaPuesta(), visibilidad_mn: visibilidad, cobertura: numeroDe("#plan-cobertura", "Cobertura") ?? 1, fatiga: +$("#plan-fatiga").value };
+    const medios = van.map(medio), ajustes = { ola_m: olaPuesta(), visibilidad_mn: visibilidad, cobertura: numeroDe("#plan-cobertura", "Cobertura"), fatiga: +$("#plan-fatiga").value };
     const d = await pedir("desplegar", { zona: z, unidades: medios, instante: h.instante, aviso, viento_kt: h.viento[1], ...ajustes,
       objetos: resultado.objetos, relieve: h.relieve, caso: resultado.caso });
     if (deEste !== elegido || deCaso !== resultado) return;
@@ -190,8 +190,9 @@ function pintarPlan() {
     return s;
   }));
   const total = nodo("section", null, "salida");
-  total.append(nodo("h4", "En conjunto"), p(`Cubren ${cifra(plan.area, 1)} de ${cifra(plan.zona_area)} mn² · POC ${cifra(plan.poc * 100, 1)} % · POS ${cifra(plan.pos * 100, 1)} %`));
-  if (plan.queda != null) total.append(p(`Si no aparece, en la zona queda un ${cifra(plan.queda * 100, 1)} % de probabilidad.`));
+  total.append(nodo("h4", "En conjunto"), p(`Cubren ${cifra(plan.area, 1)} ${plan.elegida ? "" : `de ${cifra(plan.zona_area)} `}mn² · POC ${cifra(plan.poc * 100, 1)} % · POS ${cifra(plan.pos * 100, 1)} %`));
+  if (plan.elegida) total.append(p(`Tamaño y sitio elegidos por GARBÍ: los que dan más POS con estas unidades.${plan.doble > plan.pos ? ` Con el doble de unidades, la POS sería del ${cifra(plan.doble * 100, 1)} %.` : ""}`));
+  if (plan.queda != null) total.append(p(`Si no aparece, en la zona ${plan.zona.nombre || ""} queda un ${cifra(plan.queda * 100, 1)} % de probabilidad.`));
   const ola = plan.ola;
   if (ola?.fuente) total.append(p(`Ola: ${ola.fuente}${ola.pasada ? `, pasada ${hora(ola.pasada)} UTC` : ""}`));
   if (ola?.boya) {
@@ -352,7 +353,7 @@ function mover() {
     e.append(nodo("span", t >= u.t0 && t <= u.t1 ? `${u.nombre} · huella ${cifra(u.barrido, 2)} mn` : u.nombre));
     L.marker(aqui, { icon: L.divIcon({ html: e, className: "", iconSize: [64, 64] }), interactive: false, zIndexOffset: 1000 }).addTo(capaMovil);
   }
-  $("#estado").textContent = `${hora(t)} UTC · barrido ${cifra(area / plan.zona_area * 100, 1)} % de la zona · POS acumulada ${cifra((posDeriva(t) ?? pos) * 100, 1)} %`;
+  $("#estado").textContent = `${hora(t)} UTC · barrido ${cifra(area / (plan.elegida ? plan.area : plan.zona_area) * 100, 1)} % de la zona · POS acumulada ${cifra((posDeriva(t) ?? pos) * 100, 1)} %`;
   ponerCentro(t);
   if (en3d) pintar3d();
 }

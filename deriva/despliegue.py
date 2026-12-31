@@ -12,6 +12,7 @@ from . import tablas
 from .areas import Zona
 from .geo import a_geo, a_plano, desgirar, girar
 from .sol import orto_ocaso, sol
+from .tamano import optima
 from .unidades import _tierra, distancia, horizonte_mn, llegadas
 
 UTIL = 0.85              # el resto se va en giros y en investigar avistamientos
@@ -137,7 +138,7 @@ def _mirar_cielo(b):
         b.avisos.append(f"Techo de nubes a {c.techo_ft:.0f} ft ({c.techo_de}), por debajo de los {u.altura_m / 0.3048:.0f} ft de búsqueda")
 
 
-def poc_en(zona, relieve):
+def poc_en(zona, relieve, dentro=None):
     """Probabilidad dentro de la zona según la densidad suavizada."""
     from scipy.ndimage import map_coordinates
     n = 80
@@ -146,7 +147,8 @@ def poc_en(zona, relieve):
     filas, columnas = relieve.densidad.shape
     i = (lat - relieve.sur) / (relieve.norte - relieve.sur) * filas - 0.5
     j = (lon - relieve.oeste) / (relieve.este - relieve.oeste) * columnas - 0.5
-    return min(float(map_coordinates(relieve.densidad, [i, j], order=1, cval=0).mean()) * zona.area_mn2, 1.0)
+    d = map_coordinates(relieve.densidad, [i, j], order=1, cval=0)
+    return min(float((d if dentro is None else d * dentro.contiene(lat, lon)).mean()) * zona.area_mn2, 1.0)
 
 
 def _tramos(zona, separacion, eje, desde):
@@ -175,21 +177,23 @@ def _deslumbra(altura, azimut, eje):
 
 
 def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_persona=True, pequeno=True,
-              cobertura=1.0, fatiga=1.0, ideal=None, ola=None, cielo=None):
+              cobertura=None, fatiga=1.0, ideal=None, ola=None, cielo=None, centro=None):
     """Reparte `zona` (del horizonte `instante`) entre los encargos. `aviso`: cuándo se moviliza, UTC.
 
+    `cobertura`: con ella, el trozo central de la zona que dé el esfuerzo. Sin ella, y con mapa de probabilidad, el tamaño y el sitio que
+    dan más POS, aunque se salga de `zona`, que entonces solo pone la hora y el eje (`tamano.optima`). `centro`: a dónde se navega.
     `ola`: función (desde, hasta) -> altura media en metros, o None si no se sabe.
     `cielo`: función (desde, hasta) -> `visibilidad.Cielo`; sin ella no se corrige por visibilidad."""
-    if not 0.1 <= cobertura <= 5:
+    if cobertura is not None and not 0.1 <= cobertura <= 5:
         raise ValueError("El factor de cobertura tiene que estar entre 0,1 y 5")
     if not 0 < fatiga <= 1:
         raise ValueError("El factor de fatiga tiene que estar entre 0 y 1")
     if not encargos:
         raise ValueError("Elige al menos una unidad")
-    centro, busquedas = (zona.lat, zona.lon), []
+    busquedas, destino = [], centro or (zona.lat, zona.lon)
     fuera = [e for e in encargos if e.posicion]
-    viajes = llegadas([replace(e.unidad, lat=e.posicion[0], lon=e.posicion[1]) if e.posicion else e.unidad for e in encargos], centro)
-    vueltas = dict(zip(map(id, fuera), llegadas([e.unidad for e in fuera], centro)))
+    viajes = llegadas([replace(e.unidad, lat=e.posicion[0], lon=e.posicion[1]) if e.posicion else e.unidad for e in encargos], destino)
+    vueltas = dict(zip(map(id, fuera), llegadas([e.unidad for e in fuera], destino)))
     for e, viaje in zip(encargos, viajes):
         u, b = e.unidad, Busqueda(e.unidad)
         busquedas.append(b)
@@ -243,17 +247,21 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
             b.avisos.append(f"Busca a {desfase:.0f} h de la hora de esta zona: usar el horizonte más próximo")
 
     activas = [b for b in busquedas if not b.aviso]
+    ideales = {id(b): b.factores[0] == 1 and fatiga == 1 if ideal is None else ideal for b in activas}
     if activas:
-        _repartir(activas, zona, cobertura)
+        mejor = optima(relieve, zona.eje, sum(b.esfuerzo_mn2 for b in activas), all(ideales.values())) if relieve and cobertura is None else None
+        if mejor and not centro and distancia([destino, (mejor.lat, mejor.lon)]) > 1:   # otra vez, con el viaje hasta donde se va a buscar
+            return desplegar(encargos, zona, instante, aviso, relieve, viento_kt, es_persona, pequeno, None, fatiga, ideal, ola, cielo, (mejor.lat, mejor.lon))
+        _repartir(activas, *((mejor, None) if mejor else (zona, cobertura or 1.0)))
     for b in activas:
-        _rematar(b, relieve, b.factores[0] == 1 and fatiga == 1 if ideal is None else ideal)
+        _rematar(b, relieve, ideales[id(b)])
     return busquedas
 
 
 def _repartir(activas, zona, cobertura):
-    """Un rectángulo central con la forma de la zona, cortado en franjas según el esfuerzo de cada una."""
+    """Un rectángulo central con la forma de la zona, o la zona entera sin `cobertura`, cortado en franjas según el esfuerzo de cada una."""
     total = sum(b.esfuerzo_mn2 for b in activas)
-    escala = min(sqrt(total / cobertura / zona.area_mn2), 1)
+    escala = min(sqrt(total / cobertura / zona.area_mn2), 1) if cobertura else 1
     largo, ancho = zona.largo_mn * escala, zona.ancho_mn * escala
     # Cada una, el lado que le pilla más cerca: así las derrotas no se cruzan.
     activas.sort(key=lambda b: float(girar(*a_plano(*b.ruta[0], zona.lat, zona.lon), zona.eje)[0]))

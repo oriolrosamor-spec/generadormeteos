@@ -6,11 +6,12 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
 from ..areas import Relieve, Zona
-from ..despliegue import Encargo, desplegar
+from ..despliegue import Encargo, desplegar, poc_en, pod
 from ..geo import KT, leer_posicion, texto_posicion
 from ..objetos import NOMBRES, propiedades, tabla
 from ..oleaje import Automatico
 from ..srutxt import srutxt
+from ..tamano import optima
 from ..unidades import FLOTA, TIPOS, Unidad, distancia, horizonte_mn, llegadas
 from ..visibilidad import Automatica, Cielo
 
@@ -72,7 +73,7 @@ class Plan(Llegadas):
     viento_kt: float
     objetos: list[str]
     relieve: Densidad | None = None
-    cobertura: float = 1
+    cobertura: float | None = None   # a mano; si falta, el tamaño que da más POS
     fatiga: float = 1
     ola_m: float | None = None    # a mano; si falta, se baja
     visibilidad_mn: float | None = None    # a mano; si falta, se baja
@@ -137,10 +138,16 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
     b = desplegar(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, persona,
                   any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola, cielo=cielo)
     hechas = [x for x in b if not x.aviso]
+    dentro = sum(poc_en(x.zona, relieve, zona) * x.pod for x in hechas) if relieve else 0
+    doble = None
+    if hechas and relieve and p.cobertura is None:
+        ideal = all(x.factores[0] == 1 and x.factores[1] == 1 for x in hechas)
+        z = optima(relieve, zona.eje, 2 * sum(x.esfuerzo_mn2 for x in hechas), ideal)
+        doble = z.poc * pod(2 * sum(x.esfuerzo_mn2 for x in hechas) / z.area_mn2, ideal)
     return {"unidades": [_busqueda(x) for x in b], "ola": _ola(ola, hechas),
             "area": sum(x.zona.area_mn2 for x in hechas), "zona_area": zona.area_mn2,
             "poc": sum(x.poc for x in hechas), "pos": sum(x.pos for x in hechas),
-            "queda": None if zona.poc is None else max(zona.poc - sum(x.pos for x in hechas), 0),
+            "queda": None if zona.poc is None else max(zona.poc - dentro, 0), "elegida": doble is not None, "doble": doble,
             "srutxt": srutxt(cabecera, zona, instante, b) if hechas else None}, b
 
 

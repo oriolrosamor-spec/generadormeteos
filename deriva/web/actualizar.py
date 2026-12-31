@@ -92,7 +92,7 @@ class Peticion(BaseModel):
     zona: str = Field(max_length=80)
     unidades: list[EnCurso] = Field(min_length=1, max_length=30)
     hechas: list[Hecha] = Field([], max_length=200)
-    cobertura: float = 1
+    cobertura: float | None = None
     fatiga: float = 1
     ola_m: float | None = None
     visibilidad_mn: float | None = None

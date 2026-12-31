@@ -165,6 +165,11 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
   IAMSAR II (figura N-14) y frío por viento (N-13), en pantalla, SAR Action y SAR Report. Las horas se cuentan desde la última posición: es lo más que puede
   llevar. En una derrota salen el mínimo y el máximo. Es para ropa normal, no vale con traje, y por encima de 19,7 °C la curva no da límite. **Informa y nada
   más**: no cambia zonas ni unidades, y el manual avisa de que no es un tiempo de búsqueda recomendado.
+- **Tamaño de zona** (`tamano.py`): con las unidades que van, GARBÍ prueba todos los rectángulos sobre el mapa de probabilidad y se queda con el que da más POS.
+  Es el factor óptimo de búsqueda del manual (con una nube circular salen los fs de las figuras N-5 y N-6), sin suponer la forma. La cobertura queda entre 0,5,
+  por debajo no se recomienda, y 2. La zona elegida solo pone la hora y la orientación. Con una cobertura escrita a mano, el centro de la zona elegida, como antes.
+  Planificando con una simulación y puntuando con otra, con la deriva: a 12 h, de 16,3 a 17,0 % con poco esfuerzo y de 46 a 88 % con mucho, porque antes no se salía
+  de la zona. Con pocas unidades manda el esfuerzo, no el tamaño. Si solo hay método IAMSAR, sin mapa, sigue la cobertura 1.
 - **Actualizar plan de acción**, antes de salir o en vuelo: baja la última previsión, recalcula la deriva, descuenta lo ya buscado sobre las mismas partículas
   (`buscado.py`) y reparte la zona nueva. A quien está fuera lo cuenta desde donde está, con la autonomía que le queda y la vuelta a base. Compara la POS de
   seguir igual con la de cambiar y aconseja; **no cambia nada hasta que alguien acepta**. La versión nueva sale en las hojas con lo que cambia, y el registro de
