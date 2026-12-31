@@ -6,6 +6,7 @@ Solo sale el texto que se pregunta, y nada de lo propuesto se usa hasta que la p
 """
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -91,8 +92,21 @@ def _programa():
 
 
 def _entorno():
-    """Sin claves de API: con una puesta, se cobraría por ella en vez de ir con la cuenta de la persona."""
-    return {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+    """Sin claves de API: con una puesta, se cobraría por ella en vez de ir con la cuenta de la persona. Ni lo que GARBI.py prepara
+    para su propio motor (librerías y Python): a Claude le toca el entorno de un Terminal corriente."""
+    return {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN") and not k.startswith(("DYLD_", "PYTHON", "UV_"))}
+
+
+SESION = re.compile(r"/login|log ?in|authenticat|oauth|\b401\b|expired", re.I)
+
+
+def _no_contesta(detalle):
+    """El fallo, en pantalla y en registro.txt: es lo que dice el programa, no lo que se le contó."""
+    detalle = " ".join(str(detalle).split())[-300:] or "sin explicación"
+    print("Claude no contesta:", detalle, file=sys.stderr, flush=True)
+    if SESION.search(detalle):
+        return ValueError(f"Hay que volver a entrar con tu cuenta de Claude ({detalle})")
+    return ValueError("Claude no ha podido contestar: " + detalle)
 
 
 @ruta.get("/api/claude/estado")
@@ -143,14 +157,18 @@ def _preguntar(turnos, texto, ahora):
     with tempfile.TemporaryDirectory() as vacia:
         try:
             r = subprocess.run(orden, input=json.dumps(caso, ensure_ascii=False), env=_entorno(), cwd=vacia, capture_output=True, text=True, encoding="utf-8", timeout=ESPERA_S)
+        except OSError as e:
+            raise _no_contesta(e) from None
         except subprocess.TimeoutExpired:
             raise ValueError("Claude no ha contestado en 2 minutos. Prueba otra vez, o usa Sugerencia") from None
     try:
         d = json.loads(r.stdout)
     except ValueError:
-        raise ValueError("Claude no ha podido contestar: " + ((r.stderr or r.stdout).strip()[-200:] or "sin explicación")) from None
-    if d.get("is_error") or not isinstance(d.get("structured_output"), dict):
-        raise ValueError("Claude no ha podido contestar: " + str(d.get("result") or "respuesta vacía")[:200])
+        raise _no_contesta((r.stderr or r.stdout).strip()) from None
+    if d.get("is_error"):
+        raise _no_contesta(d.get("result") or d.get("subtype") or "")
+    if not isinstance(d.get("structured_output"), dict):
+        raise _no_contesta("respuesta vacía")
     return d["structured_output"]
 
 

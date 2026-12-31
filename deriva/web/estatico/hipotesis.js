@@ -66,7 +66,12 @@ async function decir(texto) {
   } catch (x) {
     if (!sigue()) return;
     borrador = mia.length ? texto : "";
-    pintarCharla(mia, nodo("p", x instanceof TypeError ? "GARBÍ no contesta. ¿Sigue abierta su ventana?" : x.message, "duda"));
+    const pie = nodo("p", x instanceof TypeError ? "GARBÍ no contesta. ¿Sigue abierta su ventana?" : x.message, "duda");
+    if (/^Hay que volver a entrar/.test(x.message)) {
+      const b2 = nodo("button", "Entrar en Claude"); b2.type = "button"; pie.append(nodo("br"), b2);
+      b2.onclick = () => pedir("claude/preparar", { preparar: true }).then(() => { pie.textContent = "Entra en la ventana que se ha abierto. Cuando diga «Listo», vuelve a preguntar."; }, e => { pie.textContent = e.message; });
+    }
+    pintarCharla(mia, pie);
   } finally { clearInterval(reloj); if (sigue()) b.disabled = false; }
 }
 /** La conversación, las hipótesis de la última respuesta y dónde contestar. `pie`: lo que se espera, o el fallo. */

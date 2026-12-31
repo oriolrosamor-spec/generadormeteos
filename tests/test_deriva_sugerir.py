@@ -72,6 +72,19 @@ class Claude(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()["hipotesis"][0]
 
+    def test_fallos_de_claude(self):
+        """Sesión caducada: se dice que hay que entrar. Y a Claude no le llegan las librerías del motor ni las claves."""
+        with tempfile.TemporaryDirectory() as d:
+            falso = Path(d, "claude")
+            for sale, empieza in (('{"is_error": true, "result": "OAuth token has expired"}', "Hay que volver a entrar"), ('{"is_error": true, "result": "Overloaded"}', "Claude no ha podido"), ("", "Claude no ha podido")):
+                falso.write_text(f"#!/bin/sh\nenv > {d}/entorno\ncat > /dev/null\necho '{sale}'\n")
+                falso.chmod(0o755)
+                with mock.patch.object(claude, "_programa", lambda: str(falso)), mock.patch.dict(os.environ, {"DYLD_FALLBACK_LIBRARY_PATH": "x", "UV_CACHE_DIR": "x", "ANTHROPIC_API_KEY": "x"}):
+                    r = TestClient(app).post("/api/claude/hipotesis", json={"turnos": [{"de": "persona", "texto": "Prueba"}]})
+                self.assertEqual(r.status_code, 422)
+                self.assertTrue(r.json()["error"].startswith(empieza), r.json())
+                self.assertNotRegex(Path(d, "entorno").read_text(), "DYLD_|UV_CACHE|ANTHROPIC_API_KEY")
+
     def test_pregunta_y_comprueba(self):
         r, (orden, dicho, clave) = self.preguntar({"is_error": False, "structured_output": {"hipotesis": [self.H]}})
         c = r.json()["hipotesis"][0]["campos"]
