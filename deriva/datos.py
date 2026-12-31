@@ -179,6 +179,12 @@ class Radar:
             return np.full(np.atleast_1d(lat).shape, np.nan, complex)
         return (1 - f) * self._en_punto(a, lat, lon) + f * self._en_punto(b, lat, lon)
 
+    def desvio(self, campo, lat, lon):
+        """Lo que se ha apartado de media un modelo en las últimas 24 h, en nudos; None con menos de 12 medidas."""
+        d = [abs(m - complex(*(x[0] for x in campo.en(t, lat, lon)))) for t in self._medido
+             if t > self.ultima - 24 * HORA and campo.cubre(t) and np.isfinite(m := self.medido(t, lat, lon)[0])]
+        return float(np.mean(d)) if len(d) >= 12 else None
+
     def corregir(self, t, lat, lon, modelo):
         """El `modelo` (este + i·norte) sustituido por lo medido o acercado a la proyección del radar."""
         hace = (t - self.ultima) / HORA
@@ -485,15 +491,27 @@ def bajar(caso):
         en = lambda zona: all(a <= x <= b for x, (a, b) in zip((caso.lat, caso.lon), zona))
         con_boyas = "viento" in faltan and en(BOYAS_ZONA)
 
+        con_radar = "corriente" in faltan and en([(a - 0.5, b + 0.5) for a, b in RADAR_ZONA])
+
+        def wmop(desde):
+            """Las horas previas solo sirven para contrastar: si faltan, se sigue sin ellas."""
+            try:
+                if campo := descargar_wmop(desde, t1, caso.lat, caso.lon, hilos):
+                    return campo
+            except OSError:
+                pass
+            return descargar_wmop(t0, t1, caso.lat, caso.lon, hilos) if desde < t0 else None
+
         def pedir(magnitud, modelo):
+            previas = CONTRASTE_H if con_boyas and magnitud == "viento" else 24 if con_radar and magnitud == "corriente" else 0
+            desde = t0 - previas * HORA
             if modelo is None:
-                return modelos.submit(descargar_wmop, t0, t1, caso.lat, caso.lon, hilos)
-            desde = t0 - CONTRASTE_H * HORA if con_boyas and magnitud == "viento" else t0
+                return modelos.submit(wmop, desde)
             return modelos.submit(descargar, modelo, variables[magnitud], desde, t1, caso.lat, caso.lon, hilos)
         pedidos = {m: {k: pedir(m, x) for k, x in FUENTES[m].items()} for m in faltan}
 
         observados = {}
-        if "corriente" in faltan and en([(a - 0.5, b + 0.5) for a, b in RADAR_ZONA]):
+        if con_radar:
             observados["radar"] = modelos.submit(descargar_radar, t0, t1)
         if con_boyas:
             observados["boyas"] = modelos.submit(descargar_boyas, t0, t1)

@@ -178,6 +178,7 @@ function pintarCalidad() {
     return [nodo("h4", m === "viento" ? "Viento" : "Corriente"), ...suyas.map(f => {
       const d = nodo("div", null, "fuente"), s = document.createElement("select");
       const cab = nodo("p"); cab.append(nodo("b", `${LUZ[f.luz]} ${f.luz[0].toUpperCase()}${f.luz.slice(1)}`, "luz " + f.luz), ` ${f.nombre}${f.usada ? " · en uso" : ""}`);
+      if (f.acierto) cab.append(nodo("span", ` · acierta ${f.acierto} de cada 100`));
       for (const [v, t] of Object.entries(NOTAS)) s.append(new Option(t, v));
       s.value = f.experiencia; s.setAttribute("aria-label", `Tu experiencia con ${f.nombre}, ${m}`);
       s.onchange = () => {

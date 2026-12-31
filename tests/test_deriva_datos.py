@@ -263,6 +263,34 @@ class RadarHF(unittest.TestCase):
         self.assertNotIn("radar", preparar(lon=2.9, radar=falla)[1])  # lejos ni se pide
 
 
+class SemaforoCalibrado(unittest.TestCase):
+    """El color de la corriente es el acierto medido con boyas."""
+    def fichas(self, socib, smoc, radar=None, experiencia=None):
+        def llano(u, nombre):
+            tiempos = tuple(T0 + timedelta(hours=h) for h in range(-25, 31))
+            return datos.Campo(nombre, T0, tiempos, np.linspace(37, 41, 5), np.linspace(-1, 3, 5), np.full((56, 5, 5), u), np.zeros((56, 5, 5)))
+        campos = {"corriente": {"socib": socib and llano(*socib), "smoc": smoc and llano(*smoc), "ecmwf_mar": None}}
+        caso = Caso(38.9, 1.0, HORA, corriente=campos["corriente"]["socib"], ajustes=MEDIO)
+        if radar is not None:
+            campos[datos.OBSERVADO] = {"radar": RadarHF().radar(lambda t: radar + 0j)}
+            caso = replace(caso, corriente=datos.ConRadar(caso.corriente, campos[datos.OBSERVADO]["radar"]))
+        return {f["clave"]: f for f in semaforo.valorar(caso, campos, experiencia)}
+
+    def test_por_desacuerdo_entre_modelos(self):
+        for smoc, acierto, luz in ((0.6, 50, "regular"), (0.85, 38, "mala"), (1.5, 24, "mala")):
+            f = self.fichas((0.5, "SOCIB"), (smoc, "SMOC"))["socib"]
+            self.assertEqual((f["acierto"], f["luz"]), (acierto, luz))
+        self.assertEqual(self.fichas((0.5, "SOCIB"), None)["socib"]["acierto"], 37)
+
+    def test_el_radar_manda_sobre_el_acuerdo(self):
+        f = self.fichas((0.5, "SOCIB"), (0.5, "SMOC"), radar=1.0)
+        self.assertEqual((f["socib"]["acierto"], f["socib"]["luz"]), (28, "mala"))
+        self.assertEqual((f["radar"]["acierto"], f["radar"]["luz"]), (58, "regular"))
+        f = self.fichas((0.5, "SOCIB"), (1.5, "SMOC"), radar=0.55)
+        self.assertEqual((f["socib"]["luz"], f["smoc"]["luz"], f["radar"]["luz"]), ("buena", "mala", "buena"))
+        self.assertNotIn("acierto", self.fichas((0.5, "SOCIB"), None, 0.5, {"radar": "dudosa"})["radar"])
+
+
 class BoyasFijas(unittest.TestCase):
     def fichas(self, boyas, u=10.0, lat=39.4, lon=2.5):
         """Un viento del oeste de `u` nudos en todos los modelos."""
@@ -303,6 +331,7 @@ class BoyasFijas(unittest.TestCase):
         f, textos, _ = self.fichas(falla)
         self.assertEqual((f["boya"]["luz"], f["arome"]["luz"]), ("mala", "buena"))
         self.assertEqual(self.fichas(lambda *_: [self.boya(18 + 0j)], lat=38.1, lon=0.5)[0]["arome"]["luz"], "buena")
+        self.assertNotIn("boya", self.fichas(lambda *_: [self.boya(18 + 0j)], lat=38.1, lon=0.5)[0])
         self.assertNotIn("boya", self.fichas(falla, lat=37.5)[0])  # ni se pide
 
     def test_lee_y_pasa_a_10_m(self):

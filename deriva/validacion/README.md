@@ -57,6 +57,33 @@ Medida en el mismo sitio, en tramos de 3 h. Acierta si falla 0,3 nudos o menos; 
 | WMOP, en esas mismas medidas | 1559 | 42 % | 54 % |
 | WMOP, todas | 5640 | 37 % | 50 % |
 
+## Semáforo de la corriente
+
+Qué anuncia que un dato va a fallar (correlación de rangos con el error; entre corchetes, margen del 95 % por fechas):
+
+| Factor | Correlación | Se usa |
+|---|---|---|
+| Desvío respecto al radar | 0,56 [0,39 a 0,72] | Sí |
+| Diferencia con SMOC | 0,33 [0,23 a 0,41] | Sí |
+| Fuerza de la corriente prevista | 0,29 [0,20 a 0,38] | No: anuncia menos que los dos anteriores |
+| Distancia a la costa | 0,12 [0,04 a 0,21] | No: poco |
+| Viento | 0,09 [0,04 a 0,13] | No: poco |
+| Horas de previsión, hasta 48 | 0,01 [-0,06 a 0,07] | No |
+
+Acierto (falla 0,3 nudos o menos) según lo que se aparta, en porcentaje:
+
+| Se aparta (kt) | menos de 0,2 | 0,2 a 0,3 | 0,3 a 0,4 | más de 0,4 |
+|---|---|---|---|---|
+| WMOP, por su diferencia con SMOC (2026, 99 casos) | 47 | 51 | 42 | 25 |
+| WMOP, por su diferencia con HYCOM (2023, 151 casos) | 48 | 50 | 36 | 24 |
+| WMOP, 24 h siguientes a su desvío del radar (2018 a 2026, 497 casos) | 71 | 55 | 45 | 34 |
+| Lo mismo en 2014 (187 casos) | 86 | 75 | 51 | 24 |
+| Corregido con radar, 24 h siguientes (2018 a 2026) | 75 | 71 | 66 | 45 |
+| Lo mismo en 2014 | 80 | 82 | 83 | 67 |
+
+El motor usa la media de los grupos, ponderada por casos. Para ECMWF y para SMOC con radar se aplica la misma escala sin haberla medido.
+Muchos casos comparten día: son 18 fechas con SMOC, 14 con HYCOM, y 38 y 10 días con radar.
+
 ## Viento frente a las boyas fijas
 
 Del 25 al 31 de diciembre de 2026, cada hora, unas 144 por boya. Error mediano en nudos, con lo medido pasado a 10 m:
@@ -88,6 +115,7 @@ Del 25 al 31 de diciembre de 2026, cada hora, unas 144 por boya. Error mediano e
 Para comparar modelos: `forz.py`, `hycom.py`, `contraste.py`. Figuras: `figura1.py`, `figura2y3.py a`, `figura2y3.py b`, `figura4.py`.
 Radar: `r1_boyas_antiguas.py`, `r2_bajar.py`, `r3_ensayo.py`, `r4_motor.py`, `figura5.py`.
 Viento en las boyas fijas, última semana: `b1_viento.py`, `b2_viento.py`.
+Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
 `resultados.csv` guarda cada salida.
 
 Datos: boyas, corriente WMOP y radar de [SOCIB](https://thredds.socib.es); ERA5 y SMOC de Copernicus, por el archivo de Open-Meteo; HYCOM de hycom.org.

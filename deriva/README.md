@@ -55,7 +55,9 @@ posición del caso.
   los encierra a todos. AROME y ARPEGE son de la misma casa: que coincidan prueba menos que si fueran independientes.
 - **Semáforo**: datos para el sitio y la hora, acuerdo con las demás fuentes, antigüedad de la pasada y malla gruesa
   junto a la costa. La experiencia del usuario sube o baja la luz, cambia el peso (2, 1, 0,5 o 0) y decide cuál
-  manda; se guarda solo en ese navegador. Los umbrales son supuestos, sin validar.
+  manda; se guarda solo en ese navegador. En la corriente, el color es acierto medido con boyas (fallar 0,3 nudos o menos):
+  60 % o más, buena; de 40 a 59 %, regular; menos, mala. Sale del desvío respecto al radar en 24 h o, sin radar, de lo que
+  difieren SOCIB y SMOC: sin radar, nunca pasa del 50 % ni llega a verde. Los umbrales del viento siguen siendo supuestos.
 - **Sugerencia**: si en ese objeto manda la corriente o el viento, y cuántas millas puede mover la zona lo que
   difieren los modelos, hacia delante o hacia atrás. Es un tope: supone que la diferencia empuja siempre igual.
 

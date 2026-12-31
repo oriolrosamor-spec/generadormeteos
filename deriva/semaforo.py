@@ -1,6 +1,7 @@
 """Calidad de cada fuente de viento y corriente, y qué conviene usar en este caso.
 
-Los umbrales son supuestos de trabajo, no cifras de un manual: hay que afinarlos con observaciones y casos reales.
+La corriente está calibrada con boyas reales (ver validacion/README.md): cada color es un porcentaje de acierto.
+Los umbrales del viento son todavía supuestos de trabajo.
 """
 from datetime import datetime, timezone
 
@@ -14,6 +15,12 @@ from .unidades import _tierra
 
 LUCES = ("mala", "regular", "buena")
 MALLA_WMOP, CICLO_WMOP = 0.02, 24
+# Veces de cada 100 que la corriente falla 0,3 kt o menos, según lo que se aparta (kt, tope de cada escalón).
+ACIERTO = {"modelos": ((0.3, 50), (0.4, 38), (np.inf, 24)),                      # un modelo, por lo que difiere de otro
+           "modelo_radar": ((0.2, 72), (0.3, 59), (0.4, 47), (np.inf, 28)),      # un modelo, por su desvío del radar en 24 h
+           "radar": ((0.2, 75), (0.3, 73), (0.4, 71), (np.inf, 58))}             # el modelo ya corregido con el radar
+ACIERTO_MEDIO = 37     # un modelo sin nada con que contrastarlo
+BUENA, REGULAR = 60, 40
 BOYA_MN = 60  # más lejos, la boya ya no dice nada del caso
 
 
@@ -25,17 +32,38 @@ def _errores(caso):
     return {"viento": caso.ajustes.error_viento_kt, "corriente": caso.ajustes.error_corriente_kt}
 
 
+def _acierto(tabla, desvio):
+    return next(a for tope, a in ACIERTO[tabla] if desvio <= tope)
+
+
+def _nivel(acierto):
+    return 2 if acierto >= BUENA else 1 if acierto >= REGULAR else 0
+
+
+def _valorar_corriente(caso, clave, campo, todos, radar):
+    """(acierto esperado en %, motivo) de un modelo de corriente: manda el radar y, si no llega, otro modelo."""
+    if radar and (d := radar.desvio(campo, caso.lat, caso.lon)) is not None:
+        return _acierto("modelo_radar", d), f"Se ha apartado {_es(d)} kt del radar en 24 h"
+    otros = {k: d for k, c in todos.items() if k != clave and c and (d := discrepancia(campo, c, caso)) is not None}
+    if not otros:
+        return ACIERTO_MEDIO, "No hay otro modelo con que contrastarla"
+    # La calibración es entre SOCIB y SMOC: si está el otro de la pareja, se usa ese.
+    d = otros.get({"socib": "smoc", "smoc": "socib"}.get(clave), min(otros.values()))
+    return _acierto("modelos", d), f"Difiere {_es(d)} kt de otro modelo"
+
+
 def valorar(caso, campos, experiencia=None):
-    """[{magnitud, clave, nombre, luz, motivos, experiencia, usada}]"""
+    """[{magnitud, clave, nombre, luz, motivos, experiencia, usada, acierto (solo corriente, en %)}]"""
     experiencia, salida = experiencia or {}, []
     t0, t1 = _ventana(caso)
     ahora = min(datetime.now(timezone.utc).replace(tzinfo=None), t1)
     boya, distancia = boya_proxima(caso, campos)
+    radar = campos.get(OBSERVADO, {}).get("radar")
     for magnitud, todos in campos.items():
         if magnitud == OBSERVADO:
             if "radar" in todos:
                 salida.append(_valorar_radar(caso, todos["radar"], experiencia.get("radar", "normal"), ahora))
-            if "boyas" in todos:
+            if "boyas" in todos and (boya or not todos["boyas"]):  # si hay boyas pero lejos, no se dice nada
                 salida.append(_valorar_boya(boya, distancia, ahora))
             continue
         error = _errores(caso)[magnitud]
@@ -48,8 +76,14 @@ def valorar(caso, campos, experiencia=None):
                 ficha |= {"luz": "mala", "motivos": ["No hay datos para este sitio y esta hora"]}
                 continue
             nivel, motivos = 2, []
+            if magnitud == "corriente":
+                ficha["acierto"], motivo = _valorar_corriente(caso, clave, campo, todos, radar)
+                nivel = _nivel(ficha["acierto"])
+                motivos.append(motivo)
             otros = [d for k, c in todos.items() if k != clave and c and (d := discrepancia(campo, c, caso)) is not None]
-            if not otros:
+            if magnitud == "corriente":
+                pass
+            elif not otros:
                 nivel = 1
                 motivos.append("No hay otro modelo con que contrastarla")
             elif min(otros) > error:
@@ -60,7 +94,8 @@ def valorar(caso, campos, experiencia=None):
                 motivos.append(f"Coincide con otra: {_es(min(otros))} kt de diferencia")
             malla, ciclo = (modelo.malla, modelo.ciclo_h) if modelo else (MALLA_WMOP, CICLO_WMOP)
             edad = (ahora - campo.pasada) / HORA
-            if edad > max(12, 2 * ciclo):
+            # Hasta 48 h de previsión, la corriente no falla más: comprobado con las boyas.
+            if edad > (48 if magnitud == "corriente" else max(12, 2 * ciclo)):
                 nivel = min(nivel, 1)
                 motivos.append(f"Pasada de hace {edad:.0f} h")
             a = np.radians(np.arange(0, 360, 45))
@@ -87,16 +122,21 @@ def _partes(fuente):
 
 
 def _valorar_radar(caso, radar, nota, ahora):
-    """El radar mide: se valora por si llega al sitio y por lo reciente que es, no por si coincide con los modelos."""
+    """El radar mide: cuenta si llega al sitio, si es reciente y cuánto ha tenido que corregir al modelo."""
     ficha = {"magnitud": "corriente", "clave": "radar", "nombre": "Radar HF de Ibiza (medido)", "experiencia": nota,
              "usada": any(isinstance(p, ConRadar) for p in _partes(caso.corriente))}
     if radar is None:
         return ficha | {"luz": "mala", "motivos": ["No se han podido bajar sus datos"]}
     edad = max((ahora - radar.ultima) / HORA, 0)
     nivel, motivos = 2 if edad <= 6 else 1 if edad <= 24 else 0, [f"Última medida hace {edad:.0f} h"]
+    corregido = next((p.modelo for p in _partes(caso.corriente) if isinstance(p, ConRadar)), None)
     if not radar.llega(caso.lat, caso.lon):
         nivel = min(nivel, 1)
         motivos.append("No mide en la posición del caso: solo corrige donde llega")
+    elif nota == "normal" and nivel == 2 and corregido and (d := radar.desvio(corregido, caso.lat, caso.lon)) is not None:
+        ficha["acierto"] = _acierto("radar", d)
+        nivel = _nivel(ficha["acierto"])
+        motivos.append(f"Corrige {_es(d)} kt al modelo")
     if nota == "no_usar":
         motivos.append("Descartado por ti")
     elif nota == "dudosa":
@@ -115,7 +155,7 @@ def boya_proxima(caso, campos):
 def _valorar_boya(boya, distancia, ahora):
     ficha = {"magnitud": "viento", "clave": "boya", "experiencia": None, "usada": False}
     if boya is None:
-        return ficha | {"nombre": "Boyas fijas de SOCIB", "luz": "mala", "motivos": ["Sin medidas cerca de este caso"]}
+        return ficha | {"nombre": "Boyas fijas de SOCIB", "luz": "mala", "motivos": ["No se han podido leer"]}
     z, edad = boya.viento[boya.ultima], max((ahora - boya.ultima) / HORA, 0)
     desde = float(rumbo(-z.real, -z.imag)) % 360
     return ficha | {"nombre": f"Boya de {boya.nombre} (medido)", "luz": LUCES[2 if edad <= 3 else 1 if edad <= 12 else 0],
