@@ -87,6 +87,8 @@ class Resultado:
         c = self.caso
         if not c.es_derrota:
             return None
+        if c.travesia:
+            return c.travesia.texto()
         horas = (c.t1 - c.t0).total_seconds() / 3600
         nudos = f" a {distancia([(c.lat, c.lon), (c.lat_hasta, c.lon_hasta)]) / horas:.1f} kt".replace(".", ",") if horas else ""
         return f"Derrota{nudos}, velocidad constante. No se supone dónde se paró: cualquier punto vale igual, y desde ahí deriva"
@@ -146,7 +148,7 @@ def alrededor(caso, horizontes, malla=0.125, cada_h=3):
     En tierra y donde no hay ningún dato el punto es None; si solo falta uno de los dos, van a None sus dos números.
     """
     from opendrift.readers.reader_global_landmask import get_mask
-    ejes = [np.arange(np.floor(x) - 2, np.floor(x) + 3 + malla / 2, malla) for x in (caso.lat, caso.lon)]   # lo que baja `datos`
+    ejes = [np.arange(np.floor(x) - 2, np.floor(x) + 3 + malla / 2, malla) for x in caso.centro]   # lo que baja `datos`
     la, lo = (m.ravel() for m in np.meshgrid(*ejes, indexing="ij"))
     mar = ~np.asarray(get_mask().contains_many(lo, la))
     fin = caso.instante(horizontes[-1].horas)
@@ -265,6 +267,6 @@ def _avisos(caso):
             raise ValueError("Una derrota necesita el método Monte Carlo")
     if "montecarlo" in a.metodos and a.costa:
         from opendrift.readers.reader_global_landmask import get_mask
-        if get_mask().contains(caso.lon, caso.lat):
+        if not caso.travesia and get_mask().contains(caso.lon, caso.lat):
             avisos.append("La última posición cae en tierra según la línea de costa del modelo: revisar coordenadas")
     return avisos

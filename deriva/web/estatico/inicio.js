@@ -242,7 +242,7 @@ function limpiar() {
   $("#plan-resultado").replaceChildren(); $("#pestanas").replaceChildren();
   $("#lleno").hidden = $("#viejo").hidden = $("#boton3d").hidden = $("#aclarar").hidden = true; $("#vacio").hidden = false;
   ver3d(false);
-  casillasCaso(); $("#limpio").hidden = true; limpiarMapa(false); $("#sugerido").hidden = true;
+  ponerTipo("punto"); casillasCaso(); $("#limpio").hidden = true; limpiarMapa(false); $("#sugerido").hidden = true;
   $("#capas-mar-nota").hidden = true; refrescar();
 }
 function ponerObjetos(lista) {
@@ -276,7 +276,7 @@ async function abrir(f) {
   try {
     limpiar(); modo = d.modo;
     for (const [k, v] of Object.entries(d.campos)) if (form.elements[k]) form.elements[k].value = v;
-    ponerObjetos(d.objetos); $("#fuentes").value = d.combinar; elige(d.elige ?? "manual"); notaHora(); leerPosicion(false);
+    ponerObjetos(d.objetos); $("#fuentes").value = d.combinar; elige(d.elige ?? "manual"); notaHora(); ponerTipo(form.tipo_caso.value || "punto");
     if (d.capas?.length) { for (const c of mias) c.grupo?.remove(); mias = []; anadirMias(d.capas); }
     verPanel("caso");
     resultado = d.resultado; elegido = otro ? otro.horizonte : Math.min(d.elegido, resultado.horizontes.length - 1);

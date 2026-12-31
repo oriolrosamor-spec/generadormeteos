@@ -111,7 +111,7 @@ def actualizar(p: Peticion):
     # La zona, para la mitad de lo que queda por buscar, a medias horas.
     medios = [a + (b - a) / 2 for a, b in (u.busca(ahora, aviso) for u in siguen)]
     medio, final = medios[0] + sum((m - medios[0] for m in medios), 0 * HORA) / len(medios), max(u.busca(ahora, aviso)[1] for u in siguen)
-    ultima = _utc(p.caso.hora_hasta or p.caso.hora)
+    ultima = p.caso.caso().t1
     h = max(round((medio - ultima) / HORA * 2) / 2, 0.5)
     hechas = [*p.hechas, *(x for u in p.unidades for x in u.hechas(ahora))]
     pasadas = [x.pasada() for x in hechas]

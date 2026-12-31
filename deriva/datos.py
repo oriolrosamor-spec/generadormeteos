@@ -675,7 +675,7 @@ def bajar(caso):
     variables = {"viento": VIENTO, "corriente": CORRIENTE}
     # Dos niveles de hilos: uno por modelo y otro, común, por fichero.
     with ThreadPoolExecutor(8) as modelos, ThreadPoolExecutor(32) as hilos:
-        en = lambda zona: all(a <= x <= b for x, (a, b) in zip((caso.lat, caso.lon), zona))
+        en = lambda zona: all(a <= x <= b for x, (a, b) in zip(caso.centro, zona))
         con_boyas = bool(faltan) and en(BOYAS_ZONA)
 
         con_radar = "corriente" in faltan and en([(a - 0.5, b + 0.5) for a, b in RADAR_ZONA])
@@ -685,11 +685,11 @@ def bajar(caso):
         def propia(baja, desde):
             """Las horas previas solo sirven para contrastar: si faltan, se sigue sin ellas."""
             try:
-                if campo := baja(desde, t1, caso.lat, caso.lon, hilos):
+                if campo := baja(desde, t1, *caso.centro, hilos):
                     return campo
             except OSError:
                 pass
-            return baja(t0, t1, caso.lat, caso.lon, hilos) if desde < t0 else None
+            return baja(t0, t1, *caso.centro, hilos) if desde < t0 else None
 
         def pedir(magnitud, clave, modelo):
             previas = CONTRASTE_H if con_boyas and magnitud == "viento" else 24 if (con_radar or con_boyas or con_contraste) and magnitud == "corriente" else 0
@@ -698,15 +698,15 @@ def bajar(caso):
                 return modelos.submit(propia, {"socib": descargar_wmop, "medsea": descargar_medsea}[clave], desde)
             if modelo is ECMWF and magnitud == "viento":
                 return modelos.submit(ecmwf, desde)
-            return modelos.submit(descargar, modelo, variables[magnitud], desde, t1, caso.lat, caso.lon, hilos)
+            return modelos.submit(descargar, modelo, variables[magnitud], desde, t1, *caso.centro, hilos)
 
         def ecmwf(desde):
             """Antes de 2024 no hay archivo de su previsión: sirve su reanálisis."""
             try:
-                campo = descargar(ECMWF, VIENTO, desde, t1, caso.lat, caso.lon, hilos)
+                campo = descargar(ECMWF, VIENTO, desde, t1, *caso.centro, hilos)
             except OSError:
                 campo = None
-            return campo or (descargar(ERA5, VIENTO, desde, t1, caso.lat, caso.lon, hilos)
+            return campo or (descargar(ERA5, VIENTO, desde, t1, *caso.centro, hilos)
                              if t1 < _ahora() - ARCHIVO_DIAS * 24 * HORA else None)
         pedidos = {m: {k: pedir(m, k, x) for k, x in FUENTES[m].items()} for m in faltan}
 
@@ -716,7 +716,7 @@ def bajar(caso):
         if con_boyas:
             observados["boyas"] = modelos.submit(descargar_boyas, t0, t1)
         if con_contraste:
-            observados["contrastes"] = modelos.submit(descargar_contrastes, t0, t1, caso.lat, caso.lon)
+            observados["contrastes"] = modelos.submit(descargar_contrastes, t0, t1, *caso.centro)
 
         def recoger(futuro):
             try:
@@ -724,7 +724,7 @@ def bajar(caso):
             except (OSError, SinDatos):
                 return None
             # Un recuadro que solo roza el modelo no vale: el caso tiene que caer dentro.
-            return campo if campo and campo.dentro(caso.lat, caso.lon) else None
+            return campo if campo and campo.dentro(*caso.centro) else None
         campos = {m: {k: recoger(f) for k, f in p.items()} for m, p in pedidos.items()}
         for clave, futuro in observados.items():
             try:
@@ -797,7 +797,7 @@ def discrepancia(a, b, caso):
     horas = [t for t in horas if a.cubre(t) and b.cubre(t)]
     if not horas:
         return None
-    ua, ub = (np.array([np.ravel(c.en(t, caso.lat, caso.lon)) for t in horas]) for c in (a, b))
+    ua, ub = (np.array([np.ravel(c.en(t, *caso.centro)) for t in horas]) for c in (a, b))
     return float(np.hypot(*(ua - ub).T).mean())
 
 

@@ -169,7 +169,7 @@ function Monte(lienzo) {
       const pie = punto(u.x, u.y, u.z), alto = [pie[0], pie[1] - 46];
       g.strokeStyle = "#dc3c3d"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(...pie); g.lineTo(...alto); g.stroke();
       g.beginPath(); g.arc(...alto, 6, 0, 7); g.fillStyle = "#dc3c3d"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
-      rotulo("LKP", alto[0] - 11, alto[1] + 5, "right");
+      rotulo(resultado.travesia ? "Salida" : "LKP", alto[0] - 11, alto[1] + 5, "right");
     }
     if (sim?.rastro) for (const [c, ancho] of [["#fff", 5], ["#0b7a3e", 2.5]]) {
       g.beginPath(); for (const p of sim.rastro) { const q = situar(...p); if (q.dentro) g.lineTo(...punto(q.x, q.y, q.z + 0.008)); }

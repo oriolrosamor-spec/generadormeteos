@@ -7,6 +7,7 @@ import json
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
+from difflib import get_close_matches
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -77,6 +78,37 @@ def buscar_lugar(texto):
                 return [f"{h[1]} ({texto_posicion(*h[2:])})" for h in distintos[:6]]
             return hay[0][1:]
     return None
+
+
+@lru_cache(maxsize=1)
+def _argelia():
+    """{nombre en llano: [(nombre, lat, lon)]} de la costa argelina: de donde salen las travesías hacia Baleares."""
+    fichero, d = Path(__file__).with_name("salidas.json"), {}
+    for nombre, lat, lon in json.loads(fichero.read_text(encoding="utf-8"))["lugares"] if fichero.exists() else []:
+        d.setdefault(" ".join(re.findall(r"[a-z0-9]+", llano(nombre))), []).append((nombre, lat, lon))
+    return d
+
+
+def situar(texto):
+    """(nombre o None, lat, lon) de unas coordenadas o de un sitio de la costa de Baleares o de Argelia. ValueError si no se sabe cuál."""
+    if re.search(r"\d", texto):
+        return None, *leer_posicion(texto)
+    plano = " ".join(re.findall(r"[a-z0-9]+", llano(texto)))
+    plano = {"argel": "algiers", "bugia": "bejaia"}.get(plano, plano)
+    if not plano:
+        raise ValueError("Escribe un sitio o unas coordenadas, o pulsa en el mapa")
+    lugar = _argelia().get(plano) or buscar_lugar(texto)
+    if not lugar and (parecido := get_close_matches(plano, _argelia(), 1, 0.75)):   # «Bourmedes», «Boumerdès»: cada cual lo transcribe a su manera
+        lugar = _argelia()[parecido[0]]
+    if isinstance(lugar, str):
+        raise ValueError(f"{lugar} es muy grande: pon dos sitios de su costa, de uno a otro")
+    if isinstance(lugar, list):
+        if len(lugar) > 1:
+            raise ValueError("Hay varios sitios con ese nombre: " + "; ".join(x if isinstance(x, str) else f"{x[0]} ({texto_posicion(*x[1:])})" for x in lugar[:6]))
+        lugar = lugar[0]
+    if not lugar:
+        raise ValueError(f"No conozco «{texto.strip()[:40]}»: pulsa en el mapa o escribe las coordenadas")
+    return lugar
 
 
 # ---------- Posición ----------

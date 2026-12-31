@@ -5,18 +5,48 @@ from datetime import datetime
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from ..caso import Ajustes, Caso, Serie, con_horizontes
+from ..caso import Ajustes, Caso, Serie, a_utc, con_horizontes
 from ..datos import preparar
 from ..geo import leer_posicion, texto_posicion
 from ..gpx import gpx
 from ..motor import alrededor, calcular, corrientes
 from ..parametros import recomendar
 from ..semaforo import sugerir, valorar
+from ..travesia import Travesia
 
 # OpenDrift usa el azar global de NumPy: los casos se calculan de uno en uno.
 TURNO = threading.Lock()
+
+
+class Ruta(BaseModel):
+    """Una travesía: de cada cosa, uno o dos valores. Con dos, vale cualquiera de los que hay en medio."""
+    model_config = ConfigDict(extra="forbid")
+    origen: list[str] = Field(min_length=1, max_length=2)
+    destino: list[str] = Field(min_length=1, max_length=2)
+    salida: list[datetime] = Field(min_length=1, max_length=2)
+    nudos: list[float] = Field(min_length=1, max_length=2)
+    desvio: float = 0.15
+    tope: datetime
+
+    def travesia(self):
+        dos = lambda x: (x[0], x[-1])
+        return Travesia(*(dos([leer_posicion(p) for p in t]) for t in (self.origen, self.destino)), dos([a_utc(t) for t in self.salida]), dos(self.nudos), a_utc(self.tope), self.desvio)
+
+
+class Baliza(BaseModel):
+    """Alerta de una radiobaliza. `error95_mn`: el radio que contiene el 95 %, como lo dan los mensajes; si falta, uno de partida."""
+    model_config = ConfigDict(extra="forbid")
+    tipo: Literal["EPIRB", "ELT", "PLB"]
+    por: Literal["gnss", "doppler", "meosar"]
+    error95_mn: float | None = Field(None, ge=0, le=100)
+
+    def error(self):
+        """(error probable en millas, motivo)."""
+        r = self.error95_mn if self.error95_mn is not None else 0.24 if self.por == "gnss" else 2.7
+        como = {"gnss": "GNSS codificada", "doppler": "Doppler", "meosar": "MEOSAR"}[self.por]
+        return round(r * 0.481, 3), f"{self.tipo}, posición {como}: {'los' if self.error95_mn is not None else 'supuestas'} {r:g} mn al 95 %, pasadas a error probable".replace(".", ",", 1).replace("los ", "")
 
 
 class Entrada(BaseModel):
@@ -28,6 +58,8 @@ class Entrada(BaseModel):
     corriente: tuple[float, float] | None = None   # (hacia, nudos); si falta, automática
     hora_hasta: datetime | None = None
     posicion_hasta: str | None = None
+    travesia: Ruta | None = None                   # manda sobre las posiciones y las horas
+    baliza: Baliza | None = None                   # la posición es la de su alerta
     ajustes: dict = {}
     combinar: Literal["auto", "corriente", "todo", "nada"] = "corriente"  # lo que no se combina usa la fuente recomendada
     experiencia: dict[str, str] = {}               # {fuente: fiable, normal, dudosa o no_usar}
@@ -36,7 +68,7 @@ class Entrada(BaseModel):
     def preparar(self, mas=()):
         """(caso con sus datos, avisos, campos, parámetros elegidos). `mas`: ver `caso.con_horizontes`."""
         if self.elegir:
-            return recomendar(self.caso(), self.posicion, set(self.ajustes), self.combinar, self.experiencia, mas=mas)
+            return recomendar(self.caso(), self.posicion, set(self.ajustes), self.combinar, self.experiencia, mas=mas, posicion=self.baliza and self.baliza.error())
         caso = self.caso()
         if mas:
             caso = replace(caso, ajustes=replace(caso.ajustes, horizontes_h=con_horizontes(caso.ajustes.horizontes_h, mas)))
@@ -49,13 +81,13 @@ class Entrada(BaseModel):
         lat, lon = leer_posicion(self.posicion)
         lat2, lon2 = leer_posicion(self.posicion_hasta) if self.posicion_hasta else (None, None)
         try:
-            ajustes = Ajustes(**self.ajustes)
+            ajustes = Ajustes(**({"error_posicion_mn": self.baliza.error()[0]} if self.baliza else {}) | self.ajustes)
         except TypeError as e:
             raise ValueError("Hay un ajuste avanzado con un valor que no es del tipo esperado") from e
         return Caso(lat, lon, self.hora, tuple(self.objetos),
                     Serie.constante(*self.viento) if self.viento else None,
                     Serie.constante(*self.corriente) if self.corriente else None,
-                    self.hora_hasta, lat2, lon2, ajustes)
+                    self.hora_hasta, lat2, lon2, ajustes, self.travesia and self.travesia.travesia())
 
 
 def _etiqueta(signo, horas):
@@ -111,7 +143,7 @@ def resolver(entrada, pasadas=(), mas=()):
     caso, avisos, campos, parametros = entrada.preparar(mas)
     with TURNO:
         r = calcular(caso, pasadas)
-    r.avisos[:0] = avisos
+    r.avisos[:0] = avisos + ([f"La posición es la de una {entrada.baliza.tipo}: puede ir suelta, lejos de quien se busca"] if entrada.baliza else [])
     signo = "-" if caso.ajustes.hacia_atras else "+"
     horizontes = []
     for h in r.horizontes:
@@ -128,7 +160,8 @@ def resolver(entrada, pasadas=(), mas=()):
             "relieve": _relieve(h.relieve), "horas": h.horas, "en_costa": [[round(la, 4), round(lo, 4)] for la, lo in h.en_costa],
             "mar": h.mar and {"prioritaria": _zona("Prioritaria", "prioritaria", h.mar[0]), "amplia": _zona("Amplia", "amplia", h.mar[1]), "relieve": _relieve(h.mar[2])},
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
-    return caso, r, {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(), "parametros": parametros,
+    return caso, r, {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(),
+            "travesia": caso.travesia and {"origen": caso.travesia.origen, "destino": caso.travesia.destino}, "parametros": parametros,
             "nube_atras": _nube_atras(r.nube) if caso.ajustes.hacia_atras else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),

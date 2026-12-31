@@ -53,6 +53,7 @@ mapa.on("click", e => {
   if (editor) return;  // soltar un asa de la zona no es elegir posición
   if (form.hidden) return;  // sin el formulario a la vista, un toque en el mapa no puede cambiar el caso
   const { lat, lng } = e.latlng.wrap();
+  if (esTravesia()) return tocarTravesia(lat, lng);
   const uno = (v, ancho, letras) => {
     const d = Math.round(Math.abs(v) * 600);
     return `${String(Math.floor(d / 600)).padStart(ancho, "0")} ${(d % 600 / 10).toFixed(1).padStart(4, "0")} ${letras[+(v < 0)]}`;
@@ -99,7 +100,7 @@ const FRECUENTES = { "persona": "Persona", "persona con chaleco, consciente": "P
 for (const [n, t] of Object.entries(FRECUENTES)) boton(n, t, n === "persona");
 $("#objetos").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); cambio();
+  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); if (b.dataset.objeto === "patera" && b.getAttribute("aria-pressed") === "true" && !form.posicion.value.trim()) ponerTipo("travesia"); cambio();
 });
 fetch("api/objetos").then(r => r.json()).then(d => {
   const grupo = (titulo, lista) => {
@@ -182,8 +183,9 @@ function pintarParametros() {
 }
 form.addEventListener("input", e => e.target.closest("label, .campo")?.querySelector(".consejo .luz")?.remove());  // hasta recalcular no se sabe
 function leerCaso() {
-  if (!form.posicion.value.trim()) throw Error("Falta la última posición conocida");
-  if (!form.hora.value) throw Error("Falta la hora");
+  const ruta = esTravesia() ? leerTravesia() : null;
+  if (!ruta && !form.posicion.value.trim()) throw Error("Falta la última posición conocida");
+  if (!ruta && !form.hora.value) throw Error("Falta la hora");
   const objetos = [...document.querySelectorAll('#objetos [aria-pressed="true"]')].map(b => b.dataset.objeto);
   if (!objetos.length) throw Error("Elige al menos un objeto");
   const ajustes = {};
@@ -210,8 +212,9 @@ function leerCaso() {
   if (abatimientos.some(f => f[0] == null)) throw Error("Abatimiento: falta el multiplicador");
   if (abatimientos.length) ajustes.abatimientos = abatimientos.map(f => f.map(x => x ?? 0));
   const utc = v => v ? v + "Z" : null;
-  return { posicion: form.posicion.value, hora: utc(form.hora.value), objetos, viento: manual ? flujo("viento") : null, corriente: manual ? flujo("corriente") : null, elegir: true,
-    hora_hasta: utc(form.hora_hasta.value), posicion_hasta: form.posicion_hasta.value.trim() || null, ajustes, combinar: manual ? $("#fuentes").value : "auto", experiencia };
+  if (ruta && ajustes.hacia_atras) throw Error("«Salió y no llegó» se calcula hacia delante: quita «Hacia atrás» en Más datos del caso");
+  return { posicion: ruta ? ruta.origen[0] : form.posicion.value, hora: ruta ? ruta.salida[0] : utc(form.hora.value), travesia: ruta, baliza: leerBaliza(), objetos, viento: manual ? flujo("viento") : null, corriente: manual ? flujo("corriente") : null, elegir: true,
+    hora_hasta: ruta ? null : utc(form.hora_hasta.value), posicion_hasta: ruta ? null : form.posicion_hasta.value.trim() || null, ajustes, combinar: manual ? $("#fuentes").value : "auto", experiencia };
 }
 
 /* ---------- Semáforo de fuentes ---------- */
@@ -651,8 +654,8 @@ function dibujar(h) {
       .bindTooltip(nodo("span", `${c.nombre} · peso ${porcentaje(c.peso)}`)).addTo(capa);
   }
   simbolos();
-  marcar(...resultado.lkp);
-  if (resultado.hasta) L.polyline([resultado.lkp, resultado.hasta], { color: "#dc3c3d", weight: 3 }).bindTooltip(nodo("span", resultado.derrota || "Derrota")).addTo(capa);
+  if (resultado.travesia) dibujarRuta(resultado.travesia, resultado.derrota); else marcar(...resultado.lkp);
+  if (resultado.hasta && !resultado.travesia) L.polyline([resultado.lkp, resultado.hasta], { color: "#dc3c3d", weight: 3 }).bindTooltip(nodo("span", resultado.derrota || "Derrota")).addTo(capa);
 }
 
 function bajarFichero(partes, tipo, nombre) {

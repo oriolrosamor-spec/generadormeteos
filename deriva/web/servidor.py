@@ -88,6 +88,13 @@ def posicion(texto: str):
     return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon)}
 
 
+@app.get("/api/sitio")
+def sitio(texto: str):
+    """Como `posicion`, y además conoce los nombres de la costa de Baleares y de Argelia."""
+    nombre, lat, lon = hipotesis.situar(texto)
+    return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon), "nombre": nombre}
+
+
 class Hipotesis(BaseModel):
     texto: str = Field(min_length=1, max_length=4000)
 

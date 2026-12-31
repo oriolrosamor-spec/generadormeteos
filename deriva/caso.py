@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 
 from .geo import componentes
+from .travesia import Travesia
 
 # Factores de seguridad por número de búsqueda (Manual SAR II, tabla 4-2).
 FACTORES_SEGURIDAD = (1.1, 1.6, 2.0, 2.3, 2.5)
@@ -204,8 +205,15 @@ class Caso:
     lat_hasta: float | None = None      # fin de la derrota (última posición conocida en línea)
     lon_hasta: float | None = None
     ajustes: Ajustes = field(default_factory=Ajustes)
+    travesia: Travesia | None = None    # salió de una zona, a una hora y con una velocidad inciertas: manda sobre posiciones y horas
 
     def __post_init__(self):
+        if (r := self.travesia):
+            if self.ajustes.hacia_atras:
+                raise ValueError("Una travesía se calcula hacia delante")
+            utc = lambda t: t.replace(tzinfo=timezone.utc)
+            for k, v in zip(("lat", "lon", "lat_hasta", "lon_hasta", "hora", "hora_hasta"), (*r.medio(r.origen), *r.medio(r.destino), utc(r.salida[0]), utc(r.fin))):
+                object.__setattr__(self, k, v)
         objetos = (self.objetos,) if isinstance(self.objetos, str) else tuple(self.objetos)
         object.__setattr__(self, "objetos", objetos)
         if not 1 <= len(objetos) <= 9:
@@ -225,6 +233,11 @@ class Caso:
     @property
     def es_derrota(self):
         return self.lat_hasta is not None
+
+    @property
+    def centro(self):
+        """Alrededor de dónde se bajan los datos: en una derrota, la mitad del camino."""
+        return ((self.lat + self.lat_hasta) / 2, (self.lon + self.lon_hasta) / 2) if self.es_derrota else (self.lat, self.lon)
 
     @property
     def t0(self):

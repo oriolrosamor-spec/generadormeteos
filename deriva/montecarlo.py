@@ -108,9 +108,12 @@ def calcular(caso, nacer=None, pista=None, nube=None, pasadas=()):
             f = np.sort(rng.random(n)) if caso.t1 > caso.t0 else np.zeros(n)
             lat = caso.lat + f * ((caso.lat_hasta - caso.lat) if caso.es_derrota else 0)
             lon = caso.lon + f * ((caso.lon_hasta - caso.lon) if caso.es_derrota else 0)
+            segundos = f * (caso.t1 - caso.t0).total_seconds()
+            if caso.travesia:
+                lat, lon, segundos = caso.travesia.sortear(n, rng)
             ex, ey = rng.normal(0, a.x_mn / SIGMAS_ERROR_PROBABLE, (2, n))
             dlat, dlon = a_geo(ex, ey, caso.lat, 0.0)
-            hora = [caso.t0 + timedelta(seconds=float(s)) for s in f * (caso.t1 - caso.t0).total_seconds()]
+            hora = [caso.t0 + timedelta(seconds=float(s)) for s in segundos]
             o.seed_elements(lon=lon + dlon, lat=lat + dlat - caso.lat, number=n, radius=0, object_type=tipo,
                             time=hora if caso.t1 > caso.t0 else caso.t0,
                             jibe_probability=a.prob_trasluchada_h)

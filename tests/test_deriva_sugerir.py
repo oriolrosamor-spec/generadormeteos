@@ -63,7 +63,7 @@ class Claude(unittest.TestCase):
                              f"print({json.dumps(respuesta)!r})\nsys.exit({codigo})\n")
             falso.chmod(0o755)
             with mock.patch.object(claude, "_programa", lambda: str(falso)), mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "x"}):
-                r = TestClient(app).post("/api/claude/hipotesis", json={"texto": texto})
+                r = TestClient(app).post("/api/claude/hipotesis", json={"turnos": [{"de": "persona", "texto": texto}]})
             return r, json.loads(Path(d, "visto").read_text())
 
     def una(self, texto="MOB 5 millas al sur de Cabrera", **cambios):
@@ -88,6 +88,16 @@ class Claude(unittest.TestCase):
         self.assertIn("no conozco", h["dudas"][0])
         self.assertIn("compruébalas", self.una(posicion="38 00 N 2 00 E")["dudas"][0])
         self.assertEqual(self.una(texto="MOB en 38 00 N 2 00 E", posicion="38 00 N 2 00 E")["dudas"], [])
+
+    def test_conversacion_y_travesia(self):
+        r, _ = self.preguntar({"is_error": False, "structured_output": {"mensaje": "Me falta la hora", "preguntas": ["¿Cuándo salió?"], "hipotesis": []}})
+        self.assertEqual(r.json(), {"mensaje": "Me falta la hora", "preguntas": ["¿Cuándo salió?"], "hipotesis": []})
+        ruta = {"origen": ["Dellys", "Boumerdès"], "destino": ["Cabrera"], "salida_utc": ["2026-07-01T20:00", "2026-07-02T04:00"], "nudos": [8, 5]}
+        c = self.una(posicion=None, hora_utc=None, objetos=["patera"], travesia=ruta)["campos"]
+        self.assertEqual(c["travesia"], {"origen": ["Dellys", "Boumerdès"], "destino": ["Cabrera"], "salida": ["2026-07-01T20:00", "2026-07-02T04:00"], "nudos": ["5", "8"]})
+        h = self.una(posicion=None, hora_utc=None, travesia={**ruta, "destino": ["Narnia"], "salida_utc": []})
+        self.assertTrue(any("Narnia" in d for d in h["dudas"]) and "Falta cuándo salió" in h["dudas"])
+        self.assertEqual(TestClient(app).post("/api/claude/hipotesis", json={"turnos": [{"de": "claude", "texto": "x"}]}).status_code, 422)
 
     def test_si_falla_lo_dice(self):
         r, _ = self.preguntar({"is_error": True, "result": "Not logged in"}, codigo=1)

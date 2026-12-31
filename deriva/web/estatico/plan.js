@@ -423,7 +423,7 @@ function escenaNacimiento() {
   const { marcos, r, t } = deriva, i = marcos.findIndex(m => m.t >= t), B = marcos.at(i), A = marcos[Math.max(0, i - 1)];
   const f = B.t > A.t ? Math.min(1, Math.max(0, (t - A.t) / (B.t - A.t))) : 1, valores = A.valores.map((v, k) => mitad(v, B.valores[k], f));
   const van = [], ultima = Date.parse(resultado.caso.ultima);
-  if (resultado.hasta && t <= ultima) van.push(barcoPerdido(valores, A.valores, r, (t - deriva.t0) / (ultima - deriva.t0)));
+  if (resultado.hasta && !resultado.travesia && t <= ultima) van.push(barcoPerdido(valores, A.valores, r, (t - deriva.t0) / (ultima - deriva.t0)));
   deriva.pico = Math.max(...valores) / 1000 * r.maximo;
   return { r: { ...r, valores }, sinZonas: true, van, giro: 0,
     nota: "La probabilidad nace a lo largo de la ruta según la hora posible, y desde ahí deriva y se extiende." };

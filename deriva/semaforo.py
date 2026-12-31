@@ -47,7 +47,7 @@ def _nivel(acierto):
 
 def _valorar_corriente(caso, clave, campo, todos, radar):
     """(acierto esperado en %, motivo) de un modelo de corriente: manda el radar y, si no llega, otro modelo."""
-    if radar and (d := radar.desvio(campo, caso.lat, caso.lon)) is not None:
+    if radar and (d := radar.desvio(campo, *caso.centro)) is not None:
         return _acierto("modelo_radar", d), f"Se ha apartado {_es(d)} kt del radar en 24 h"
     otros = {k: d for k, c in todos.items() if k != clave and c and (d := discrepancia(campo, c, caso)) is not None}
     if not otros:
@@ -105,7 +105,7 @@ def valorar(caso, campos, experiencia=None):
                 nivel = min(nivel, 1)
                 motivos.append(f"Pasada de hace {edad:.0f} h")
             a = np.radians(np.arange(0, 360, 45))
-            if malla > 0.05 and _tierra(caso.lat + malla * np.cos(a), caso.lon + malla * np.sin(a) / np.cos(np.radians(caso.lat))).any():
+            if malla > 0.05 and _tierra(caso.centro[0] + malla * np.cos(a), caso.centro[1] + malla * np.sin(a) / np.cos(np.radians(caso.centro[0]))).any():
                 nivel = min(nivel, 1)
                 motivos.append(f"Malla de {malla * 111:.0f} km junto a la costa")
             if not campo.cubre(t1):
@@ -132,10 +132,10 @@ def _valorar_radar(caso, radar, nota, ahora):
     edad = max((ahora - radar.ultima) / HORA, 0)
     nivel, motivos = 2 if edad <= 6 else 1 if edad <= 24 else 0, [f"Última medida hace {edad:.0f} h"]
     corregido = next((p.modelo for p in _partes(caso.corriente) if isinstance(p, ConRadar)), None)
-    if not radar.llega(caso.lat, caso.lon):
+    if not radar.llega(*caso.centro):
         nivel = min(nivel, 1)
         motivos.append("No mide en la posición del caso: solo corrige donde llega")
-    elif nota == "normal" and nivel == 2 and corregido and (d := radar.desvio(corregido, caso.lat, caso.lon)) is not None:
+    elif nota == "normal" and nivel == 2 and corregido and (d := radar.desvio(corregido, *caso.centro)) is not None:
         ficha["acierto"] = _acierto("radar", d)
         nivel = _nivel(ficha["acierto"])
         motivos.append(f"Corrige {_es(d)} kt al modelo")
@@ -149,7 +149,7 @@ def _valorar_radar(caso, radar, nota, ahora):
 
 def boya_proxima(caso, campos):
     """(boya con medidas más próxima al caso, millas) o (None, None)."""
-    boyas = [(float(np.hypot(*a_plano(b.lat, b.lon, caso.lat, caso.lon))), b) for b in campos.get(OBSERVADO, {}).get("boyas") or [] if b.viento]
+    boyas = [(float(np.hypot(*a_plano(b.lat, b.lon, *caso.centro))), b) for b in campos.get(OBSERVADO, {}).get("boyas") or [] if b.viento]
     d, b = min(boyas, key=lambda x: x[0], default=(None, None))
     return (b, d) if b and d <= BOYA_MN else (None, None)
 
@@ -160,8 +160,8 @@ def _valorar_medidas(caso, campos, ahora):
         return []
     vistos, medidas = campos.get(OBSERVADO, {}), []
     for r in vistos.get("contrastes") or []:
-        medidas.append((f"{r.nombre} (medido)", "radar_contraste", r.serie(caso.lat, caso.lon), (caso.lat, caso.lon), []))
-    cerca = [(float(np.hypot(*a_plano(b.lat, b.lon, caso.lat, caso.lon))), b) for b in vistos.get("boyas") or [] if b.corriente]
+        medidas.append((f"{r.nombre} (medido)", "radar_contraste", r.serie(*caso.centro), caso.centro, []))
+    cerca = [(float(np.hypot(*a_plano(b.lat, b.lon, *caso.centro))), b) for b in vistos.get("boyas") or [] if b.corriente]
     d, b = min(cerca, key=lambda x: x[0], default=(None, None))
     if b and d <= BOYA_CORRIENTE_MN:
         medidas.append((f"Boya de {b.nombre} (corriente medida)", "boya_corriente", b.corriente, (b.lat, b.lon), [f"A {d:.0f} mn del caso, a 3 m de profundidad"]))
@@ -211,7 +211,7 @@ def sugerir(caso, campos, experiencia=None):
         fuente = getattr(caso, magnitud)
         tiempos = [t0 + (t1 - t0) * f for f in np.linspace(0, 1, 13)]
         f = flujo(fuente, tiempos, magnitud == "viento")
-        medio[magnitud] = float(np.mean([np.hypot(*f(i, caso.lat, caso.lon)) for i in range(len(tiempos))]))
+        medio[magnitud] = float(np.mean([np.hypot(*f(i, *caso.centro)) for i in range(len(tiempos))]))
     separa = {}
     for magnitud, todos in campos.items():
         if magnitud == OBSERVADO:

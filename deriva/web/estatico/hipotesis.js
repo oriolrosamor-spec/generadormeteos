@@ -12,6 +12,7 @@ $("#sugerir").addEventListener("click", async () => {
   b.disabled = false;
 });
 function rellenar(c) {
+  if (c.travesia) rellenarTravesia(c.travesia); else if (esTravesia()) ponerTipo("punto");
   if (c.posicion) { form.posicion.value = c.posicion; leerPosicion(true); }
   else if (c.cerca) mapa.setView(c.cerca, Math.max(mapa.getZoom(), 10), { animate: false });
   form.a_navegacion.value = c.navegacion ?? "";
@@ -31,37 +32,70 @@ function ponerSugerencia({ campos: c, entendido, falta }) {
 /* ---------- Claude, sin salir de aquí: GARBÍ llama al programa de Claude de este ordenador, donde cada cual entra con su cuenta ---------- */
 let esperaClaude = 0;
 const espera = ms => new Promise(r => setTimeout(r, ms));
-$("#a-claude").addEventListener("click", async () => {
-  const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"), b = $("#a-claude"), turno = ++esperaClaude, caso = numeroCaso, sigue = () => turno === esperaClaude && caso === numeroCaso; caja.hidden = false;
-  if (!texto) { caja.replaceChildren(nodo("p", "Escribe antes qué ha pasado.", "duda")); $("#hipotesis").focus(); return; }
-  const dice = nodo("p", "Llamando a Claude…"), t0 = Date.now(); caja.replaceChildren(dice);
+let charla = null, borrador = "";   // [{ de, texto, respuesta }]; la hipótesis escrita es el primer turno
+$("#a-claude").addEventListener("click", () => {
+  const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"); caja.hidden = false;
+  if (!texto) { esperaClaude++; caja.replaceChildren(nodo("p", "Escribe antes qué ha pasado.", "duda")); $("#hipotesis").focus(); return; }
+  charla = []; borrador = ""; decir(texto);
+});
+async function decir(texto) {
+  const caja = $("#sugerido"), b = $("#a-claude"), turno = ++esperaClaude, caso = numeroCaso, mia = charla, sigue = () => turno === esperaClaude && caso === numeroCaso;
+  const turnos = [...mia, { de: "persona", texto }], dice = nodo("p", "Llamando a Claude…"), t0 = Date.now(); pintarCharla(turnos, dice);
   let reloj;
   try {
-    const estado = () => fetch("api/claude/estado").then(r => r.json());
-    let e = await estado(); if (!sigue()) return;
-    if (!e.dentro) {
-      const lista = nodo("button", "Preparar Claude", "principal"); lista.type = "button";
-      caja.replaceChildren(nodo("p", e.instalado ? "Falta entrar con tu cuenta de Claude. Se hace una sola vez." : "La primera vez hay que instalar el programa de Claude y entrar con tu cuenta Pro. Se hace una sola vez."), lista,
-        nodo("small", "Se abre una ventana de Terminal con el instalador oficial de Anthropic y luego tu navegador para entrar. GARBÍ no ve tu contraseña."));
-      await new Promise(r => { lista.onclick = r; }); if (!sigue()) return;
-      await pedir("claude/preparar", { preparar: true });
-      caja.replaceChildren(nodo("p", "Sigue los pasos de la ventana que se ha abierto. En cuanto entres, Claude contesta aquí."));
-      while (!(e = await estado()).dentro) { await espera(3000); if (!sigue()) return; }
-      caja.replaceChildren(dice);
+    if (!mia.length) {
+      const estado = () => fetch("api/claude/estado").then(r => r.json());
+      let e = await estado(); if (!sigue()) return;
+      if (!e.dentro) {
+        const lista = nodo("button", "Preparar Claude", "principal"); lista.type = "button";
+        caja.replaceChildren(nodo("p", e.instalado ? "Falta entrar con tu cuenta de Claude. Se hace una sola vez." : "La primera vez hay que instalar el programa de Claude y entrar con tu cuenta Pro. Se hace una sola vez."), lista,
+          nodo("small", "Se abre una ventana de Terminal con el instalador oficial de Anthropic y luego tu navegador para entrar. GARBÍ no ve tu contraseña."));
+        await new Promise(r => { lista.onclick = r; }); if (!sigue()) return;
+        await pedir("claude/preparar", { preparar: true });
+        caja.replaceChildren(nodo("p", "Sigue los pasos de la ventana que se ha abierto. En cuanto entres, Claude contesta aquí."));
+        while (!(e = await estado()).dentro) { await espera(3000); if (!sigue()) return; }
+        pintarCharla(turnos, dice);
+      }
     }
     b.disabled = true;
     reloj = setInterval(() => { dice.textContent = `Claude está pensando… ${Math.round((Date.now() - t0) / 1000)} s`; }, 500);
-    const d = await pedir("claude/hipotesis", { texto });
-    if (sigue()) ponerPropuesta(d.hipotesis);
-  } catch (x) { if (sigue()) caja.replaceChildren(nodo("p", x instanceof TypeError ? "GARBÍ no contesta. ¿Sigue abierta su ventana?" : x.message, "duda")); }
-  finally { clearInterval(reloj); b.disabled = false; }
-});
-function ponerPropuesta(lista) {
-  $("#sugerido").replaceChildren(nodo("h4", "Hipótesis de Claude"), ...lista.map(({ titulo, porque, dudas, campos: c }) => {
-    const s = nodo("section", null, "propuesta"), b = nodo("button", "Usar esta"); b.type = "button";
-    const dato = [c.posicion ?? "sin posición", c.hora ? hora(c.hora + "Z") + (c.hora_hasta ? ` a ${hora(c.hora_hasta + "Z")}` : "") + " UTC" : "sin hora", c.objetos?.join(" o ") ?? "sin objeto", ...(c.hacia_atras ? ["hacia atrás"] : [])];
-    b.onclick = () => { rellenar(c); for (const x of document.querySelectorAll("#sugerido button")) x.textContent = x === b ? "✓ En uso" : "Usar esta"; };
-    s.append(nodo("h4", titulo), nodo("p", dato.join(" · ")), nodo("p", porque), ...dudas.map(t => nodo("p", "¿? " + t, "duda")), b);
-    return s;
-  }), nodo("small", "Son ideas, no datos: repásalas. La deriva la calcula GARBÍ."));
+    const d = await pedir("claude/hipotesis", { turnos: turnos.map(({ de, texto }) => ({ de, texto })) });
+    if (!sigue()) return;
+    const suyo = [d.mensaje, ...d.preguntas.map(x => "¿? " + x), ...d.hipotesis.map(h => `Hipótesis: ${h.titulo}. ${h.porque}`)].filter(Boolean).join("\n") || "(sin respuesta)";
+    charla = [...turnos, { de: "claude", texto: suyo.slice(0, 8000), respuesta: d }]; borrador = ""; pintarCharla(charla);
+  } catch (x) {
+    if (!sigue()) return;
+    borrador = mia.length ? texto : "";
+    pintarCharla(mia, nodo("p", x instanceof TypeError ? "GARBÍ no contesta. ¿Sigue abierta su ventana?" : x.message, "duda"));
+  } finally { clearInterval(reloj); if (sigue()) b.disabled = false; }
+}
+/** La conversación, las hipótesis de la última respuesta y dónde contestar. `pie`: lo que se espera, o el fallo. */
+function pintarCharla(turnos, pie) {
+  const caja = $("#sugerido"), ultima = turnos.at(-1)?.respuesta, van = [];
+  turnos.forEach((t, i) => {
+    if (!i) return;   // el primero ya se lee en la casilla de arriba
+    const p = nodo("div", t.respuesta ? t.respuesta.mensaje : t.texto, "dicho " + (t.respuesta ? "suyo" : "mio"));
+    if (t.respuesta?.preguntas.length) { const l = nodo("ol"); l.append(...t.respuesta.preguntas.map(x => nodo("li", x))); p.append(l); }
+    van.push(p);
+  });
+  if (ultima) van.push(...ultima.hipotesis.map(tarjetaClaude));
+  if (pie) van.push(pie);
+  if (turnos.length && (ultima || borrador)) {
+    const f = nodo("div", null, "contesta"), c = nodo("textarea"), b = nodo("button", "Enviar", "principal"); c.id = "a-claude-texto"; c.maxLength = 4000; c.rows = 2; c.value = borrador; b.type = "button";
+    c.placeholder = ultima?.preguntas.length ? "Contesta, o di que no se sabe" : "Añade o corrige algo"; c.setAttribute("aria-label", "Contestar a Claude");
+    const enviar = () => { const x = c.value.trim(); if (x) decir(x); };
+    b.onclick = enviar; c.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviar(); } };
+    c.oninput = e => { e.stopPropagation(); borrador = c.value; }; c.onchange = e => e.stopPropagation();   // hablar no cambia el caso: lo cambia «Usar esta»
+    f.append(c, b); van.push(f, nodo("small", "Son ideas, no datos: repásalas. La deriva la calcula GARBÍ."));
+  }
+  caja.replaceChildren(...van);
+}
+function tarjetaClaude({ titulo, porque, dudas, campos: c }) {
+  const s = nodo("section", null, "propuesta"), b = nodo("button", "Usar esta"), r = c.travesia; b.type = "button"; b.className = "usar";
+  const horas = (x, y) => hora(x + "Z") + (y ? ` a ${hora(y + "Z")}` : "") + " UTC";
+  const dato = [...(r ? [`de ${r.origen.join("-") || "?"} a ${r.destino.join("-") || "?"}`, r.salida.length ? "salió " + horas(...r.salida) : "sin hora", ...(r.nudos.length ? [r.nudos.join(" a ") + " kt"] : [])]
+    : [c.posicion ?? "sin posición", c.hora ? horas(c.hora, c.hora_hasta) : "sin hora"]), c.objetos?.join(" o ") ?? "sin objeto", ...(c.hacia_atras ? ["hacia atrás"] : [])];
+  b.onclick = () => { rellenar(c); for (const x of document.querySelectorAll("#sugerido .usar")) x.textContent = x === b ? "✓ En uso" : "Usar esta"; };
+  s.append(nodo("h4", titulo), nodo("p", dato.join(" · ")), nodo("p", porque), ...dudas.map(t => nodo("p", "¿? " + t, "duda")), b);
+  return s;
 }

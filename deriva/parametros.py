@@ -16,6 +16,7 @@ from .objetos import NOMBRES
 DE_SERIE = Ajustes()
 RECIENTE_H, ANTIGUO_H = 6, 120  # entre medias, los horizontes se cuentan desde ahora
 HORIZONTES_AHORA = (0, 6, 12, 24, 48)
+HORIZONTES_TRAVESIA = (1, 6, 12, 24, 48)  # la zona de ahora es la que se busca, aunque la última hora posible sea ahora mismo
 METODOS = {("montecarlo", "iamsar"): "Monte Carlo e IAMSAR", ("montecarlo",): "Solo Monte Carlo", ("iamsar",): "Solo IAMSAR"}
 COMBINACIONES = {"corriente": "Combinar las corrientes", "todo": "Combinar corrientes y vientos", "nada": "Una sola fuente"}
 
@@ -39,7 +40,9 @@ def _del_caso(caso, texto, ahora):
     """{ajuste: (valor recomendado, motivo)} con lo que se sabe antes de bajar datos."""
     a, r = caso.ajustes, {}
     hace = (ahora - caso.t1) / HORA
-    if a.hacia_atras or not RECIENTE_H < hace <= ANTIGUO_H:
+    if caso.travesia and 0 <= hace <= RECIENTE_H:
+        r["horizontes_h"] = tuple(float(ceil(hace - 0.1) + h) for h in HORIZONTES_TRAVESIA), "Desde ahora, +1, +6, +12, +24 y +48 h"
+    elif a.hacia_atras or not RECIENTE_H < hace <= ANTIGUO_H:
         r["horizontes_h"] = DE_SERIE.horizontes_h, ("Los habituales; hacia atrás está comprobado con boyas hasta 5 días" if a.hacia_atras
                                                     else "Los habituales; pasadas 48 h no está comprobado con boyas")
     else:
@@ -129,12 +132,15 @@ def _objeto(caso):
     return ficha | ({"luz": "regular"} if patera and not a_mano else {})
 
 
-def recomendar(caso, texto, manual, combinar="auto", experiencia=None, ahora=None, mas=()):
+def recomendar(caso, texto, manual, combinar="auto", experiencia=None, ahora=None, mas=(), posicion=None):
     """(caso completo, avisos, campos bajados, fichas). `manual`: los ajustes puestos a mano; `texto`: la posición como se escribió.
 
+    `posicion`: (error probable en millas, motivo) si se sabe de dónde sale la posición.
     `mas`: horizontes que hacen falta además de los que toquen (`caso.con_horizontes`)."""
     experiencia, ahora = experiencia or {}, ahora or datetime.now(timezone.utc)
     ideal = _del_caso(caso, texto, a_utc(ahora))
+    if posicion:
+        ideal["error_posicion_mn"] = posicion
     if mas:
         ideal["horizontes_h"] = con_horizontes(ideal["horizontes_h"][0], mas), "Los habituales y el de la búsqueda en curso"
         if "horizontes_h" in manual:

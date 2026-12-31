@@ -30,6 +30,7 @@ NOMBRES = {
     "pesquero": "FISHING-VESSEL-1",
     "restos de pesquero": "FV-DEBRIS",
     "boya de deriva": "SLDMB",
+    "radiobaliza suelta": "SEPIRB",  # la de un submarino, la única que trae la tabla
 }
 
 
