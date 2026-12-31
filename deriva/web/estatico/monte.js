@@ -39,9 +39,9 @@ function Monte(lienzo) {
     for (const i of filas) for (const j of cols) {
       const [a, b, c, d] = [v(i, j), v(i, j + 1), v(i + 1, j + 1), v(i + 1, j)], h = (a + b + c + d) / 4;
       const base = r.tierra[i * m + j] === "1" ? TIERRA : MAR, esquinas = [i * m + j, i * m + j + 1, (i + 1) * m + j, (i + 1) * m + j + 1], enZona = r.zona && esquinas.some(q => r.zona[q]);
-      // En la simulación, la zona va en rojo y lo barrido en verde; fuera sigue el color de la probabilidad.
+      // En la simulación, la zona lleva un velo rojo sobre el color de la probabilidad y lo barrido va en verde.
       const pod = enZona ? Math.max(...esquinas.map(q => r.visto[q])) : 0, rojo = [214, 40, 59], verde = [28, 138, 76];
-      const peso = enZona ? 0.86 : Math.min(1, h / 0.05), t = enZona ? rojo.map((v, q) => v + (verde[q] - v) * pod) : tono(h);
+      const peso = Math.max(enZona ? 0.3 + 0.56 * pod : 0, Math.min(1, h / 0.05)), t = enZona ? tono(h).map((v, q) => { const velo = v + (rojo[q] - v) * 0.18; return velo + (verde[q] - velo) * pod; }) : tono(h);
       // Luz fija desde el noroeste: es lo que da volumen a la ladera.
       const luz = Math.max(0.72, Math.min(1.18, 1 + ((b + c - a - d) * -0.5 + (c + d - a - b) * 0.5) * lado * -0.045));
       const color = `rgb(${base.map((s, k) => Math.min(255, Math.round((s + (t[k] - s) * peso) * (peso ? 1 + (luz - 1) * peso : 1))))})`;

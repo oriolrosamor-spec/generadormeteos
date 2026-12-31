@@ -236,14 +236,15 @@ const densidad = v => cifra(v * 100, v < 0.002 ? 2 : v < 0.1 ? 1 : 0);
 function centroEn(t, sim) {
   const n = nubeEn(t); if (!n) return null;
   const p = [n[0], n[1]], h = resultado.horizontes[elegido], e = plan?.escena;
-  let v = null;
+  let v = null, barrido = false;
   if (e) {
     const agua = llevar(p, t, e.t0), A = nubeEn(e.t0);
+    barrido = muestra(e.r, agua, e.visto) > 0.05;
     v = muestra(e.origen, agua) / 1000 * e.origen.maximo * A[2] * A[3] / (n[2] * n[3]) * (1 - muestra(e.r, agua, e.visto));
   } else if (sim && deriva?.pico) v = muestra(sim.r, p) / (Math.max(...sim.r.valores) || 1) * deriva.pico;
   else if (h.relieve && !plan) v = muestra(h.relieve, p) / 1000 * h.relieve.maximo;
   const [la, lo] = resultado.lkp, cos = Math.cos(la * Math.PI / 180), millas = Math.hypot(p[0] - la, (p[1] - lo) * cos) * 60;
-  const textos = ["Centro" + (v == null ? "" : v > 1 ? " · en menos de 1 mn²" : ` · ${densidad(v)} % por mn²`)];
+  const textos = ["Centro" + (v == null ? "" : v > 1 ? " · en menos de 1 mn²" : `${barrido ? " ya barrido · queda" : " ·"} ${densidad(v)} % por mn²`)];
   if (!resultado.hasta && millas >= 0.1) textos.push(`a ${cifra(millas, 1)} mn, al ${grados((Math.atan2((p[1] - lo) * cos, p[0] - la) * 180 / Math.PI + 360) % 360)} de la última posición`);
   return { lat: p[0], lon: p[1], textos };
 }
@@ -254,6 +255,7 @@ function llevar([la, lo], de, a) {
 }
 /** El mapa de probabilidad acompaña a la nube durante la búsqueda; sin despliegue, vuelve a su sitio. */
 function moverImagen(t) {
+  if (detalle === "fino" && visibles.has("celdas")) imagen?.setOpacity(opaco());
   const h = resultado.horizontes[elegido], r = h.relieve, h0 = Date.parse(h.instante);
   if (r && detalle === "fino") imagen?.setBounds([llevar([r.sur, r.oeste], h0, t ?? h0), llevar([r.norte, r.este], h0, t ?? h0)]);
 }
@@ -293,7 +295,7 @@ const duracion = () => {
 const giroRotor = t => (t - plan.t0) / (plan.t1 - plan.t0) * duracion() * 3;
 function fijo() {
   capaPlan.clearLayers();
-  L.polygon(plan.zona.vertices, { color: "#b01226", weight: 2, dashArray: "8 6", fillColor: "#d6283b", fillOpacity: 0.3, interactive: false }).addTo(capaPlan);
+  L.polygon(plan.zona.vertices, { color: "#b01226", weight: 2, dashArray: "8 6", fillColor: "#d6283b", fillOpacity: 0.06, interactive: false }).addTo(capaPlan);
   for (const u of plan.van) {
     L.polyline(u.ruta, { color: "#16222b", weight: 2, dashArray: "2 6", interactive: false }).addTo(capaPlan);
     L.polygon(u.vertices, { color: "#16222b", weight: 2, fill: false }).bindTooltip(nodo("span", u.nombre), { sticky: true }).addTo(capaPlan);
@@ -415,7 +417,8 @@ function escenaDeriva() {
   if (!resultado || plan) return null;
   if (!deriva || deriva.horizonte !== elegido || deriva.de !== resultado) { parar(); deriva = null; $("#tiempo").value = 1000; }
   deriva ??= prepararDeriva();
-  if (!deriva || $("#tiempo").value >= 1000) return null;   // al final, la vista normal del horizonte
+  if (!deriva) return null;
+  if ($("#tiempo").value >= 1000) { deriva.pico = resultado.horizontes[elegido].relieve?.maximo; return null; }   // al final, la vista normal del horizonte
   if (deriva.marcos) return escenaNacimiento();
   const { pasos, r, t } = deriva, atras = deriva.t1 < deriva.t0 ? -1 : 1;
   const k = Math.max(1, pasos.findIndex(p => (p.t - t) * atras >= 0)), A = pasos[k - 1], B = pasos[k], f = (t - A.t) / (B.t - A.t);
@@ -448,7 +451,7 @@ function moverDeriva() {
   const h = (deriva.t - deriva.t0) / 36e5;
   $("#estado").textContent = `${h < 0 ? "−" : "+"}${cifra(Math.abs(h), 1)} h · ${hora(deriva.t)} UTC · deriva ${h < 0 ? "hacia atrás" : "hacia delante"}`;
   en3d ? pintar3d() : dibujarDeriva();
-  $("#estado").textContent += deriva?.pico > 1 ? " · concentrada en menos de 1 mn²" : ` · pico ${densidad(deriva?.pico ?? 0)} % por mn²`;
+  $("#estado").textContent += deriva?.pico > 1 ? " · concentrada en menos de 1 mn²" : deriva?.pico ? ` · pico ${densidad(deriva.pico)} % por mn²` : "";
 }
 /** La barra de tiempo sale con un despliegue o, sin él, para ver la deriva. */
 function verReloj() {

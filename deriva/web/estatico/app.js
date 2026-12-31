@@ -360,7 +360,7 @@ function ponerCentro(t, sim) {
   if (!resultado.hasta) for (const [color, weight] of [["#fff", 4], ["#0b7a3e", 2]]) L.polyline([resultado.lkp, [c.lat, c.lon]], { color, weight, dashArray: "6 7", interactive: false }).addTo(capaCentro);
   L.circleMarker([c.lat, c.lon], { radius: 7, color: "#fff", weight: 2.5, fillColor: "#0b7a3e", fillOpacity: 1, interactive: false }).addTo(capaCentro);
   const e = nodo("div", null, "centro" + (plan ? " izquierda" : "")); e.append(...c.textos.map(x => nodo("p", x)));
-  L.marker([c.lat, c.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [250, 36], iconAnchor: [plan ? 263 : -13, 18] }), interactive: false }).addTo(capaCentro);
+  L.marker([c.lat, c.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [300, 36], iconAnchor: [plan ? 313 : -13, 18] }), interactive: false }).addTo(capaCentro);
 }
 /** Con la simulación en marcha, los vectores son los de su hora, dentro de la zona; si no, los del horizonte. */
 function simbolos() {
@@ -388,6 +388,8 @@ function simbolos() {
 }
 
 /* ---------- Probabilidad: degradado, opacidad y 3D ---------- */
+/** Con unidades desplegadas, a la mitad: lo que hay que ver es lo barrido y las trazas. */
+const opaco = () => plan ? opacidad / 2 : opacidad;
 let imagen = null;
 function degradado(r) {
   // Una fila de píxeles por cada escalón igual en Mercator, que es como la estira el mapa.
@@ -408,7 +410,7 @@ function degradado(r) {
 $("#opacidad").addEventListener("input", e => {
   opacidad = e.target.value / 100;
   $("#opacidad-valor").textContent = `${e.target.value} %`;
-  if (detalle === "fino") imagen?.setOpacity(opacidad); else dibujar(resultado.horizontes[elegido]);
+  if (detalle === "fino") imagen?.setOpacity(opaco()); else dibujar(resultado.horizontes[elegido]);
 });
 $("#detalle").addEventListener("click", e => {
   if (!e.target.dataset.detalle) return;
@@ -460,7 +462,7 @@ function dibujarDeriva() {
     imagen = L.imageOverlay(degradado(r), marco).addTo(capa);
     if (!mapa.getBounds().contains(marco)) mapa.fitBounds(marco, { animate: false });
   } else imagen.setUrl(degradado(r));
-  imagen.setOpacity(visibles.has("celdas") ? opacidad : 0);
+  imagen.setOpacity(visibles.has("celdas") ? opaco() : 0);
   if (sim.rastro) for (const [color, weight] of [["#fff", 5], ["#6a4ce2", 2.5]]) L.polyline(sim.rastro, { color, weight, interactive: false }).addTo(capaDeriva);
   for (const u of sim.van ?? []) {
     const e = nodo("div", null, "medio"); e.innerHTML = plantaUnidad(false, u.rumbo * 180 / Math.PI, 0); e.append(nodo("span", u.nombre));
@@ -477,7 +479,7 @@ function dibujar(h) {
   if (en3d) pintar3d();
   if (visibles.has("celdas") && h.relieve && detalle === "fino") {
     imagen = L.imageOverlay(degradado(h.relieve), [[h.relieve.sur, h.relieve.oeste], [h.relieve.norte, h.relieve.este]],
-      { opacity: opacidad }).addTo(capa);
+      { opacity: opaco() }).addTo(capa);
   } else if (visibles.has("celdas") && h.celdas.length) {
     const max = h.celdas[0].poc;
     // Las celdas sueltas del último 1 % ensucian el mapa sin ayudar a decidir.
@@ -485,7 +487,7 @@ function dibujar(h) {
     for (const c of h.celdas) {
       if (suma > 0.99) break;
       suma += c.poc;
-      L.polygon(c.vertices, { stroke: false, fillColor: `rgb(${tono(c.poc / max)})`, fillOpacity: opacidad })
+      L.polygon(c.vertices, { stroke: false, fillColor: `rgb(${tono(c.poc / max)})`, fillOpacity: opaco() })
         .bindTooltip(`${cifra(c.poc * 100, 1)} % en esta celda`, { sticky: true }).addTo(capa);
     }
   }
