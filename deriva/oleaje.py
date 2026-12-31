@@ -1,4 +1,5 @@
-"""Altura significante de la ola para el ancho de barrido: SOCIB SAPO en Baleares y MFWAM en lo demás.
+"""Altura significante de la ola para el ancho de barrido: SAPO en Baleares (de SOCIB o, si falla, la copia de Puertos del Estado),
+Copernicus en el resto del Mediterráneo y MFWAM en lo demás.
 
 El Manual SAR II (tabla 4-4) corrige el barrido por viento u ola, lo peor de los dos.
 """
@@ -7,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
+import requests
 
 from . import datos
 from .geo import KT
@@ -18,6 +20,12 @@ SAPO_EPOCA = datetime(1950, 1, 1)
 SAPO_LATS = np.linspace(38.472218, 40.222218, 127)
 SAPO_LONS = np.linspace(0.4722222, 4.5555553, 295)
 SAPO_HORAS = 85  # cada fichero: de 12 h antes de la pasada a 72 h después
+# El mismo modelo en otro servidor, dato por dato (validacion/o5_otras_olas.py), pero sin las 12 h anteriores a la pasada.
+SAPO_COPIA = "SAPO 1,5 km, copia de Puertos del Estado"
+SAPO_COPIA_RAIZ = "https://opendap.puertos.es/thredds/dodsC/wave_regional_bal/"
+MEDSEA = "Ola MEDSEA 4 km (Copernicus)"
+MEDSEA_SERIE = "MEDSEA_ANALYSISFORECAST_WAV_006_017", "cmems_mod_med_wav_anfc_4.2km_PT1H-i"
+MEDSEA_EPOCA = datetime(1970, 1, 1)
 MFWAM = datos.Modelo("meteofrance_wave", "MFWAM 1/12° (Météo-France)", -80, -180, 1 / 12, 2041, 4320, 12, 3, 2, 360)
 BOYAS_CATALOGO = "https://thredds.socib.es/thredds/catalog/mooring/waves_recorder/"
 BOYA_MN = 30     # más lejos, la ola ya puede ser otra
@@ -69,36 +77,47 @@ def _sapo(t0, t1, lat, lon):
         return None
     medio_dia = timedelta(hours=12)
     ultima = datetime(2020, 1, 1) + (min(_ahora(), t0 + medio_dia) - datetime(2020, 1, 1)) // medio_dia * medio_dia
-    for k in range(5):  # la última tarda en salir y a veces falta alguna
-        pasada = ultima - k * medio_dia
-        if pasada + timedelta(hours=72) < t1:
-            return None
-        try:
-            return _sapo_leer(pasada, t0, t1, lat, lon)
-        except OSError:
-            continue
+    for copia in (False, True):
+        for k in range(5):  # la última tarda en salir y a veces falta alguna
+            pasada = ultima - k * medio_dia
+            if pasada + timedelta(hours=72) < t1:
+                break
+            try:
+                return _sapo_leer(pasada, t0, t1, lat, lon, copia)
+            except (requests.ConnectionError, requests.Timeout):
+                break  # el servidor no responde: al otro, sin esperar por cada pasada
+            except OSError:
+                continue
     return None
 
 
-def _sapo_leer(pasada, t0, t1, lat, lon):
-    url = f"{SAPO_RAIZ}{pasada:%Y/%m}/sapo_ib_swan_{pasada:%Y%m%d%H}0000.nc"
+def _sapo_url(pasada, copia=False):
+    if copia:
+        a, b = pasada + datos.HORA, pasada + timedelta(hours=72)
+        return f"{SAPO_COPIA_RAIZ}{pasada:%Y/%m}/HW-{a:%Y%m%d%H}-{b:%Y%m%d%H}-B{pasada:%Y%m%d%H}-FC.nc"
+    return f"{SAPO_RAIZ}{pasada:%Y/%m}/sapo_ib_swan_{pasada:%Y%m%d%H}0000.nc"
+
+
+def _sapo_leer(pasada, t0, t1, lat, lon, copia=False):
+    url, nombre, horas = _sapo_url(pasada, copia), *((SAPO_COPIA, 72) if copia else (SAPO, SAPO_HORAS))
+    variable = "VHM0" if copia else "significant_wave_height"
     # Recuadro de grados enteros: no dice dónde es el caso.
     i, j = (np.flatnonzero((eje >= np.floor(x) - 1) & (eje <= np.floor(x) + 2))[[0, -1]] for eje, x in ((SAPO_LATS, lat), (SAPO_LONS, lon)))
-    clave = "sapo", pasada, t0, t1, *i, *j
+    clave = "sapo", copia, pasada, t0, t1, *i, *j
     with datos._candado:
         if clave in datos._memoria:
             return datos._memoria[clave]
-    s, = datos._opendap(url, (f"time[0:1:{SAPO_HORAS - 1}]", (SAPO_HORAS,), ">i4"))
+    s, = datos._opendap(url, (f"time[0:1:{horas - 1}]", (horas,), ">i4"))
     tiempos = [SAPO_EPOCA + timedelta(hours=int(x)) for x in s]
     dentro = [k for k, t in enumerate(tiempos) if t0 - datos.HORA < t < t1 + datos.HORA]
     if not dentro or tiempos[dentro[0]] > t0 or tiempos[dentro[-1]] < t1:
-        raise OSError(f"{SAPO} no cubre esas horas")
+        raise OSError(f"{nombre} no cubre esas horas")
     a, b = dentro[0], dentro[-1]
     forma = b - a + 1, i[1] - i[0] + 1, j[1] - j[0] + 1
     corte = f"[{a}:1:{b}][{i[0]}:1:{i[1]}][{j[0]}:1:{j[1]}]"
-    z, = datos._opendap(url, (f"significant_wave_height.significant_wave_height{corte}", forma, ">i4"))
+    z, = datos._opendap(url, (f"{variable}.{variable}{corte}", forma, ">i4"))
     altura = _sin_tierra(np.where(z < 0, np.nan, z / 100))
-    campo = datos.Campo(SAPO, pasada, tuple(tiempos[a:b + 1]), SAPO_LATS[i[0]:i[1] + 1], SAPO_LONS[j[0]:j[1] + 1], altura, np.zeros(forma))
+    campo = datos.Campo(nombre, pasada, tuple(tiempos[a:b + 1]), SAPO_LATS[i[0]:i[1] + 1], SAPO_LONS[j[0]:j[1] + 1], altura, np.zeros(forma))
     with datos._candado:
         datos._memoria[clave] = campo
     return campo
@@ -109,6 +128,43 @@ def _sin_tierra(altura):
         return datos._rellenar(altura[:, None])[:, 0]
     except datos.SinDatos as e:
         raise OSError(str(e)) from None
+
+
+def _medsea_abrir(url):
+    meta = datos._json(url + "/.zmetadata")["metadata"]
+    m, atributos = meta["VHM0/.zarray"], meta["VHM0/.zattrs"]
+    if meta["time/.zattrs"]["units"] != "seconds since 1970-01-01" or atributos["units"] != "m" or atributos.get("add_offset"):
+        raise OSError("Copernicus ha cambiado las unidades de la ola")
+    return m, atributos["scale_factor"], *(datos._zarr_eje(url, meta, e) for e in ("time", "latitude", "longitude"))
+
+
+def _medsea(t0, t1, lat, lon):
+    """Ola horaria de Copernicus en el Mediterráneo; None si no cubre el sitio o las horas."""
+    versiones = datos._una_vez(("copernicus", MEDSEA_SERIE[1]), lambda: datos._versiones(*MEDSEA_SERIE))
+    version = next((v for v in versiones if v[0] <= t0 and t1 <= v[1]), None)
+    if not version:
+        return None
+    dia, url = version[2], version[3]["timeChunked"]  # trozos de 2 h con el Mediterráneo entero: no dice dónde es el caso
+    m, escala, s, lats, lons = datos._una_vez(("zarr", url), lambda: _medsea_abrir(url))
+    a, b = np.searchsorted(s, (t0 - MEDSEA_EPOCA).total_seconds(), "right") - 1, np.searchsorted(s, (t1 - MEDSEA_EPOCA).total_seconds()) + 1
+    if a < 0 or b > len(s) or not (lats[0] <= lat <= lats[-1] and lons[0] <= lon <= lons[-1]):
+        return None
+    i, j = (np.flatnonzero((eje >= np.floor(x) - 1) & (eje <= np.floor(x) + 2)) for eje, x in ((lats, lat), (lons, lon)))
+    trozo = m["chunks"][0]
+
+    def leer(k):
+        def bajar_trozo():
+            z = datos._zarr_trozo(f"{url}/VHM0/{k}.0.0", m["chunks"], m["dtype"])
+            if z is None:
+                raise OSError(f"{MEDSEA}: faltan horas")
+            z = z[:, i[0]:i[-1] + 1, j[0]:j[-1] + 1]
+            return np.where(z < 0, np.nan, z * escala)
+        return datos._una_vez(("ola", url, dia, k, i[0], j[0]), bajar_trozo)
+    with ThreadPoolExecutor(8) as hilos:
+        z = np.concatenate(list(hilos.map(leer, range(a // trozo, (b - 1) // trozo + 1))))
+    z = z[a % trozo:][:b - a]
+    tiempos = tuple(MEDSEA_EPOCA + timedelta(seconds=float(x)) for x in s[a:b])
+    return datos.Campo(MEDSEA, min(dia, datetime(t1.year, t1.month, t1.day)), tiempos, lats[i], lons[j], _sin_tierra(z), np.zeros(z.shape))
 
 
 def _mfwam(t0, t1, lat, lon):
@@ -178,10 +234,10 @@ def bajar(t0, t1, lat, lon):
     with ThreadPoolExecutor(1) as hilo:
         boyas = hilo.submit(_boyas, ahora) if cerca else None
         campo = None
-        for modelo in (_sapo, _mfwam):
+        for modelo in (_sapo, _medsea, _mfwam):
             try:
                 campo = modelo(desde, t1, lat, lon)
-            except (OSError, datos.SinDatos):
+            except (OSError, datos.SinDatos, KeyError):
                 pass
             if campo:
                 break

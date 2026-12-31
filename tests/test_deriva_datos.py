@@ -609,7 +609,7 @@ class Vigilancia(unittest.TestCase):
         self.assertEqual((luces["socib"], luces["smoc"], luces["arome"], faltan), ("regular", "mala", "mala", []))
 
     def test_avisa_si_no_queda_ningun_modelo(self):
-        self.assertEqual(self.estado(socib=OSError(), medsea=OSError(), smoc=OSError(), ecmwf=OSError(), sapo=None, mfwam=None)[1], ["corriente", "ola"])
+        self.assertEqual(self.estado(socib=OSError(), medsea=OSError(), smoc=OSError(), ecmwf=OSError(), sapo=None, sapo_copia=None, ola_medsea=None, mfwam=None)[1], ["corriente", "ola"])
 
 
 if __name__ == "__main__":

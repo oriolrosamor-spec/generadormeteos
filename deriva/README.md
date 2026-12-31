@@ -151,7 +151,8 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 - **Teoría** (Manual SAR II, cap. 4): `W = Wu·fw·ff·fv`, `Z = V·T·W` con T = 85 % del tiempo en zona, `C = W/S`,
   `POS = POC·POD`. Con buen tiempo la POD es la de condiciones ideales; si no, la normal (`1 − e^−C`).
 - **Ola**: `fw` sale de la tabla 4-4 del manual, por viento **u ola**, lo peor de los dos. La altura significante se baja sola para
-  las horas de cada unidad: SOCIB SAPO en Baleares (hasta 72 h) y MFWAM de Météo-France en lo demás (9 días). Si hay una boya de SOCIB a
+  las horas de cada unidad: SAPO en Baleares (hasta 72 h), de SOCIB o, si no responde, de la copia de Puertos del Estado;
+  Copernicus MEDSEA en el resto del Mediterráneo y hasta 9 días; MFWAM de Météo-France en lo demás. Si hay una boya de SOCIB a
   menos de 30 mn, se enseña lo que mide junto a lo que daba el modelo. Se puede poner a mano, y si no hay dato se avisa.
   Solo se piden recuadros de grados enteros y todas las boyas, así que nadie ve dónde es el caso. Ver [validación](validacion/README.md).
 - **Ancho de barrido**: para persona en el agua sale de los ejemplos del manual (0,1 mn aéreo, 0,3 mn de superficie).
@@ -219,8 +220,8 @@ llega a las 7,9 h de su día (el 90 % antes de 9,9); en el catálogo no hay fich
 estuvo 4 días sin pasada en octubre. El radar mide el 61 % de las horas. En la zona del CCS Palma, AROME cubre el 97 % del mar, SOCIB el 99 %,
 SAPO el 45 %, el radar el 3 % y las boyas, a 60 mn, el 56 %; los demás modelos, todo. Ver `validacion/d1_puntualidad.py`, `d2_cobertura.py` y `d3_informe.py`.
 
-Fuentes por añadir: de Puertos del Estado se abren sin clave las corrientes costeras de Palma, Ibiza y Mahón (300-600 m, 72 h, desde 2022) y la ola
-de Baleares (desde 2018); su viento HARMONIE pide usuario. De Copernicus Marine quedan la ola de MEDSEA y los derivadores.
+Fuentes por añadir: de Puertos del Estado se abren sin clave las corrientes costeras de Palma, Ibiza y Mahón (300-600 m, 72 h, desde 2022);
+su viento HARMONIE pide usuario. De Copernicus Marine quedan los derivadores.
 
 ## Valores por revisar
 

@@ -7,7 +7,8 @@ from . import datos, oleaje
 
 # Horas que puede tener la última pasada sin que sea un retraso: lo que tarda la siguiente más lo que
 # suele tardar en llegar (percentil 95 de 2026, ver validacion/d1_puntualidad.py). El de MEDSEA es de un solo día: llegó a las 13:30 UTC.
-PLAZO_H = {"arome": 9, "arpege": 11, "ecmwf": 16, "socib": 34, "smoc": 37, "medsea": 39, "sapo": 18, "mfwam": 25}
+# Puertos publica las dos pasadas del día juntas, hacia las 00:40 UTC del siguiente.
+PLAZO_H = {"arome": 9, "arpege": 11, "ecmwf": 16, "socib": 34, "smoc": 37, "medsea": 39, "sapo": 18, "sapo_copia": 37, "ola_medsea": 39, "mfwam": 25}
 MEDIDO_H = {"radar": 6, "boyas": 3, "boyas_puertos": 6, "radar_ebro": 14}
 VALE_S = 600  # segundos que se guarda la respuesta
 _guardado = {}
@@ -27,12 +28,12 @@ def _socib():
     return None
 
 
-def _sapo():
+def _sapo(copia=False):
     medio_dia, epoca = timedelta(hours=12), datetime(2020, 1, 1)
     ultima = epoca + (datos._ahora() - epoca) // medio_dia * medio_dia
     for k in range(6):
         pasada = ultima - k * medio_dia
-        if _existe(f"{oleaje.SAPO_RAIZ}{pasada:%Y/%m}/sapo_ib_swan_{pasada:%Y%m%d%H}0000.nc"):
+        if _existe(oleaje._sapo_url(pasada, copia)):
             return pasada, pasada + timedelta(hours=72)
     return None
 
@@ -44,8 +45,7 @@ def _existe(url):
     return r.status_code == 200
 
 
-def _medsea():
-    producto, serie, _ = datos.MEDSEA_SERIES[0]
+def _medsea(producto=datos.MEDSEA_SERIES[0][0], serie=datos.MEDSEA_SERIES[0][1]):
     _, hasta, dia, _ = datos._una_vez(("copernicus", serie), lambda: datos._versiones(producto, serie))[0]
     return dia, hasta
 
@@ -78,6 +78,8 @@ FUENTES = (("arome", "Viento", datos.AROME.nombre, lambda: _open_meteo(datos.ARO
            ("radar", "Corriente medida", "Radar HF de Ibiza", _radar),
            ("radar_ebro", "Corriente medida", "Radar HF del Delta del Ebro", _contraste),
            ("sapo", "Ola", oleaje.SAPO, _sapo),
+           ("sapo_copia", "Ola", oleaje.SAPO_COPIA, lambda: _sapo(True)),
+           ("ola_medsea", "Ola", oleaje.MEDSEA, lambda: _medsea(*oleaje.MEDSEA_SERIE)),
            ("mfwam", "Ola", oleaje.MFWAM.nombre, lambda: _open_meteo(oleaje.MFWAM)))
 
 
@@ -105,7 +107,7 @@ def estado():
         fichas = list(hilos.map(_mirar, FUENTES))
     sirve = {f["clave"] for f in fichas if f["luz"] != "mala"}
     faltan = [m for m, claves in (("viento", {"arome", "arpege", "ecmwf"}), ("corriente", {"socib", "medsea", "smoc", "ecmwf"}),
-                                  ("ola", {"sapo", "mfwam"})) if not claves & sirve]
+                                  ("ola", {"sapo", "sapo_copia", "ola_medsea", "mfwam"})) if not claves & sirve]
     valor = {"mirado": datos._ahora(), "fuentes": fichas, "faltan": faltan}
     _guardado.update(reloj=time.monotonic(), valor=valor)
     return valor

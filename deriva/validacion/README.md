@@ -214,7 +214,20 @@ Altura significante de SOCIB SAPO frente a cuatro boyas (Sóller, Porto Colom, C
 - No se corrige: subirla un 10 o un 20 % se queda corta menos veces, pero acierta menos el tramo en conjunto (83 y 80 %).
 - **Por qué hacía falta**: en el 13 % de 17.650 horas de 2026 con viento y ola medidos en la misma boya, la ola ponía un factor peor que el viento.
   Ahí, mirando solo el viento, el barrido de una persona o una balsa salía 2,3 veces mayor, de media, que el que permite el manual.
-- MFWAM no se ha comparado con las boyas.
+
+Las otras olas, en las mismas boyas y horas (primeras 24 h, 9.631 parejas de 511 días):
+
+| | Diferencia media | Error mediano | 9 de cada 10 fallan menos de | Acierta el tramo | Con más de 1 m: acierta | se queda corta |
+|---|---|---|---|---|---|---|
+| SAPO (SOCIB) | 0,00 m | 0,12 m | 0,45 m | 86 % | 65 % | 22 % |
+| MEDSEA (Copernicus) | -0,06 m | 0,10 m | 0,35 m | 88 % | 63 % | 31 % |
+| MFWAM (Météo-France) | -0,02 m | 0,13 m | 0,45 m | 85 % | 58 % | 29 % |
+| Media de SAPO y MEDSEA | -0,03 m | 0,10 m | 0,35 m | 88 % | 66 % | 24 % |
+
+- **La ola de Puertos del Estado es la misma de SAPO**: idéntica en las 46 pasadas comunes. Sirve de copia, no de segunda opinión.
+- MEDSEA acierta más el tramo que MFWAM (+3,5 puntos; 95 %: 2,6 a 4,5), así que va antes.
+- MEDSEA y MFWAM salen de su archivo, que guarda lo último calculado para cada hora, y SAPO de su previsión: la ventaja de 2 puntos de MEDSEA sobre
+  SAPO no es de igual a igual. Por eso, y porque con mar se queda corta más veces, SAPO sigue de principal en Baleares y no se promedian.
 
 ## Viento frente a las boyas fijas
 
@@ -286,7 +299,7 @@ Hacia atrás: `k1_dias.py`, `k2_viento.py`, `k3_atras.py`, `k4_tabla.py`, `k5_ra
 Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
 Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`, `figura7.py`.
 Disponibilidad: `d1_puntualidad.py`, `d2_cobertura.py`, `d3_informe.py`; todo en gráficas, `d4_visual.py`.
-Oleaje: `o1_boyas.py`, `o2_sapo.py`, `o3_oleaje.py`, `o4_viento_u_ola.py`.
+Oleaje: `o1_boyas.py`, `o2_sapo.py`, `o3_oleaje.py`, `o4_viento_u_ola.py`, `o5_otras_olas.py`.
 `resultados.csv` guarda cada salida.
 
 Datos: boyas, corriente WMOP y radar de [SOCIB](https://thredds.socib.es); ERA5 y SMOC de Copernicus, por el archivo de Open-Meteo; HYCOM de hycom.org.
