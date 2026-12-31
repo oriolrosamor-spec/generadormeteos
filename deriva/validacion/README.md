@@ -121,6 +121,25 @@ Los valores por defecto se eligieron con esas mismas boyas; la prueba entre año
 - Más allá de +48 h no hay con qué comprobarlo, y a ese plazo la amplia ya contiene algo menos del 90 %.
 - El error del viento no se puede ajustar aquí: una boya de superficie apenas lo nota. Sale de las boyas fijas.
 
+## MEDSEA frente a las boyas a la deriva
+
+1558 tramos de 3 h de abril a junio de 2026, los mismos para todos (`m1_medsea.py`). Acierta si falla 0,3 nudos o menos.
+
+| | Error mediano (kt) | Acierto |
+|---|---|---|
+| SOCIB | 0,34 | 42 % |
+| SMOC | 0,33 | 44 % |
+| **MEDSEA** | **0,29** | **52 %** |
+| Media de SOCIB y MEDSEA | 0,28 | 56 % |
+| Media de los tres | 0,27 | 59 % |
+| Suponer que no hay corriente | 0,34 | 43 % |
+| Donde mide el radar (312 tramos): radar / MEDSEA / SOCIB | 0,16 / 0,25 / 0,30 | 79 / 62 / 51 % |
+
+- MEDSEA gana a los otros dos en cada uno de los tres meses. Es una sola primavera, sin otoño ni invierno.
+- No es una comparación del todo pareja: de MEDSEA y SMOC se usa su serie final, ya corregida con datos; de SOCIB, previsiones de 0 a 45 h.
+  Falta medir cuánto pierde MEDSEA como previsión, y las derivas de 24 y 48 h con el motor.
+- El color de MEDSEA en el semáforo sale de estos mismos tramos: 62, 58, 41 y 28 % según difiera de SOCIB hasta 0,3, 0,4, 0,6 nudos o más.
+
 ## Oleaje frente a las boyas
 
 Altura significante de SOCIB SAPO frente a cuatro boyas (Sóller, Porto Colom, Canal de Ibiza y Bahía de Palma), 2025 y 2026:

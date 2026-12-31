@@ -1,4 +1,4 @@
-"""Viento y corriente automáticos: SOCIB y el archivo público de Open-Meteo (CC BY 4.0).
+"""Viento y corriente automáticos: SOCIB, Copernicus Marine y el archivo público de Open-Meteo (CC BY 4.0).
 
 Se pide siempre un recuadro de grados enteros alrededor de la zona, nunca la posición
 del caso. Lo de los últimos días sale de las pasadas; lo anterior, del archivo (ver `ARCHIVO_DIAS`).
@@ -526,6 +526,128 @@ def descargar_wmop(t0, t1, lat, lon, hilos):
     return Campo(WMOP, ultima, tiempos, final[1], final[2], u, v)
 
 
+# ---------- Copernicus Marine ----------
+COPERNICUS = "https://stac.marine.copernicus.eu/metadata/"
+# La previsión empieza en noviembre de 2023; antes está su reanálisis, desde 1987. Trozos: «geo», pocos sitios y meses
+# enteros; «time», el Mediterráneo entero cada 2 h (los del reanálisis por sitios son demasiado pequeños).
+MEDSEA = "MEDSEA 4 km (Copernicus)"
+MEDSEA_SERIES = (("MEDSEA_ANALYSISFORECAST_PHY_006_013", "cmems_mod_med_phy-cur_anfc_4.2km-2D_PT1H-m", "geoChunked"),
+                 ("MEDSEA_MULTIYEAR_PHY_006_004", "cmems_mod_med_phy-cur_my_4.2km_PT1H-m", "timeChunked"))
+MEDSEA_MARGEN = 2
+
+
+def _una_vez(clave, leer, vale_s=3600):
+    """Lo que devuelva `leer`, guardado un rato."""
+    with _candado:
+        guardado = _memoria.get(clave)
+    if guardado and time.monotonic() - guardado[0] < vale_s:
+        return guardado[1]
+    valor = leer()
+    with _candado:
+        _memoria[clave] = time.monotonic(), valor
+    return valor
+
+
+def _json(url):
+    r = _sesion().get(url, timeout=20)
+    r.raise_for_status()
+    return r.json()
+
+
+def _versiones(producto, serie):
+    """[(desde, hasta, día de la última pasada, {tipo de trozo: url})] de una serie, la versión más nueva primero."""
+    ruta = f"{COPERNICUS}{producto}/"
+    nombres = sorted({e["href"].split("/")[-2] for e in _json(ruta + "product.stac.json")["links"]
+                      if e["rel"] == "item" and e["href"].split("/")[-2].rpartition("_")[0] == serie}, reverse=True)
+    leer = lambda t: datetime.fromisoformat(t.replace("Z", "+00:00")).replace(tzinfo=None)
+    salida = []
+    for nombre in nombres:
+        p = _json(f"{ruta}{nombre}/dataset.stac.json")
+        d = p["properties"]
+        if not d.get("admp_in_preparation"):
+            hecho = leer(d.get("admp_updated") or d["end_datetime"])
+            salida.append((leer(d["start_datetime"]), leer(d["end_datetime"]), datetime(hecho.year, hecho.month, hecho.day),
+                           {k: a["href"] for k, a in p["assets"].items() if k.endswith("Chunked")}))
+    return salida
+
+
+def _zarr_trozo(url, forma, tipo):
+    from numcodecs import Blosc
+    r = _sesion().get(url, timeout=30)
+    if r.status_code in (403, 404):  # un trozo entero en tierra no se guarda
+        return None
+    r.raise_for_status()
+    return np.frombuffer(Blosc().decode(r.content), tipo).reshape(forma)
+
+
+def _zarr_eje(url, meta, nombre):
+    m = meta[f"{nombre}/.zarray"]
+    n, trozo = m["shape"][0], m["chunks"][0]
+    partes = [_zarr_trozo(f"{url}/{nombre}/{k}", -1, m["dtype"]) for k in range(-(-n // trozo))]
+    if any(p is None for p in partes):
+        raise OSError(f"Falta el eje {nombre} de {url}")
+    return np.concatenate(partes)[:n].astype(float)
+
+
+def _zarr_abrir(url):
+    meta = _json(url + "/.zmetadata")["metadata"]
+    if meta["time/.zattrs"]["units"] != "minutes since 1900-01-01" or meta["uo/.zattrs"]["units"] != "m s-1":
+        raise OSError("Copernicus ha cambiado las unidades de MEDSEA")
+    return meta["uo/.zarray"], *(_zarr_eje(url, meta, e) for e in ("time", "latitude", "longitude"))
+
+
+def descargar_medsea(t0, t1, lat, lon, hilos):
+    """Corriente horaria de Copernicus en el Mediterráneo; None si no cubre el sitio o las horas."""
+    for producto, serie, tipo in MEDSEA_SERIES:
+        versiones = _una_vez(("copernicus", serie), lambda: _versiones(producto, serie))
+        sirve = [v for v in versiones if v[0] <= t0 <= v[1]]
+        if sirve:
+            break
+    else:
+        return None
+    _, _, dia, urls = sirve[0]
+    m, minutos, lats, lons = _una_vez(("zarr", urls[tipo]), lambda: _zarr_abrir(urls[tipo]))
+    minuto = lambda t: (t - datetime(1900, 1, 1)).total_seconds() / 60
+
+    def tramo(eje, a, b):
+        """Del último valor que no pasa de `a` al primero que llega a `b`."""
+        return max(int(np.searchsorted(eje, a, "right")) - 1, 0), min(int(np.searchsorted(eje, b)) + 1, len(eje))
+    tramos = [tramo(minutos, minuto(t0), minuto(t1)),
+              *(tramo(eje, np.floor(x) - MEDSEA_MARGEN, np.floor(x) + MEDSEA_MARGEN + 1) for eje, x in ((lats, lat), (lons, lon)))]
+    if any(b - a < 2 for a, b in tramos) or not (lats[0] <= lat <= lats[-1] and lons[0] <= lon <= lons[-1]):
+        return None
+    clave = "medsea", urls[tipo], dia, *tramos
+    with _candado:
+        if clave in _memoria:
+            return _memoria[clave]
+    z = np.full((tramos[0][1] - tramos[0][0], 2, *(b - a for a, b in tramos[1:])), np.nan, "float32")
+
+    def poner(pedido):
+        n, trozo = pedido
+        leido = _zarr_trozo(f"{urls[tipo]}/{'uo' if n == 0 else 'vo'}/{'.'.join(map(str, trozo))}", m["chunks"], m["dtype"])
+        if leido is None:
+            return
+        dentro, fuera = [], []
+        for k, tam, (a, b) in zip(trozo, m["chunks"], tramos):
+            ini, fin = max(k * tam, a), min((k + 1) * tam, b)
+            dentro.append(slice(ini - k * tam, fin - k * tam))
+            fuera.append(slice(ini - a, fin - a))
+        z[fuera[0], n, fuera[1], fuera[2]] = leido[tuple(dentro)]
+    import itertools
+    trozos = itertools.product(*(range(a // tam, (b - 1) // tam + 1) for (a, b), tam in zip(tramos, m["chunks"])))
+    list(hilos.map(poner, [(n, x) for x in trozos for n in (0, 1)]))
+    z[np.abs(z) > 100] = np.nan
+    horas = np.isfinite(z).any(axis=(1, 2, 3))
+    tiempos = tuple(datetime(1900, 1, 1) + timedelta(minutes=float(x)) for x in minutos[slice(*tramos[0])][horas])
+    if len(tiempos) < 2 or max(b - a for a, b in zip(tiempos, tiempos[1:])) > 6 * HORA:
+        return None
+    u, v = np.moveaxis(_rellenar(z[horas] / KT), 1, 0)
+    campo = Campo(MEDSEA, min(dia, datetime(t1.year, t1.month, t1.day)), tiempos, lats[slice(*tramos[1])], lons[slice(*tramos[2])], u, v)
+    with _candado:
+        _memoria[clave] = campo
+    return campo
+
+
 def _ventana(caso):
     a, b = sorted((caso.t0, caso.instante(caso.ajustes.horizontes_h[-1])))
     return a, b
@@ -533,7 +655,8 @@ def _ventana(caso):
 
 # De más fino a más largo: ese es el orden de preferencia (Taskbook: SOCIB en Baleares, Copernicus en mar abierto).
 FUENTES = {"viento": {"arome": AROME, "arpege": ARPEGE, "ecmwf": ECMWF},
-           "corriente": {"socib": None, "smoc": SMOC, "ecmwf_mar": ECMWF}}
+           "corriente": {"socib": None, "medsea": None, "smoc": SMOC, "ecmwf_mar": ECMWF}}
+NOMBRES = {"socib": WMOP, "medsea": MEDSEA}  # las que no son un `Modelo`
 # Para cuando el fino ya no llega.
 LARGOS = {"viento": ("ecmwf", "arpege"), "corriente": ("smoc", "ecmwf_mar")}
 OBSERVADO = "observado"  # medidas, no modelos: el radar corrige la corriente y las boyas contrastan el viento
@@ -557,20 +680,20 @@ def bajar(caso):
 
         con_radar = "corriente" in faltan and en([(a - 0.5, b + 0.5) for a, b in RADAR_ZONA])
 
-        def wmop(desde):
+        def propia(baja, desde):
             """Las horas previas solo sirven para contrastar: si faltan, se sigue sin ellas."""
             try:
-                if campo := descargar_wmop(desde, t1, caso.lat, caso.lon, hilos):
+                if campo := baja(desde, t1, caso.lat, caso.lon, hilos):
                     return campo
             except OSError:
                 pass
-            return descargar_wmop(t0, t1, caso.lat, caso.lon, hilos) if desde < t0 else None
+            return baja(t0, t1, caso.lat, caso.lon, hilos) if desde < t0 else None
 
-        def pedir(magnitud, modelo):
+        def pedir(magnitud, clave, modelo):
             previas = CONTRASTE_H if con_boyas and magnitud == "viento" else 24 if con_radar and magnitud == "corriente" else 0
             desde = t0 - previas * HORA
             if modelo is None:
-                return modelos.submit(wmop, desde)
+                return modelos.submit(propia, {"socib": descargar_wmop, "medsea": descargar_medsea}[clave], desde)
             if modelo is ECMWF and magnitud == "viento":
                 return modelos.submit(ecmwf, desde)
             return modelos.submit(descargar, modelo, variables[magnitud], desde, t1, caso.lat, caso.lon, hilos)
@@ -583,7 +706,7 @@ def bajar(caso):
                 campo = None
             return campo or (descargar(ERA5, VIENTO, desde, t1, caso.lat, caso.lon, hilos)
                              if t1 < _ahora() - ARCHIVO_DIAS * 24 * HORA else None)
-        pedidos = {m: {k: pedir(m, x) for k, x in FUENTES[m].items()} for m in faltan}
+        pedidos = {m: {k: pedir(m, k, x) for k, x in FUENTES[m].items()} for m in faltan}
 
         observados = {}
         if con_radar:

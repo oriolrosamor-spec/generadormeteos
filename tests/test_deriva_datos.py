@@ -23,6 +23,15 @@ T0 = HORA.replace(tzinfo=None)
 LAT, LON = 38.5, 5.5
 MEDIO = Ajustes(horizontes_h=(24,), particulas=1000, error_viento_kt=0, error_corriente_kt=0, error_posicion_mn=0)
 
+MEDSEA_DE_VERDAD = datos.descargar_medsea
+
+
+def setUpModule():
+    """Sin red: MEDSEA solo existe en su prueba."""
+    p = mock.patch.object(datos, "descargar_medsea", lambda *_: None)
+    p.start()
+    unittest.addModuleCleanup(p.stop)
+
 
 def campo(u, v, horas=30, desde=-1, nombre="prueba"):
     """u y v: funciones de (hora, lat, lon) en nudos."""
@@ -417,6 +426,52 @@ class BoyasFijas(unittest.TestCase):
 
 
 
+class Medsea(unittest.TestCase):
+    LATS, LONS = np.linspace(36, 44, 193), np.linspace(-1, 7, 193)
+    T = T0 - timedelta(days=3)
+
+    def bajar(self, t0, t1, lat=39.2, lon=2.2):
+        """Valor en m/s: horas desde T, y grados de longitud en `vo`. Tierra al norte de 40 N, donde faltan trozos enteros."""
+        minutos = (self.T - datetime(1900, 1, 1)).total_seconds() / 60 + 60 * np.arange(200)
+        self.pedidos = []
+
+        def trozo(url, forma, tipo):
+            var, resto = url.split("/")[-2:]
+            k, i, j = map(int, resto.split("."))
+            self.pedidos.append(resto)
+            if i >= 7:
+                return None
+            h, la, lo = np.meshgrid(k * 50 + np.arange(50), i * 16 + np.arange(16), j * 16 + np.arange(16), indexing="ij")
+            z = (h if var == "uo" else -1 + lo / 24).astype("float32") * datos.KT / 100
+            return np.where(la <= 96, z, 1e20)
+        versiones = [(self.T, self.T + timedelta(hours=199), datetime(T0.year, T0.month, T0.day), {"geoChunked": "x"})]
+        with mock.patch.object(datos, "_versiones", lambda p, s: versiones if "FORECAST" in p else []), \
+                mock.patch.object(datos, "_zarr_abrir", lambda u: ({"chunks": [50, 16, 16], "dtype": "<f4"}, minutos, self.LATS, self.LONS)), \
+                mock.patch.object(datos, "_zarr_trozo", trozo), mock.patch.dict(datos._memoria, clear=True), ThreadPoolExecutor(4) as hilos:
+            return MEDSEA_DE_VERDAD(t0, t1, lat, lon, hilos)
+
+    def test_junta_los_trozos_en_su_sitio(self):
+        c = self.bajar(self.T + timedelta(hours=40.5), self.T + timedelta(hours=110))
+        for h, la, lo in ((40.5, 39.2, 2.2), (75, 37.1, 0.3), (110, 38.9, 4.7)):
+            u, v = c.en(self.T + timedelta(hours=h), la, lo)
+            self.assertAlmostEqual(u[0], h / 100, places=4)
+            self.assertAlmostEqual(v[0], lo / 100, places=4)
+        self.assertTrue(np.isfinite(c.u).all() and np.abs(c.u).max() < 5)  # la tierra toma el mar próximo
+
+    def test_fuera_de_horas_o_de_zona(self):
+        self.assertIsNone(self.bajar(self.T - timedelta(hours=5), self.T + timedelta(hours=5)))
+        self.assertIsNone(self.bajar(self.T, self.T + timedelta(hours=5), lon=-9))
+        self.assertFalse(self.bajar(self.T, T0 + timedelta(days=9)).cubre(T0 + timedelta(days=9)))
+
+    def test_no_se_pide_la_posicion(self):
+        pedidos = []
+        for la, lo in ((39.01, 2.01), (39.99, 2.99), (39.5, 2.01)):
+            self.bajar(self.T, self.T + timedelta(hours=9), la, lo)
+            pedidos.append(sorted(self.pedidos))
+        self.assertEqual(pedidos[0], pedidos[1])
+        self.assertEqual(pedidos[0], pedidos[2])
+
+
 class Vigilancia(unittest.TestCase):
     def estado(self, **respuestas):
         """Todas las fuentes recién salidas menos las que se digan: horas de edad, None (sin datos) o una excepción."""
@@ -437,7 +492,7 @@ class Vigilancia(unittest.TestCase):
         self.assertEqual((luces["socib"], luces["smoc"], luces["arome"], faltan), ("regular", "mala", "mala", []))
 
     def test_avisa_si_no_queda_ningun_modelo(self):
-        self.assertEqual(self.estado(socib=OSError(), smoc=OSError(), ecmwf=OSError(), sapo=None, mfwam=None)[1], ["corriente", "ola"])
+        self.assertEqual(self.estado(socib=OSError(), medsea=OSError(), smoc=OSError(), ecmwf=OSError(), sapo=None, mfwam=None)[1], ["corriente", "ola"])
 
 
 if __name__ == "__main__":

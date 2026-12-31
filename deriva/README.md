@@ -44,6 +44,10 @@ servidor de [SOCIB](https://thredds.socib.es). No hace falta cuenta:
   Donde y cuando hay medida, manda ella; después, su media y su giro inercial de las últimas 36 h, que pierden peso frente
   al modelo (un 63 % en 24 h). En el semáforo se puede poner en duda (corrige la mitad) o descartar. Si falla, se sigue sin él.
 
+- **MEDSEA** (Copernicus Marine): corriente horaria de todo el Mediterráneo en malla de 4 km, con unos 9 días de previsión. Se lee sin
+  usuario. Desde noviembre de 2023 es la serie de análisis y previsión; antes, el reanálisis, desde 1987. Frente a las boyas de 2026 es
+  la que menos falla (ver validación), pero la recomendada sigue siendo SOCIB, como dice el Taskbook; MEDSEA contrasta y entra al combinar.
+
 Lo de los últimos 6 días sale de las pasadas, con horizontes de hasta 10 días. Lo anterior sale solo del archivo, hacia delante y hacia
 atrás: viento de AROME, ARPEGE y ECMWF desde finales de 2023, mayo de 2023 y enero de 2024, y de su reanálisis ERA5 desde 1940; corriente de SMOC desde
 finales de 2021 y de SOCIB, por días, desde 2013. Si un día falta la pasada de SOCIB, sale de la previsión de una o dos antes; con tres seguidas entra SMOC.
@@ -54,7 +58,7 @@ posición del caso.
 
 ### Combinar, semáforo y sugerencia
 
-- **Combinar todas** (o `--combinar`): vientos AROME, ARPEGE y ECMWF por corrientes SOCIB, SMOC y ECMWF, hasta 9
+- **Combinar todas** (o `--combinar`): vientos AROME, ARPEGE y ECMWF por corrientes SOCIB, MEDSEA, SMOC y ECMWF, hasta 12
   combinaciones. En Monte Carlo cada partícula vive siempre en una; en IAMSAR cada una da sus dátums y el área
   los encierra a todos. AROME y ARPEGE son de la misma casa: que coincidan prueba menos que si fueran independientes.
 - **Semáforo**: datos para el sitio y la hora, acuerdo con las demás fuentes, antigüedad de la pasada y malla gruesa
@@ -180,7 +184,7 @@ estuvo 4 días sin pasada en octubre. El radar mide el 61 % de las horas. En la 
 SAPO el 45 %, el radar el 3 % y las boyas, a 60 mn, el 56 %; los demás modelos, todo. Ver `validacion/d1_puntualidad.py`, `d2_cobertura.py` y `d3_informe.py`.
 
 Fuentes por añadir: de Puertos del Estado se abren sin clave las corrientes costeras de Palma, Ibiza y Mahón (300-600 m, 72 h, desde 2022) y la ola
-de Baleares (desde 2018); su viento HARMONIE pide usuario. MEDSEA y las observaciones de Copernicus Marine piden cuenta gratuita.
+de Baleares (desde 2018); su viento HARMONIE pide usuario. De Copernicus Marine quedan la ola de MEDSEA y las observaciones (boyas, derivadores y radares).
 
 ## Valores por revisar
 

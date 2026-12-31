@@ -25,7 +25,7 @@ p.texto('Fuente a fuente',p.h2)
 p.tabla(['Fuente','Da','Hacia delante','Hacia atrás','Zona','Llega (tras la hora de su pasada)','Fallos'],[
  ['AROME 2,5 km','Viento','2 días','Dic. 2023','97 %','4,3 h; casi siempre antes de 5,6','7 de 745 pasadas'],['ARPEGE 10 km','Viento','4 días','Mayo 2023','100 %','4,3 h; antes de 4,5','2 de 372'],
  ['ECMWF 25 km','Viento y corriente','6 a 10 días','Viento, ene. 2024; corriente, dic. 2025','100 %','7,7 h; antes de 9,1','1 de 373'],['ERA5 25 km','Viento','No','1940','100 %','Solo casos antiguos','-'],
- ['SOCIB WMOP 2 km','Corriente','3 días','2013','99 %','7,9 h; 9 de cada 10 días, antes de 9,9','3 de 365 días'],['SMOC 9 km','Corriente','10 días','Dic. 2021','100 %','12,1 h; antes de 12,4','3 de 93 días'],
+ ['SOCIB WMOP 2 km','Corriente','3 días','2013','99 %','7,9 h; 9 de cada 10 días, antes de 9,9','3 de 365 días'],['MEDSEA 4 km','Corriente','9 días','1987','100 %','Hacia las 13:30 UTC (visto un solo día)','Sin medir'],['SMOC 9 km','Corriente','10 días','Dic. 2021','100 %','12,1 h; antes de 12,4','3 de 93 días'],
  ['Radar de Ibiza','Corriente medida','No','2012','3 %','Cada hora','Mide el 61 % de las horas'],['Boyas SOCIB','Viento medido','No','Según boya','56 %','En 1 h','Palma 99 % de horas, Canal 84, Sóller 38, Porto Colom 30'],
  ['SOCIB SAPO 1,5 km','Ola','3 días','2019','45 %','5,5 h','22 de 729'],['MFWAM 9 km','Ola','10 días','Sept. 2021','100 %','12,1 h','1 de 187']],[15,11,10,15,8,20,21])
 p.texto('SOCIB y ola SAPO: 2026 entero. Los demás: desde el 28 de septiembre, que es lo que se conserva pasada a pasada. «Antes de» es el plazo que cumple el 95 % de las pasadas. El radar, con cinco meses de 2026 (del 37 % en julio al 79 % en diciembre).',p.pequeno)
@@ -34,15 +34,18 @@ p.tabla(['Hueco visto','Antes','Ahora'],[
  ['SOCIB sin pasada un día (4 de junio, 20 de julio, 22 de diciembre)','Se perdía SOCIB en todo el caso','Ese día sale de la previsión de la víspera, o de dos días antes'],
  ['SOCIB sin ficheros nuevos del 25 de marzo al 9 de abril, según su catálogo (o los rehízo después)','Entraba SMOC','Igual: entra SMOC, que llega a 10 días'],
  ['SMOC sin pasada 4 días, del 19 al 23 de octubre','Seguía la anterior','Igual: su previsión lo aguanta'],
- ['Caso de hace más de 6 días','No se podía calcular','Viento desde 1940 y corriente desde 2013, delante y atrás'],
+ ['Caso de hace más de 6 días','No se podía calcular','Viento desde 1940 y corriente desde 1987, delante y atrás'],
  ['Una fuente se retrasa o no responde','Se veía al calcular','Aviso en pantalla antes de calcular, con la última pasada de cada una']],[38,24,38])
-p.partes.append(PageBreak()); p.texto('Qué abrir para tener más',p.h2)
+p.partes.append(PageBreak()); p.texto('MEDSEA, recién añadido',p.h2)
+p.texto('Corriente de Copernicus hecha para el Mediterráneo. Comparada con boyas a la deriva de abril a junio de 2026 (1558 tramos de 3 h), es el modelo que más acierta. Acertar es fallar 0,3 nudos o menos.')
+p.cifras([('SOCIB solo','42 %'),('SMOC solo','44 %'),('MEDSEA solo','52 %'),('Los tres juntos','59 %')])
+p.texto('Donde mide el radar de Ibiza, el radar acierta el 79 % y MEDSEA el 62 %. Es una sola primavera, y a MEDSEA y SMOC se les compara ya corregidos con datos, mientras que SOCIB va como previsión: falta medir cuánto acierta MEDSEA a 24 y 48 horas vista.',p.pequeno)
+p.texto('Qué abrir para tener más',p.h2)
 p.tabla(['Fuente','Qué aporta','Qué hace falta'],[
  ['Corrientes costeras de Puertos del Estado: Palma, Ibiza y Mahón','Malla de unos 300 m a 600 m, 3 días de previsión, archivo desde 2022. Cubren un 11 % del mar, el más cercano a puerto','Nada: se abre sin clave. Falta añadirlo y comprobarlo con boyas'],
  ['Ola de Baleares de Puertos del Estado','Segunda opinión de la ola fina, archivo desde 2018','Nada: se abre sin clave'],
  ['Viento HARMONIE 2,5 km de Puertos del Estado','Un modelo fino que no es de Météo-France: hoy AROME y ARPEGE son de la misma casa','Usuario y contraseña'],
- ['MEDSEA (Copernicus)','Corriente propia del Mediterráneo, malla de unos 4 km, cada hora','Cuenta gratuita de Copernicus Marine'],
- ['Observaciones del Mediterráneo (Copernicus)','Medidas de toda la cuenca casi al momento: lo que más falta al sur y al este','La misma cuenta'],
+ ['Observaciones del Mediterráneo (Copernicus)','Medidas de toda la cuenca casi al momento: lo que más falta al sur y al este','Nada: se abre sin clave'],
  ['HYCOM','Otra corriente, independiente de las europeas','Nada: ya se ha podido leer']],[30,43,27])
 p.texto('El mareógrafo de Mallorca (Puertos del Estado) también se abre, pero mide el nivel del mar dentro del puerto y no sirve para la deriva.',p.pequeno)
 p.texto('Sin medir: si cada fichero estaba en el servidor en el momento justo en que decía. Las horas son las de su última escritura.',p.pequeno)

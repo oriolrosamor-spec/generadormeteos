@@ -7,15 +7,16 @@ from datetime import datetime, timezone
 import numpy as np
 
 from .caso import Conjunto, flujo
-from .datos import FUENTES, HORA, OBSERVADO, WMOP, ConRadar, Relevo, _ventana, discrepancia
+from .datos import FUENTES, HORA, NOMBRES, OBSERVADO, ConRadar, Relevo, _ventana, discrepancia
 from .geo import a_plano, rumbo
 from .objetos import abatimiento_kt, propiedades
 from .unidades import _tierra
 
 LUCES = ("mala", "regular", "buena")
-MALLA_WMOP, CICLO_WMOP = 0.02, 24
+MALLAS, CICLO_PROPIAS = {"socib": 0.02, "medsea": 1 / 24}, 24
 # Veces de cada 100 que la corriente falla 0,3 kt o menos, según lo que se aparta (kt, tope de cada escalón).
 ACIERTO = {"modelos": ((0.3, 50), (0.4, 38), (np.inf, 24)),                      # un modelo, por lo que difiere de otro
+           "medsea": ((0.3, 62), (0.4, 58), (0.6, 41), (np.inf, 28)),               # MEDSEA, por lo que difiere de SOCIB o de otro
            "modelo_radar": ((0.2, 72), (0.3, 59), (0.4, 47), (np.inf, 28)),      # un modelo, por su desvío del radar en 24 h
            "radar": ((0.2, 75), (0.3, 73), (0.4, 71), (np.inf, 58))}             # el modelo ya corregido con el radar
 ACIERTO_MEDIO = 37     # un modelo sin nada con que contrastarlo
@@ -50,9 +51,9 @@ def _valorar_corriente(caso, clave, campo, todos, radar):
     otros = {k: d for k, c in todos.items() if k != clave and c and (d := discrepancia(campo, c, caso)) is not None}
     if not otros:
         return ACIERTO_MEDIO, "No hay otro modelo con que contrastarla"
-    # La calibración es entre SOCIB y SMOC: si está el otro de la pareja, se usa ese.
-    d = otros.get({"socib": "smoc", "smoc": "socib"}.get(clave), min(otros.values()))
-    return _acierto("modelos", d), f"Difiere {_es(d)} kt de otro modelo"
+    # La calibración es por parejas: si está la otra, se usa esa.
+    d = otros.get({"socib": "smoc", "smoc": "socib", "medsea": "socib"}.get(clave), min(otros.values()))
+    return _acierto("medsea" if clave == "medsea" else "modelos", d), f"Difiere {_es(d)} kt de otro modelo"
 
 
 def _valorar_viento(campo, otros, boya):
@@ -82,7 +83,7 @@ def valorar(caso, campos, experiencia=None):
             continue
         for clave, campo in todos.items():
             modelo, nota = FUENTES[magnitud][clave], experiencia.get(clave, "normal")
-            ficha = {"magnitud": magnitud, "clave": clave, "nombre": campo.nombre if campo else modelo.nombre if modelo else WMOP, "experiencia": nota,
+            ficha = {"magnitud": magnitud, "clave": clave, "nombre": campo.nombre if campo else modelo.nombre if modelo else NOMBRES[clave], "experiencia": nota,
                      "usada": campo is not None and _usa(getattr(caso, magnitud), campo)}
             salida.append(ficha)
             if campo is None or not campo.cubre(t0):
@@ -95,7 +96,7 @@ def valorar(caso, campos, experiencia=None):
                 otros = [d for k, c in todos.items() if k != clave and c and (d := discrepancia(campo, c, caso)) is not None]
                 ficha["acierto"], motivos = _valorar_viento(campo, otros, boya)
             nivel = _nivel(ficha["acierto"])
-            malla, ciclo = (modelo.malla, modelo.ciclo_h) if modelo else (MALLA_WMOP, CICLO_WMOP)
+            malla, ciclo = (modelo.malla, modelo.ciclo_h) if modelo else (MALLAS[clave], CICLO_PROPIAS)
             edad = (ahora - campo.pasada) / HORA
             # Hasta 48 h de previsión, la corriente no falla más: comprobado con las boyas.
             if edad > (48 if magnitud == "corriente" else max(12, 2 * ciclo)):

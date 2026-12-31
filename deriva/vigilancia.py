@@ -6,8 +6,8 @@ from datetime import datetime, timedelta
 from . import datos, oleaje
 
 # Horas que puede tener la última pasada sin que sea un retraso: lo que tarda la siguiente más lo que
-# suele tardar en llegar (percentil 95 de 2026, ver validacion/d1_puntualidad.py).
-PLAZO_H = {"arome": 9, "arpege": 11, "ecmwf": 16, "socib": 34, "smoc": 37, "sapo": 18, "mfwam": 25}
+# suele tardar en llegar (percentil 95 de 2026, ver validacion/d1_puntualidad.py). El de MEDSEA es de un solo día: llegó a las 13:30 UTC.
+PLAZO_H = {"arome": 9, "arpege": 11, "ecmwf": 16, "socib": 34, "smoc": 37, "medsea": 39, "sapo": 18, "mfwam": 25}
 MEDIDO_H = {"radar": 6, "boyas": 3}
 VALE_S = 600  # segundos que se guarda la respuesta
 _guardado = {}
@@ -44,6 +44,12 @@ def _existe(url):
     return r.status_code == 200
 
 
+def _medsea():
+    producto, serie, _ = datos.MEDSEA_SERIES[0]
+    _, hasta, dia, _ = datos._una_vez(("copernicus", serie), lambda: datos._versiones(producto, serie))[0]
+    return dia, hasta
+
+
 def _radar():
     r = datos.descargar_radar(datos._ahora(), datos._ahora())
     return (r.ultima, None) if r else None
@@ -59,6 +65,7 @@ FUENTES = (("arome", "Viento", datos.AROME.nombre, lambda: _open_meteo(datos.ARO
            ("ecmwf", "Viento y corriente", datos.ECMWF.nombre, lambda: _open_meteo(datos.ECMWF)),
            ("boyas", "Viento medido", "Boyas fijas de SOCIB", _boyas),
            ("socib", "Corriente", datos.WMOP, _socib),
+           ("medsea", "Corriente", datos.MEDSEA, _medsea),
            ("smoc", "Corriente", datos.SMOC.nombre, lambda: _open_meteo(datos.SMOC)),
            ("radar", "Corriente medida", "Radar HF de Ibiza", _radar),
            ("sapo", "Ola", oleaje.SAPO, _sapo),
@@ -88,7 +95,7 @@ def estado():
     with ThreadPoolExecutor(len(FUENTES)) as hilos:
         fichas = list(hilos.map(_mirar, FUENTES))
     sirve = {f["clave"] for f in fichas if f["luz"] != "mala"}
-    faltan = [m for m, claves in (("viento", {"arome", "arpege", "ecmwf"}), ("corriente", {"socib", "smoc", "ecmwf"}),
+    faltan = [m for m, claves in (("viento", {"arome", "arpege", "ecmwf"}), ("corriente", {"socib", "medsea", "smoc", "ecmwf"}),
                                   ("ola", {"sapo", "mfwam"})) if not claves & sirve]
     valor = {"mirado": datos._ahora(), "fuentes": fichas, "faltan": faltan}
     _guardado.update(reloj=time.monotonic(), valor=valor)
