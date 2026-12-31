@@ -75,8 +75,8 @@ function Monte(lienzo) {
       g.strokeStyle = "#16222b"; g.lineWidth = z.capa === "prioritaria" ? 3 : 1.5; g.stroke(camino);
     }
 
-    const rotulo = (texto, x, y) => {
-      g.font = "600 14px system-ui, sans-serif"; g.textAlign = "center";
+    const rotulo = (texto, x, y, lado = "center") => {
+      g.font = "600 14px system-ui, sans-serif"; g.textAlign = lado;
       g.lineWidth = 4; g.strokeStyle = "#fff"; g.strokeText(texto, x, y); g.fillStyle = "#16222b"; g.fillText(texto, x, y);
     };
     const u = situar(...lkp);
@@ -84,33 +84,48 @@ function Monte(lienzo) {
       const pie = punto(u.x, u.y, u.z), alto = [pie[0], pie[1] - 46];
       g.strokeStyle = "#dc3c3d"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(...pie); g.lineTo(...alto); g.stroke();
       g.beginPath(); g.arc(...alto, 6, 0, 7); g.fillStyle = "#dc3c3d"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
-      rotulo("Última posición", alto[0], alto[1] - 12);
+      rotulo("Última posición", alto[0] - 11, alto[1] + 5, "right");
     }
     if (sim?.rastro) for (const [c, ancho] of [["#fff", 5], ["#6a4ce2", 2.5]]) {
       g.beginPath(); for (const p of sim.rastro) { const q = situar(...p); if (q.dentro) g.lineTo(...punto(q.x, q.y, q.z + 0.008)); }
       g.strokeStyle = c; g.lineWidth = ancho; g.stroke();
     }
-    // Viento (oscuro) y corriente (azul), a ras de superficie; los dos apuntan hacia donde empujan.
+    // Viento (oscuro) y corriente (azul), sobre el mar; los dos apuntan hacia donde empujan.
     let cerca = null;
-    for (const w of vectores ?? []) {
-      const q = situar(w.lat, w.lon); if (!q.dentro) continue;
+    const soplo = (w, q, talla = 1) => {
       const tender = (w, largo, color, aparte) => {
-        const l = Math.hypot(...w); if (l < 0.05) return;
-        const [ex, ey] = [w[0] / l, w[1] / l], p = (a, b) => { const [x, y] = [q.x + ex * a - ey * b + aparte, q.y + ey * a + ex * b]; return punto(x, y, q.z + 0.006); };
+        const l = Math.hypot(...w), sale = talla > 1 ? largo : 0; if (l < 0.05) return;
+        const [ex, ey] = [w[0] / l, w[1] / l], p = (a, b) => { const [x, y] = [q.x + ex * (a + sale) - ey * b + aparte, q.y + ey * (a + sale) + ex * b]; return punto(x, y, q.z + 0.006); };
         const punta = () => { g.beginPath(); for (const c of [p(largo, 0), p(largo * .45, largo * .3), p(largo * .45, -largo * .3)]) g.lineTo(...c); g.closePath(); };
         for (const [c, a] of [["#ffffffd0", 5.5], [color, 2.8]]) {
           g.strokeStyle = g.fillStyle = c; g.lineWidth = a; g.lineCap = "round";
           g.beginPath(); for (const f of [-1, -.5, 0, .5]) g.lineTo(...p(largo * f, 0)); g.stroke(); punta(); if (a > 5) { g.lineWidth = 3; g.stroke(); } else g.fill();
         }
       };
-      if (w.viento) tender(w.viento, 0.022 + Math.min(Math.hypot(...w.viento), 40) / 40 * 0.035, "#16222b", -0.02);
-      if (w.corriente) tender(w.corriente, 0.018 + Math.min(Math.hypot(...w.corriente), 2) / 2 * 0.045, "#0f5fc4", 0.03);
+      if (w.viento) tender(w.viento, (0.022 + Math.min(Math.hypot(...w.viento), 40) / 40 * 0.035) * talla, "#16222b", talla > 1 ? 0 : -0.02);
+      if (w.corriente) tender(w.corriente, (0.018 + Math.min(Math.hypot(...w.corriente), 2) / 2 * 0.045) * talla, "#0f5fc4", talla > 1 ? 0 : 0.03);
+    };
+    for (const w of vectores ?? []) {
+      const q = situar(w.lat, w.lon);
+      // En la ladera parecerían trepar: ahí hablan las del centro.
+      if (!q.dentro || q.z > 0.12) continue;
+      soplo(w, q);
       const pie = punto(q.x, q.y, q.z); if (!cerca || pie[1] > cerca.pie[1]) cerca = { pie };
     }
     if (cerca) vectores.texto.forEach((x, k) => rotulo(x, cerca.pie[0], cerca.pie[1] + 30 + 18 * k));
+    // Centro de la probabilidad: palo discontinuo, punto verde y, en lo alto, lo que empuja ahí.
+    const c = vectores?.centro, q = c && situar(c.lat, c.lon);
+    if (q?.dentro) {
+      const alto = q.z + 0.34, pie = punto(q.x, q.y, q.z), cima = punto(q.x, q.y, alto);
+      for (const [color, ancho] of [["#fff", 6], ["#0b7a3e", 3]]) { g.setLineDash([8, 7]); g.lineCap = "butt"; g.strokeStyle = color; g.lineWidth = ancho; g.beginPath(); g.moveTo(...pie); g.lineTo(...cima); g.stroke(); }
+      g.setLineDash([]);
+      soplo(c, { ...q, z: alto }, 1.7);
+      for (const [p, radio] of [[pie, 4], [cima, 7]]) { g.beginPath(); g.arc(...p, radio, 0, 7); g.fillStyle = "#0b7a3e"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke(); }
+      c.textos.forEach((x, k) => rotulo(x, cima[0] + 46, cima[1] - 8 + 18 * k, "left"));
+    }
     if (sim?.van) unidades(g, sim, situar, punto, rotulo);
-    const k = sim ? -1 : r.valores.indexOf(1000), cima = punto(px(k % m), py(Math.floor(k / m)), 1);
-    if (!sim) rotulo(`${(r.maximo * 100).toLocaleString("es-ES", { maximumSignificantDigits: 2 })} % por mn²`, cima[0], cima[1] - 12);
+    const k = sim || q?.dentro ? -1 : r.valores.indexOf(1000), cima = punto(px(k % m), py(Math.floor(k / m)), 1);
+    if (k >= 0) rotulo(`${(r.maximo * 100).toLocaleString("es-ES", { maximumSignificantDigits: 2 })} % por mn²`, cima[0], cima[1] - 12);
 
     // Norte
     const [nx, ny] = [-sa, -ca * se], l = Math.hypot(nx, ny) || 1, o = [caja.width - 46, 52];

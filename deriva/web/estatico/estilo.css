@@ -166,6 +166,8 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .luz.buena { background: #a9e0b9; } .luz.regular { background: #ffdf7a; } .luz.mala { background: #ffb3ab; }
 .muestra.combinaciones { width: 14px; height: 14px; margin: 0 6px; border-radius: 50%; background: #0b7a75; }
 .flujo { width: 230px; text-align: center; font-weight: 600; font-size: 13px; color: #16222b; background: #ffffffd9; border-radius: 4px; padding: 3px 6px; }
+.centro { width: 250px; font-weight: 600; font-size: 13px; color: #16222b; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.centro p { margin: 0; line-height: 1.35; }
 .flujo p { margin: 0; line-height: 1.35; }
 
 /* Registro de guardia */

@@ -318,7 +318,16 @@ const aRumbo = ([u, v]) => (Math.atan2(u, v) * 180 / Math.PI + 360) % 360;
 const grados = v => String(Math.round(v) % 360).padStart(3, "0") + "°";
 const textoFlujo = f => [visibles.has("viento") && `Viento desde ${grados(aRumbo(f.viento) + 180)} · ${cifra(Math.hypot(...f.viento))} kt`,
   visibles.has("corriente") && f.corriente && `Corriente hacia ${grados(aRumbo(f.corriente))} · ${cifra(Math.hypot(...f.corriente), 1)} kt`].filter(Boolean);
-const capaFlujo = L.layerGroup().addTo(mapa), capaDeriva = L.layerGroup().addTo(mapa);
+const capaFlujo = L.layerGroup().addTo(mapa), capaDeriva = L.layerGroup().addTo(mapa), capaCentro = L.layerGroup().addTo(mapa);
+/** Punto verde en el centro de la probabilidad, unido por una línea discontinua a la última posición, que no se mueve. */
+function ponerCentro(t, sim) {
+  capaCentro.clearLayers();
+  const c = centroEn(t, sim); if (!c) return;
+  if (!resultado.hasta) for (const [color, weight] of [["#fff", 4], ["#0b7a3e", 2]]) L.polyline([resultado.lkp, [c.lat, c.lon]], { color, weight, dashArray: "6 7", interactive: false }).addTo(capaCentro);
+  L.circleMarker([c.lat, c.lon], { radius: 7, color: "#fff", weight: 2.5, fillColor: "#0b7a3e", fillOpacity: 1, interactive: false }).addTo(capaCentro);
+  const e = nodo("div", null, "centro"); e.append(...c.textos.map(x => nodo("p", x)));
+  L.marker([c.lat, c.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [250, 36], iconAnchor: [-13, 18] }), interactive: false }).addTo(capaCentro);
+}
 /** Con la simulación en marcha, los vectores son los de su hora, dentro de la zona; si no, los del horizonte. */
 function simbolos() {
   capaFlujo.clearLayers();
@@ -337,6 +346,7 @@ function simbolos() {
     rotulo.append(...textos.map(x => nodo("p", x)));
     if (textos.length) L.marker([en(las, 1), en(los, .5)], { icon: L.divIcon({ html: rotulo, className: "", iconSize: [230, 44], iconAnchor: [115, 50] }), interactive: false }).addTo(capaFlujo);
   }
+  if (!plan && !capaDeriva.activa) ponerCentro(Date.parse(resultado.horizontes[elegido].instante));
   for (const [la, lo, vd, vk, cd, ck] of puntos) {
     if (visibles.has("viento")) poner(la, lo, barba(vk, vd), `Viento desde ${grados(vd)} · ${cifra(vk)} kt`);
     if (visibles.has("corriente") && ck != null && ck >= 0.05) poner(la, lo, flecha(ck, cd), `Corriente hacia ${grados(cd)} · ${cifra(ck, 1)} kt`);
@@ -391,6 +401,8 @@ function pintar3d() {
   // El rótulo da los valores del centro de la nube, que es donde empujan.
   const c = flujoEn(...(nubeEn(t) ?? [(r.sur + r.norte) / 2, (r.oeste + r.este) / 2]).slice(0, 2), t);
   vectores.texto = c ? textoFlujo(c) : [];
+  vectores.centro = centroEn(t, sim);
+  if (c && vectores.centro) Object.assign(vectores.centro, { viento: visibles.has("viento") && c.viento, corriente: visibles.has("corriente") && c.corriente });
   monte.pintar(h, resultado.lkp, visibles, sim, vectores);
 }
 function ver3d(si) {
@@ -420,7 +432,7 @@ function dibujarDeriva() {
     const e = nodo("div", null, "medio"); e.innerHTML = plantaUnidad(false, u.rumbo * 180 / Math.PI, 0); e.append(nodo("span", u.nombre));
     L.marker([u.lat, u.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [64, 64] }), interactive: false }).addTo(capaDeriva);
   }
-  simbolos();
+  simbolos(); ponerCentro(deriva.t, sim);
 }
 function dibujar(h) {
   // Cambiar una capa a media simulación no la saca de su hora.

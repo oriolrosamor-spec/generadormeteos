@@ -102,6 +102,8 @@ Propios: `error_viento_kt`, `error_corriente_kt`, `error_medio_mn`, `prob_traslu
   siguen a la nube de partículas (su centro y su dispersión en latitud y longitud), así que la POS de la simulación cuenta la
   deriva durante la búsqueda. La POS del plan no: supone la zona quieta. La silueta se mueve suavizada; la traza no cambia.
 - **Viento y corriente**: vectores en el mapa y sobre el relieve, a la hora de la simulación. Con varias fuentes, su media.
+- **Centro**: punto verde (en 3D, con un palo discontinuo) en la media de las partículas, con la probabilidad por mn² que queda
+  ahí. La última posición no se mueve. Si la nube se parte en dos, el centro puede caer entre las dos cimas.
 - **SRUtxt**: misma estructura que el informe SRU de SARMAP.
 
 El reparto no adelanta las franjas para seguir la deriva, ni tiene en cuenta la separación vertical entre aeronaves.
@@ -120,7 +122,7 @@ El reparto no adelanta las franjas para seguir la deriva, ni tiene en cuenta la 
 
 1. Traza para el AW139 (shapefile).
 2. Trazas AIS: ruta pedida frente a la hecha, y barcos de paso que descuentan esfuerzo; POC actualizada tras cada búsqueda.
-3. SAR REPORT.
+3. SAR Action con un plan por unidad, y SAR REPORT.
 4. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
 
 Pendientes: corriente de arrastre calculada con el viento de

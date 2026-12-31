@@ -204,6 +204,21 @@ function nubeEn(t) {
   const f = (t - ts[k - 1]) / (ts[k] - ts[k - 1]);
   return [1, 2, 3, 4].map(i => mitad(p[k - 1][i], p[k][i], f));
 }
+/** Centro de la nube a una hora, con la probabilidad por mn² que hay ahí y cuánto se ha alejado de la última posición. */
+function centroEn(t, sim) {
+  const n = nubeEn(t); if (!n) return null;
+  const p = [n[0], n[1]], h = resultado.horizontes[elegido], e = plan?.escena;
+  let v = null;
+  if (e) {
+    const agua = llevar(p, t, e.t0), A = nubeEn(e.t0);
+    v = muestra(e.origen, agua) / 1000 * e.origen.maximo * A[2] * A[3] / (n[2] * n[3]) * (1 - muestra(e.r, agua, e.visto));
+  } else if (sim && deriva?.pico) v = muestra(sim.r, p) / (Math.max(...sim.r.valores) || 1) * deriva.pico;
+  else if (h.relieve && !plan) v = muestra(h.relieve, p) / 1000 * h.relieve.maximo;
+  const [la, lo] = resultado.lkp, cos = Math.cos(la * Math.PI / 180), millas = Math.hypot(p[0] - la, (p[1] - lo) * cos) * 60;
+  const textos = ["Centro" + (v == null ? "" : v > 1 ? " · en menos de 1 mn²" : ` · ${cifra(v * 100, v < 0.1 ? 1 : 0)} % por mn²`)];
+  if (!resultado.hasta && millas >= 0.1) textos.push(`a ${cifra(millas, 1)} mn, al ${grados((Math.atan2((p[1] - lo) * cos, p[0] - la) * 180 / Math.PI + 360) % 360)} de la última posición`);
+  return { lat: p[0], lon: p[1], textos };
+}
 /** Lleva un punto del agua de una hora a otra: se mueve con el centro de la nube y se separa de él como ella se extiende. */
 function llevar([la, lo], de, a) {
   const A = nubeEn(de), B = nubeEn(a); if (!A) return [la, lo];
@@ -303,6 +318,7 @@ function mover() {
     L.marker(aqui, { icon: L.divIcon({ html: e, className: "", iconSize: [64, 64] }), interactive: false, zIndexOffset: 1000 }).addTo(capaMovil);
   }
   $("#estado").textContent = `${hora(t)} UTC · barrido ${cifra(area / plan.zona_area * 100, 1)} % de la zona · POS acumulada ${cifra((posDeriva(t) ?? pos) * 100, 1)} %`;
+  ponerCentro(t);
   if (en3d) pintar3d();
 }
 /* ---------- Deriva hacia el horizonte elegido, en 3D y sin unidades ---------- */
