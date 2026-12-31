@@ -117,7 +117,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 }
 @media print {
   body { display: block; height: auto; }
-  #caso, #acciones, #capas, #diario, #reloj, #plan > :not(#plan-resultado), #ajuste-prob, #resultado h3, .zona button, .leaflet-control-zoom, #vacio { display: none !important; }
+  #caso, #acciones, #capas, #diario, #reloj, #plan > :not(#plan-resultado), #ajuste-prob, #resultado h3, .zona button, .accion, .hojas, .leaflet-control-zoom, #vacio { display: none !important; }
   main { height: 150mm; } #resultado { border: 0; overflow: visible; }
 }
 
@@ -169,6 +169,15 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .centro { width: 250px; font-weight: 600; font-size: 13px; color: #16222b; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .centro p { margin: 0; line-height: 1.35; }
 .flujo p { margin: 0; line-height: 1.35; }
+
+/* SAR Action */
+.accion { width: 100%; margin-top: 8px; font-weight: 600; }
+.hojas { margin: 10px 0; }
+.hojas details { margin: 6px 0 0; padding: 0; border: 0; }
+.hojas label { display: block; font-size: 14.5px; margin: 8px 0; }
+.hojas label.linea { display: flex; gap: 8px; align-items: center; }
+.hojas label.linea input { width: 18px; min-height: 18px; height: 18px; }
+.hojas .fallo { color: var(--mal); font-weight: 600; }
 
 /* Registro de guardia */
 #diario { margin-bottom: 16px; }

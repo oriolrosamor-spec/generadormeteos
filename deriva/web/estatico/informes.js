@@ -79,15 +79,18 @@ function apunte(s, abierto) {
   return caja;
 }
 
+async function bajarPdf(que, datos, nombre) {
+  const r = await fetch("api/" + que, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) })
+    .catch(() => { throw Error("No hay conexión con el motor. ¿Sigue abierto?"); });
+  if (!r.ok) throw Error((await r.json().catch(() => ({}))).error || "No se ha podido hacer el PDF.");
+  const a = nodo("a"), url = URL.createObjectURL(await r.blob());
+  a.href = url; a.download = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_").replace(/_+/g, "_") + ".pdf"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 async function bajar(b, salidas, ventana, clave, nombre) {
   b.disabled = true;
   try {
-    const r = await fetch("api/informe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ salidas, ventana, corte: +$("#diario-corte").value }) })
-      .catch(() => { throw Error("No hay conexión con el motor. ¿Sigue abierto?"); });
-    if (!r.ok) throw Error((await r.json().catch(() => ({}))).error || "No se ha podido hacer el informe.");
-    const a = nodo("a"), url = URL.createObjectURL(await r.blob());
-    a.href = url; a.download = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_") + ".pdf"; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await bajarPdf("informe", { salidas, ventana, corte: +$("#diario-corte").value }, nombre);
     bajados[clave] = true; cambioDiario();
   } catch (x) { errorDiario(x.message); } finally { b.disabled = false; }
 }

@@ -132,7 +132,7 @@ def desplegar_plan(p: Plan):
 
 def _busqueda(b):
     u = b.unidad
-    comun = {"nombre": u.nombre, "tipo": u.tipo, "aerea": u.aerea, "error": b.aviso, "avisos": b.avisos, "llegada": _iso(b.llegada)}
+    comun = {"nombre": u.nombre, "tipo": u.tipo, "aerea": u.aerea, "base": u.base, "altura_m": u.altura_m, "error": b.aviso, "avisos": b.avisos, "llegada": _iso(b.llegada)}
     if b.aviso:
         return comun
     return {**comun, "salida": _iso(b.salida), "entrada": _iso(b.entrada), "fin": _iso(b.fin), "regreso": _iso(b.regreso),

@@ -71,6 +71,22 @@ class Servidor(unittest.TestCase):
         self.assertEqual(r.status_code, 422)
         self.assertIn("ancho de barrido", r.json()["error"])
 
+    def test_accion(self):
+        horas = {k: f"2026-12-30T{h}:00Z" for k, h in zip(("salida", "entrada", "fin", "regreso"), ("09", "10", "12", "13"))}
+        zona = [[39.18, 2.38], [39.16, 2.43], [39.10, 2.40], [39.12, 2.35]]
+        u = {"nombre": "Helimer", "tipo": "helicoptero", "altura_m": 150, "horas": horas, "puntos": zona, "vertices": zona, "busqueda_kt": 60, "separacion": 0.1, "barrido": 0.1,
+             "cobertura": 1, "area": 9, "poc": 0.5, "pod": 0.8, "pos": 0.4}
+        p = {"caso": "Prueba", "objetos": ["persona"], "lkp": [39.17, 2.33], "inicio": CASO["hora"], "aviso": CASO["hora"], "instante": "2026-12-30T11:00Z",
+             "zona": {"nombre": "Prioritaria", "vertices": zona, "largo": 4, "ancho": 3, "eje": 113, "area": 12}, "unidades": [u], "poc": 0.5, "pos": 0.4}
+        for cambio in ({}, {"solo": "Helimer"}, {"hasta": [39.3, 2.4], "ultima": "2026-12-30T09:00Z", "simulacion": False, "campos": {"canal": "x" * 300}}):
+            r = self.web.post("/api/accion", json={**p, **cambio})
+            self.assertEqual((r.status_code, r.content[:4]), (200, b"%PDF"), cambio)
+        for cambio, texto in (({"solo": "Otra"}, "Otra"), ({"objetos": ["submarino"]}, "submarino"), ({"unidades": []}, "unidades"), ({"campos": {"nada": "x"}}, "campos"),
+                              ({"unidades": [{**u, "horas": {**horas, "fin": None}}]}, "horas")):
+            r = self.web.post("/api/accion", json={**p, **cambio})
+            self.assertEqual(r.status_code, 422, cambio)
+            self.assertIn(texto, r.json()["error"])
+
     def test_informes(self):
         horas = {k: f"2026-12-30T{h}:00Z" for k, h in zip(("salida", "entrada", "fin", "regreso"), ("09", "10", "12", "13"))}
         s = {"caso": "Prueba", "despliegue": "1", "unidad": "Helimer", "zona": "Prioritaria", "objetos": ["persona"], "plan": horas, "real": horas, "hecho": 0.8,

@@ -20,6 +20,7 @@ from ..gpx import gpx
 from ..motor import calcular, corrientes, flechas
 from ..objetos import NOMBRES, tabla
 from ..semaforo import sugerir, valorar
+from .acciones import ruta as ruta_acciones
 from .informes import ruta as ruta_informes
 from .plan import ruta
 
@@ -181,6 +182,7 @@ def calcular_caso(entrada: Entrada):
 
 app.include_router(ruta)
 app.include_router(ruta_informes)
+app.include_router(ruta_acciones)
 
 
 @app.get("/")

@@ -113,6 +113,7 @@ $("#plan-zona").addEventListener("change", () => { quitarPlan(); llegadas(); });
 function planNuevoCaso() {
   const fin = resultado.horizontes.at(-1).instante, ahora = new Date().toISOString();
   $("#plan-aviso").value = (ahora < fin && ahora > resultado.caso.inicio ? ahora : resultado.caso.inicio).slice(0, 16);
+  accionNuevoCaso();
   quitarPlan();
 }
 function planHorizonte() {
@@ -137,11 +138,11 @@ $("#desplegar").onclick = async () => {
     if (!$("#plan-aviso").value) throw Error("Falta la hora de movilización");
     const van = flota.filter(u => u.va && u.operativa);
     if (!van.length) throw Error("Marca al menos una unidad");
-    const visibilidad = numeroDe("#plan-visibilidad", "Visibilidad");
-    const d = await pedir("desplegar", { zona: z, unidades: van.map(medio), instante: h.instante, aviso: $("#plan-aviso").value + "Z", viento_kt: h.viento[1],
+    const aviso = $("#plan-aviso").value + "Z", visibilidad = numeroDe("#plan-visibilidad", "Visibilidad");
+    const d = await pedir("desplegar", { zona: z, unidades: van.map(medio), instante: h.instante, aviso, viento_kt: h.viento[1],
       objetos: resultado.objetos, relieve: h.relieve, cobertura: numeroDe("#plan-cobertura", "Cobertura") ?? 1, fatiga: +$("#plan-fatiga").value, caso: resultado.caso });
     if (deEste !== elegido) return;
-    plan = { ...d, horizonte: elegido, zona: z, visibilidad };
+    plan = { ...d, horizonte: elegido, zona: z, visibilidad, aviso };
     plan.van = d.unidades.filter(u => !u.error);
     pintarPlan();
   } catch (x) { planError(x.message); } finally { b.disabled = false; }
@@ -161,7 +162,7 @@ function pintarPlan() {
       p(`Tramos cada ${cifra(u.separacion, u.separacion < 0.1 ? 3 : 2)} mn · ${cifra(u.traza_mn)} mn de búsqueda · ${cifra(u.area, 1)} mn²`),
       p(`Barrido ${cifra(u.barrido, u.barrido < 0.1 ? 3 : 2)} mn · cobertura ${cifra(u.cobertura, 1)} · esfuerzo ${cifra(u.esfuerzo, 1)} mn²`),
       p(alto > 0 ? `Sol a media búsqueda: ${cifra(alto)}° de altura, al ${String(Math.round(az) % 360).padStart(3, "0")}°` : "Sol bajo el horizonte a media búsqueda"),
-      ...u.avisos.map(a => p("⚠ " + a, "ojo")));
+      ...u.avisos.map(a => p("⚠ " + a, "ojo")), botonAccion("Plan de acción (PDF)", u));
     return s;
   }));
   const total = nodo("section", null, "salida");
@@ -176,7 +177,7 @@ function pintarPlan() {
     };
     total.append(a);
   }
-  if (plan.van.length) total.append(botonRegistrar());
+  if (plan.van.length) total.append(hojasAccion(), botonRegistrar());
   caja.append(total);
   if (!plan.van.length) return;
   for (const u of plan.van) {

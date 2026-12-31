@@ -1,0 +1,69 @@
+"use strict";
+/* SAR Action: la hoja de cada unidad y la general. Lo que el motor no sabe se escribe aquí; lo vacío sale «Por rellenar». */
+const CAMPOS_ACCION = [ // clave, texto, ejemplo, ¿se recuerda de un caso a otro?
+  ["canal", "Canal de trabajo", ""], ["canal2", "Canal alternativo", ""], ["osc", "Coordinador en el lugar (OSC)", ""], ["coordina", "Coordina la misión", "", 1],
+  ["partes", "Partes: cada cuánto y qué", "", 1], ["separacion", "Separación entre aeronaves", ""], ["mar", "Mar y visibilidad", ""],
+  ["descripcion", "Descripción del objeto", "Sin nombres, teléfonos ni datos médicos"], ["hallazgo", "Si hay hallazgo", "", 1], ["al_salir", "Al dejar la zona", "", 1]];
+const accion = { nombre: "", simulacion: true, campos: {}, alturas: {} };
+try {
+  const d = JSON.parse(localStorage.getItem("deriva-accion")) ?? {};
+  for (const [k, , , fijo] of CAMPOS_ACCION) if (fijo && typeof d[k] === "string") accion.campos[k] = d[k];
+} catch { /* sin almacén: se escriben otra vez */ }
+/** Un canal o un coordinador de otro caso no puede colarse en este. */
+function accionNuevoCaso() {
+  Object.assign(accion, { nombre: "", simulacion: true, alturas: {}, campos: Object.fromEntries(CAMPOS_ACCION.filter(([k, , , fijo]) => fijo && accion.campos[k]).map(([k]) => [k, accion.campos[k]])) });
+}
+
+function datosAccion(solo) {
+  const h = resultado.horizontes[plan.horizonte], z = plan.zona, iso = t => new Date(t).toISOString(), fin = Date.parse(resultado.pista.at(-1)?.[0]);
+  const unidades = plan.van.map(u => {
+    const la = u.vertices.reduce((s, v) => s + v[0], 0) / u.vertices.length, lo = u.vertices.reduce((s, v) => s + v[1], 0) / u.vertices.length;
+    const tiempo = [u.t0, (u.t0 + u.t1) / 2, u.t1].flatMap(t => {
+      const f = flujoEn(la, lo, t); if (!f) return [];
+      return [{ hora: iso(t), viento_desde: (aRumbo(f.viento) + 180) % 360, viento_kt: Math.hypot(...f.viento),
+        ...(f.corriente && { corriente_hacia: aRumbo(f.corriente), corriente_kt: Math.hypot(...f.corriente) }) }];
+    });
+    // Más allá de lo calculado la nube no se mueve: mejor callar que decir que no deriva.
+    const a = nubeEn(u.t0), b = nubeEn(u.t1), y = a && (b[0] - a[0]) * 60, x = a && (b[1] - a[1]) * 60 * Math.cos(a[0] * Math.PI / 180);
+    const { nombre, tipo, base, altura_m, puntos, vertices, busqueda_kt, separacion, barrido, cobertura, area, poc, pod, pos, avisos } = u;
+    return { nombre, tipo, base, altura_m, puntos, vertices, busqueda_kt, separacion, barrido, cobertura, area, poc, pod, pos, avisos, tiempo, sol: u.sol[1].slice(1),
+      horas: { salida: iso(u.salida), entrada: iso(u.entrada), fin: iso(u.fin), regreso: iso(u.regreso) }, deriva: a && u.t1 <= fin ? [Math.hypot(x, y), aRumbo([x, y])] : null };
+  });
+  return { caso: accion.nombre.trim() || "Caso " + hora(resultado.caso.inicio), objetos: resultado.objetos, lkp: resultado.lkp, hasta: resultado.hasta, inicio: resultado.caso.inicio,
+    ultima: resultado.caso.ultima, aviso: plan.aviso, instante: h.instante, zona: { nombre: `${z.nombre} ${h.etiqueta}`, vertices: z.vertices, largo: z.largo, ancho: z.ancho, eje: z.eje, area: plan.zona_area },
+    unidades, poc: Math.min(plan.poc, 1), pos: Math.min(plan.pos, 1), campos: { ...accion.campos, alturas: accion.alturas }, simulacion: accion.simulacion, solo };
+}
+
+function botonAccion(texto, u) {
+  const b = nodo("button", texto, "accion" + (u ? "" : " principal")); b.type = "button";
+  b.onclick = async () => {
+    const fallo = t => { const f = $(".hojas .fallo"); f.textContent = t || ""; f.hidden = !t; if (t) f.scrollIntoView({ block: "center" }); };
+    b.disabled = true; fallo();
+    try { await bajarPdf("accion", datosAccion(u?.nombre ?? null), `${accion.simulacion ? "SIMULACION_" : ""}${u ? "Plan_accion_" + u.nombre : "SAR_Action"}_${plan.van[0].salida.slice(0, 10)}`); }
+    catch (x) { fallo(x.message); } finally { b.disabled = false; }
+  };
+  return b;
+}
+
+function hojasAccion() {
+  const caja = nodo("div", null, "hojas"), marca = nodo("input"), l = nodo("label", "Simulación, no operativo", "linea"), d = nodo("details"), s = nodo("summary"), f = nodo("p", null, "fallo");
+  const aereas = plan.van.filter(u => u.aerea);
+  const contar = () => {
+    const faltan = CAMPOS_ACCION.filter(([k]) => !accion.campos[k]).length + aereas.filter(u => !accion.alturas[u.nombre]).length;
+    s.textContent = "Datos para las hojas" + (faltan ? ` · ${faltan} por rellenar` : "");
+  };
+  const campo = (texto, valor, pista, poner, largo = 300) => {
+    const e = nodo("label", texto), x = nodo("input"); x.value = valor ?? ""; x.placeholder = pista; x.maxLength = largo;
+    x.oninput = () => { poner(x.value.trim()); contar(); }; e.append(x); d.append(e);
+  };
+  marca.type = "checkbox"; marca.checked = accion.simulacion; marca.onchange = () => { accion.simulacion = marca.checked; }; l.prepend(marca);
+  f.hidden = true; f.setAttribute("role", "alert"); d.append(s);
+  campo("Nombre del caso", accion.nombre, "Caso " + hora(resultado.caso.inicio), v => { accion.nombre = v; }, 60);
+  for (const u of aereas) campo(`Altura de búsqueda de ${u.nombre}`, accion.alturas[u.nombre], `el cálculo usa ${cifra(u.altura_m)} m`, v => { accion.alturas[u.nombre] = v; }, 60);
+  for (const [k, texto, pista, fijo] of CAMPOS_ACCION) campo(texto, accion.campos[k], pista, v => {
+    accion.campos[k] = v;
+    if (fijo) try { localStorage.setItem("deriva-accion", JSON.stringify(Object.fromEntries(CAMPOS_ACCION.filter(c => c[3]).map(([c]) => [c, accion.campos[c] ?? ""])))); } catch { /* solo esta sesión */ }
+  });
+  contar(); caja.append(botonAccion("SAR Action completo (PDF)"), l, f, d);
+  return caja;
+}

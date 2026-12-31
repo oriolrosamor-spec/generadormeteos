@@ -106,6 +106,12 @@ Propios: `error_viento_kt`, `error_corriente_kt`, `error_medio_mn`, `prob_traslu
   ahí. La última posición no se mueve. Si la nube se parte en dos, el centro puede caer entre las dos cimas.
 - **SRUtxt**: misma estructura que el informe SRU de SARMAP.
 
+- **SAR Action**: cada unidad tiene su **Plan de acción (PDF)** y abajo está el completo, con la hoja general. Canales, coordinador,
+  alturas e instrucciones se escriben en **Datos para las hojas**; lo vacío sale como «Por rellenar». Sale marcado como SIMULACIÓN
+  mientras no se quite la marca. Viento, corriente y deriva del centro van a las horas de cada unidad. Los textos fijos (coordinador de la
+  misión, partes, hallazgo, al salir) se recuerdan en el navegador; los del caso se borran al calcular otro.
+  `DERIVA_EMBLEMA` admite la ruta de una imagen para la cabecera.
+
 El reparto no adelanta las franjas para seguir la deriva, ni tiene en cuenta la separación vertical entre aeronaves.
 
 ## Registro de guardia e informes
@@ -122,7 +128,7 @@ El reparto no adelanta las franjas para seguir la deriva, ni tiene en cuenta la 
 
 1. Traza para el AW139 (shapefile).
 2. Trazas AIS: ruta pedida frente a la hecha, y barcos de paso que descuentan esfuerzo; POC actualizada tras cada búsqueda.
-3. SAR Action con un plan por unidad, y SAR REPORT.
+3. SAR REPORT.
 4. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
 
 Pendientes: corriente de arrastre calculada con el viento de

@@ -39,6 +39,8 @@ class Caso:
     pos: float
     campos: dict = field(default_factory=dict)
     simulacion: bool = True
+    hasta: tuple | None = None     # si es una derrota: final y hora de la última noticia
+    ultima: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -360,7 +362,7 @@ def _mapa(ancho, alto, caso, unidades, una=None):
         if len(m) > 2:
             d.add(Polygon(m.ravel().tolist(), fillColor=HexColor("#f3ead3"), strokeColor=HexColor("#a99a76"), strokeWidth=0.5))
     # Meridianos y paralelos en minutos redondos.
-    paso = next(m for m in (1, 2, 5, 10, 20, 60) if m * e >= 42)
+    paso = next(m for m in (1, 2, 5, 10, 20, 60) if m * e >= 42 or m == 60)
     for eje, (v0, tam) in enumerate(((la0, alto), (lo0, ancho))):
         mn = 1 if eje == 0 else np.cos(np.radians(la0))
         m0, medio = v0 * 60, tam / 2 / e / mn
@@ -406,7 +408,7 @@ def _mapa(ancho, alto, caso, unidades, una=None):
             texto(x, y - 3, str(unidades.index(u) + 1), TIPO[u.tipo][0][0], "middle", 9)
         x, y = q(plano([caso.lkp]))
         d.add(Circle(x, y, 4.5, fillColor=HexColor("#dc3c3d"), strokeColor=HexColor("#ffffff"), strokeWidth=1.4))
-        texto(x + 8, y + 5, "Última posición", "#8e2c20")
+        texto(x + 8, y + 5, "Inicio de la derrota" if caso.hasta else "Última posición", "#8e2c20")
     # Viento y corriente a la entrada, los dos hacia donde empujan.
     t = (una or unidades[0]).tiempo
     if t:
@@ -416,7 +418,7 @@ def _mapa(ancho, alto, caso, unidades, una=None):
             d.add(Line(x - 11 * s, y - 11 * k, x + 6 * s, y + 6 * k, strokeColor=HexColor(color), strokeWidth=2))
             d.add(Polygon([x + 12 * s, y + 12 * k, x + 4 * s + 4 * k, y + 4 * k - 4 * s, x + 4 * s - 4 * k, y + 4 * k + 4 * s], fillColor=HexColor(color), strokeColor=None))
             texto(x, y - 22, rot, color, "middle", 6.5)
-    mn = next(m for m in (50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1) if m * e <= ancho / 4)
+    mn = next(m for m in (50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1) if m * e <= ancho / 4 or m == 0.1)
     x = ancho - 10 - mn * e
     d.add(Line(x, 16, ancho - 10, 16, strokeColor=HexColor("#1f2a6b"), strokeWidth=2.2))
     d.add(String(ancho - 10, 20, f"{mn:g} mn".replace(".", ","), fontName="Inter-Bold", fontSize=6.5, fillColor=HexColor("#1f2a6b"), textAnchor="end"))
@@ -459,12 +461,19 @@ def _grados(v):
     return f"{round(v) % 360:03d}°"
 
 
+def _fino(v):
+    """Millas pequeñas, con los mismos decimales que la pantalla."""
+    return _n(v, 3 if v < 0.1 else 2)
+
+
 def _sol(caso):
     orto, ocaso = orto_ocaso(caso.instante, *np.mean(caso.zona["vertices"], axis=0))
     return " · ".join(f"{n} {_hl(t)}" for n, t in (("Orto", orto), ("Ocaso", ocaso)) if t)
 
 
 def _tiempo(filas, color, ancho):
+    if not filas:
+        return _p("Sin previsión calculada a esas horas.", 8.2)
     from reportlab.lib.colors import HexColor
     cab = [_p(x, 7, None, "#ffffff", "Inter-Bold") for x in ("LOCAL", "VIENTO, DESDE", "CORRIENTE, HACIA")]
     return _tabla([cab, *[[_p(f"{local(t):%H:%M}", 8.2, None, color[0], "Inter-Bold"), _p(f"{_grados(vd)} · {_n(vk, 0)} kt"), _p("–" if ck is None else f"{_grados(cd)} · {_n(ck)} kt")]
@@ -477,10 +486,16 @@ def _general(caso, unidades):
     from reportlab.platypus import Spacer
     f, z = lambda k: str(caso.campos.get(k) or "").strip() or FALTA, caso.zona
     media = (ANCHO - 10) / 2
-    partes = [_fichas([(f"{local(caso.inicio):%H:%M}", "Última posición", "Last known position"), (f"{local(caso.aviso):%H:%M}", "Movilización", "Alert"),
+    if caso.hasta:
+        donde = [("Derrota", f"De {texto_posicion(*caso.lkp)} a {texto_posicion(*caso.hasta)}"),
+                 ("Horas", f"{local(caso.inicio):%d/%m} {_hl(caso.inicio)} a {local(caso.ultima):%d/%m} {_hl(caso.ultima)}")]
+    else:
+        donde = [("Última posición", f"{texto_posicion(*caso.lkp)} · {local(caso.inicio):%d/%m} {_hl(caso.inicio)}")]
+    inicio = ("Inicio de la derrota", "Start of track") if caso.hasta else ("Última posición", "Last known position")
+    partes = [_fichas([(f"{local(caso.inicio):%H:%M}", *inicio), (f"{local(caso.aviso):%H:%M}", "Movilización", "Alert"),
                        (f"{local(min(u.horas[1] for u in unidades)):%H:%M}", "Primera en zona", "First on scene"), (_pct(caso.pos), "POS prevista", "Planned POS")]),
               _titulo(1, "Situación", "Situation", NAVY),
-              _datos([("Objeto de búsqueda", caso.objeto), ("Descripción", f("descripcion")), ("Última posición", f"{texto_posicion(*caso.lkp)} · {local(caso.inicio):%d/%m} {_hl(caso.inicio)}"),
+              _datos([("Objeto de búsqueda", caso.objeto), ("Descripción", f("descripcion")), *donde,
                       ("Sol en la zona", _sol(caso)), ("Mar y visibilidad", f("mar"))], NAVY, parte=0.26),
               _titulo(2, "Zona y reparto", "Search area and allocation", NAVY)]
     derecha = [_datos([("Zona", z["nombre"]), ("Válida a las", _hl(caso.instante)), ("Centro", texto_posicion(*np.mean(z["vertices"], axis=0).tolist())),
@@ -512,7 +527,7 @@ def _de_unidad(caso, u, unidades):
     alturas = caso.campos.get("alturas") or {}
     altura = str(alturas.get(u.nombre) or "").strip()
     instrucciones = [("Waypoint de entrada", f"{texto_posicion(*u.puntos[0])}\n{_hl(u.horas[1])}"), ("Traza", f"Tramos paralelos\n{n} de {_n(largo)} mn"),
-                     ("Rumbos", f"{_grados(r)} / {_grados(r + 180)} verdadero\nEl primero, al {_grados(r)}"), ("Separación", f"{_n(u.separacion_mn, 2)} mn"), ("Velocidad", f"{_n(u.busqueda_kt, 0)} kt")]
+                     ("Rumbos", f"{_grados(r)} / {_grados(r + 180)} verdadero\nEl primero, al {_grados(r)}"), ("Separación", f"{_fino(u.separacion_mn)} mn"), ("Velocidad", f"{_n(u.busqueda_kt, 0)} kt")]
     if u.aerea:
         instrucciones.append(("Altura", altura or f"{FALTA} (cálculo: {_n(u.altura_m, 0)} m)"))
     partes = [_fichas([(f"{local(t):%H:%M}", a, b) for t, a, b in zip(u.horas, ("Sale de base", "Entra en zona", "Deja la zona", "En base"), ("Departure", "On scene", "Off scene", "Back at base"))]),
@@ -527,7 +542,7 @@ def _de_unidad(caso, u, unidades):
     vertices = [(f"Vértice {a}", texto_posicion(*v)) for a, v in zip("ABCD", u.vertices)]
     partes += [_par([_titulo(2, "Su zona", "Assigned area", color, media), _datos([*vertices, ("Fin de la traza", texto_posicion(*u.puntos[-1]))], color, media, 0.36)],
                     [_titulo(3, "Resultado esperado", "Expected result", color, media),
-                     _datos([("Superficie", f"{_n(u.area_mn2)} mn²"), ("Ancho de barrido", f"{_n(u.barrido_mn, 2)} mn"), ("Cobertura", _n(u.cobertura)), ("POD", _pct(u.pod)), ("POC · POS", f"{_pct(u.poc)} · {_pct(u.pos)}")], color, media, 0.42)], media)]
+                     _datos([("Superficie", f"{_n(u.area_mn2)} mn²"), ("Ancho de barrido", f"{_fino(u.barrido_mn)} mn"), ("Cobertura", _n(u.cobertura)), ("POD", _pct(u.pod)), ("POC · POS", f"{_pct(u.poc)} · {_pct(u.pos)}")], color, media, 0.42)], media)]
     otras = ", ".join(o.nombre for o in unidades if o is not u) or "Ninguna"
     sol = f"Sol a media búsqueda: {_n(u.sol[0], 0)}° de altura, al {_grados(u.sol[1])}. " if u.sol and u.sol[0] > 0 else ""
     partes += [_par([_titulo(4, "Viento, corriente y sol", "Wind, current and sun", color, media), _tiempo(u.tiempo, color, media), Spacer(1, 3), _p(sol + _sol(caso), 7.4, 10, GRIS)],
