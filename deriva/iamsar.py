@@ -34,6 +34,26 @@ def recorrido(caso, props, lado, inicio):
     return ts, acumular(dx), acumular(dy), acumular(np.hypot(dx, dy))
 
 
+def tres_datums(caso, ramas, pesos):
+    """{"izquierda", "centro", "derecha": [(instante, lat, lon)]}, mirando a sotavento.
+
+    Con varios modelos, abatimientos u horas posibles, cada lado es la media de sus ramas, con el peso de cada modelo.
+    El centro es el punto medio de los otros dos, donde el Manual SAR centra el área.
+    """
+    ts, signo = caso.tiempos(), -1 if caso.ajustes.hacia_atras else 1
+    lados = []
+    for k in (0, 1):
+        xy = [[np.interp([signo * (t - r[k][0][0]) / timedelta(hours=1) for t in ts],
+                         [signo * (t - r[k][0][0]) / timedelta(hours=1) for t in r[k][0]], c) for c in r[k][1:3]] for r in ramas]
+        lados.append(np.average(xy, axis=0, weights=pesos))
+    izquierda, derecha = lados
+    salida = {}
+    for nombre, (x, y) in (("izquierda", izquierda), ("centro", (izquierda + derecha) / 2), ("derecha", derecha)):
+        lat, lon = a_geo(x, y, caso.lat, caso.lon)
+        salida[nombre] = [(t, float(a), float(o)) for t, a, o in zip(ts, lat, lon)]
+    return salida
+
+
 def calcular(caso):
     """{horizonte: {objeto: resultado}}. Una derrota solo se resuelve por Monte Carlo."""
     a = caso.ajustes
@@ -42,8 +62,9 @@ def calcular(caso):
     for objeto in caso.objetos:
         # Con hora incierta: un dátum para la deriva más larga y otro para la más corta.
         # Con varios modelos, un par de dátums por combinación: el área los encierra a todos.
-        ramas = [[recorrido(c, p, lado, t) for lado in "LR"]
-                 for *_, c in combinaciones(caso) for p in propiedades(objeto, a.abatimientos) for t in inicios]
+        origen = [(peso, c, p, t) for _, peso, c in combinaciones(caso) for p in propiedades(objeto, a.abatimientos) for t in inicios]
+        ramas = [[recorrido(c, p, lado, t) for lado in "LR"] for _, c, p, t in origen]
+        tres = tres_datums(caso, ramas, [peso for peso, *_ in origen])
         for h in a.horizontes_h:
             instante = caso.instante(h)
             circulos, datums, errores = [], [], []
@@ -80,6 +101,7 @@ def calcular(caso):
             salida[h][objeto] = {
                 "zona": zona,
                 "datums": [tuple(map(float, a_geo(x, y, caso.lat, caso.lon))) for x, y in datums],
+                "tres": {k: [q for q in v if abs(q[0] - caso.t0) <= abs(instante - caso.t0)] for k, v in tres.items()},
                 "circulos": [(*map(float, a_geo(x, y, caso.lat, caso.lon)), float(r)) for x, y, r in circulos],
                 "error_probable_mn": max(errores),
                 "deriva_mn": float(np.hypot(mx, my)),

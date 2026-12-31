@@ -175,7 +175,7 @@ def calcular_caso(entrada: Entrada):
                                                 ("Amplia", "amplia", h.amplia)) if z]
         for objeto, m in h.iamsar.items():
             zonas.append({**_zona(f"IAMSAR · {objeto}", "iamsar", m["zona"]), "datums": m["datums"],
-                          "error": m["error_probable_mn"]})
+                          "error": m["error_probable_mn"], "tres": {k: texto_posicion(*v[-1][1:]) for k, v in m["tres"].items()}})
         horizontes.append({
             "etiqueta": _etiqueta(signo, h.horas), "instante": h.instante.isoformat() + "Z", "varadas": h.varadas,
             "viento": h.viento, "corriente": h.corriente, "zonas": zonas,
@@ -186,6 +186,8 @@ def calcular_caso(entrada: Entrada):
     return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),
+            "datums": [{"objeto": objeto, "lado": k, "ruta": [[t.isoformat() + "Z", round(la, 5), round(lo, 5)] for t, la, lo in v]}
+                       for objeto, m in r.horizontes[-1].iamsar.items() for k, v in m["tres"].items()],
             "campo": _corrientes(corrientes(caso, r.horizontes)), "pista": [[t.isoformat() + "Z", *x] for t, *x in sorted(r.pista)],
             "nacimiento": _nacimiento(r.nacimiento), "calidad": valorar(caso, campos, entrada.experiencia), "sugerencia": sugerir(caso, campos, entrada.experiencia),
             "caso": {"inicio": caso.t0.isoformat() + "Z", "ultima": caso.t1.isoformat() + "Z", "abatimientos": caso.ajustes.abatimientos, **r.fuentes_sru(),

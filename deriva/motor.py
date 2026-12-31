@@ -93,6 +93,7 @@ class Resultado:
                     lineas.append(f"  {nombre:<12}{_describir(zona)}")
             for objeto, r in h.iamsar.items():
                 lineas.append(f"  {'IAMSAR':<12}{_describir(r['zona'])} · {objeto} · E {r['error_probable_mn']:.1f} mn")
+                lineas += [f"    Dátum {k:<10}{texto_posicion(*v[-1][1:])}" for k, v in r["tres"].items()]
             if h.combinaciones:
                 lineas.append(f"  {len(h.combinaciones)} combinaciones: centros separados hasta {h.separacion_mn:.1f} mn")
             if h.varadas >= 0.005:

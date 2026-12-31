@@ -246,7 +246,7 @@ function centroEn(t, sim) {
   else if (h.relieve && !plan) v = muestra(h.relieve, p) / 1000 * h.relieve.maximo;
   const [la, lo] = resultado.lkp, cos = Math.cos(la * Math.PI / 180), millas = Math.hypot(p[0] - la, (p[1] - lo) * cos) * 60;
   const textos = ["Centro" + (v == null ? "" : v > 1 ? " · en menos de 1 mn²" : `${barrido ? " ya barrido · queda" : " ·"} ${densidad(v)} % por mn²`)];
-  if (!resultado.hasta && millas >= 0.1) textos.push(`a ${cifra(millas, 1)} mn, al ${grados((Math.atan2((p[1] - lo) * cos, p[0] - la) * 180 / Math.PI + 360) % 360)} de la última posición`);
+  if (!resultado.hasta && millas >= 0.1) textos.push(`a ${cifra(millas, 1)} mn, al ${grados((Math.atan2((p[1] - lo) * cos, p[0] - la) * 180 / Math.PI + 360) % 360)} del LKP`);
   return { lat: p[0], lon: p[1], textos };
 }
 /** Lleva un punto del agua de una hora a otra: se mueve con el centro de la nube y se separa de él como ella se extiende. */
@@ -259,6 +259,7 @@ function moverImagen(t) {
   if (detalle === "fino" && visibles.has("celdas")) imagen?.setOpacity(opaco());
   const h = resultado.horizontes[elegido], r = h.relieve, h0 = Date.parse(h.instante);
   if (r && detalle === "fino") imagen?.setBounds([llevar([r.sur, r.oeste], h0, t ?? h0), llevar([r.norte, r.este], h0, t ?? h0)]);
+  if (r && !en3d) contornos(r, plan ? q => llevar(q, h0, t ?? h0) : undefined);
 }
 function dondeEn(tr, t) {
   let k = tr.findIndex(x => x[0] > t); if (k < 0) k = tr.length - 1;
@@ -400,7 +401,9 @@ function prepararDeriva() {
   const cero = Math.max(resultado.caso.error_posicion, 0.05) / 1.177 / 60, sla = Math.min(p.sla, cero), slo = Math.min(p.slo, cero / Math.cos(p.la * Math.PI / 180));
   for (const q of pasos) q.pico = q.r.maximo;
   pasos.unshift({ ...p, la: resultado.lkp[0], lo: resultado.lkp[1], sla, slo, pico: p.pico * p.sla * p.slo / (sla * slo), t: ini, origen: p });
-  const N = 96, cos = Math.cos(p.la * Math.PI / 180), lim = (k, s) => [Math.min(...pasos.map(q => q[k] - 2.6 * q[s])), Math.max(...pasos.map(q => q[k] + 2.6 * q[s]))];
+  const N = 96, cos = Math.cos(p.la * Math.PI / 180), fin = pasos.at(-1).t,
+    nubes = [...pasos, ...resultado.pista.filter(q => (Date.parse(q[0]) - fin) * (fin - ini) <= 0).map(([, la, lo, sla, slo]) => ({ la, lo, sla, slo }))],
+    lim = (k, s) => [Math.min(...nubes.map(q => q[k] - 2.6 * q[s])), Math.max(...nubes.map(q => q[k] + 2.6 * q[s]))];
   const [sur, norte] = lim("la", "sla"), [oeste, este] = lim("lo", "slo"), alto = norte - sur, ancho = (este - oeste) * cos;
   const filas = Math.max(8, Math.round(N * alto / Math.max(alto, ancho))), columnas = Math.max(8, Math.round(N * ancho / Math.max(alto, ancho)));
   let tierra = "";
@@ -423,7 +426,8 @@ function escenaDeriva() {
   if (deriva.marcos) return escenaNacimiento();
   const { pasos, r, t } = deriva, atras = deriva.t1 < deriva.t0 ? -1 : 1;
   const k = Math.max(1, pasos.findIndex(p => (p.t - t) * atras >= 0)), A = pasos[k - 1], B = pasos[k], f = (t - A.t) / (B.t - A.t);
-  const la = mitad(A.la, B.la, f), lo = mitad(A.lo, B.lo, f), sla = mitad(A.sla, B.sla, f), slo = mitad(A.slo, B.slo, f);
+  // El centro y la anchura de cada hora los da el motor; entre horizontes solo se interpola la forma.
+  const [la, lo, sla, slo] = nubeEn(t) ?? ["la", "lo", "sla", "slo"].map(q => mitad(A[q], B[q], f));
   const leer = (P, x, y) => {
     const o = P.origen ?? P, q = P.r, i = (o.la + y * o.sla - q.sur) / (q.norte - q.sur) * q.filas - .5, j = (o.lo + x * o.slo - q.oeste) / (q.este - q.oeste) * q.columnas - .5;
     const a = Math.floor(i), b = Math.floor(j);
@@ -437,9 +441,9 @@ function escenaDeriva() {
     const v = mitad(leer(A, x, y), leer(B, x, y), f); valores[i * r.columnas + j] = v; tope = Math.max(tope, v);
   }
   // El pico sale del cálculo: sube o baja con él, comprimido para que el más bajo siga viéndose.
-  const pico = deriva.pico = A.pico ** (1 - f) * B.pico ** f, altura = (pico / Math.max(...pasos.map(q => q.pico))) ** 0.2;
-  return { r: { ...r, valores: valores.map(v => v / tope * 1000 * altura) }, sinZonas: true, rastro: rastro(t),
-    nota: `La altura sigue al pico de probabilidad, comprimida. ${pasos.length - 1} pasos calculados; entre ellos, interpolada.` };
+  const masa = P => P.pico * P.sla * P.slo, pico = deriva.pico = masa(A) ** (1 - f) * masa(B) ** f / (sla * slo), altura = (pico / Math.max(...pasos.map(q => q.pico))) ** 0.2;
+  return { r: { ...r, valores: valores.map(v => v / tope * 1000 * altura), tope: altura }, sinZonas: true, rastro: rastro(t),
+    nota: `La altura sigue al pico de probabilidad, comprimida. El color va del borde al máximo de esa hora.` };
 }
 /** Por dónde ha ido el centro de la nube desde el principio hasta esa hora. */
 function rastro(t) {
@@ -455,8 +459,8 @@ function moverDeriva() {
   $("#estado").textContent += deriva?.pico > 1 ? " · concentrada en menos de 1 mn²" : deriva?.pico ? ` · pico ${densidad(deriva.pico)} % por mn²` : "";
 }
 /** La barra de tiempo sale con un despliegue o, sin él, para ver la deriva. */
-function verReloj() {
-  if (!plan) { $("#tiempo").value = 1000; escenaDeriva(); }
+function verReloj(sigue) {
+  if (!plan && !(sigue && deriva)) { $("#tiempo").value = 1000; escenaDeriva(); }
   $("#leyenda").hidden = !plan || en3d;
   $("#reloj").hidden = !(plan || deriva);
   if (!plan && deriva) moverDeriva();

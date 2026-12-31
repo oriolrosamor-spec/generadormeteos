@@ -125,6 +125,9 @@ Propios: `error_viento_kt`, `memoria_viento_h`, `error_corriente_kt`, `memoria_c
 
 ### Unidades y despliegue
 
+- **Los tres dátums**: izquierda y derecha, mirando a sotavento, y centro, el punto medio. Se ven con su ruta en el mapa y en 3D y se
+  mueven con la barra de tiempo. Con varios modelos, abatimientos u horas posibles, cada lado es la media ponderada de sus derivas;
+  el área sigue encerrando todas, no solo la media.
 - **Lista de unidades** editable en pantalla; se guarda solo en ese navegador. Los datos provisionales van marcados.
   Los valores iniciales de la salvamar de 21 m, la guardamar y el AW139 parten de lo publicado por Salvamento Marítimo.
 - **Llegada**: alistamiento más tránsito. Los barcos rodean la costa por una malla de 0,01°. Es una estimación,

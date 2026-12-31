@@ -120,6 +120,23 @@ class Iamsar(unittest.TestCase):
         c = caso(corriente=Serie.constante(90, 1), error_posicion_mn=1, formula_error="sarmap", error_deriva=0.3)
         self.assertAlmostEqual(iamsar.calcular(c)[24]["persona"]["error_probable_mn"], 7.2 + 1, places=4)
 
+    def test_tres_datums_mirando_a_sotavento(self):
+        # Viento del oeste: se deriva al este, con la izquierda al norte y la derecha al sur.
+        v = Serie([(HORA, 270, 20)])
+        r = iamsar.calcular(caso(viento=v, abatimientos=[(0.03, 0, 30)]))[24]["persona"]["tres"]
+        (_, li, oi), (_, lc, oc), (_, ld, od) = (r[k][-1] for k in ("izquierda", "centro", "derecha"))
+        self.assertTrue(li > lc > ld)
+        self.assertAlmostEqual(lc, (li + ld) / 2, places=6)
+        self.assertAlmostEqual(lc, r["centro"][0][1], places=4)
+        self.assertGreater(oc, r["centro"][0][2] + 0.1)
+
+    def test_tres_datums_coinciden_con_los_del_area(self):
+        v = Serie([(HORA, 300, 15)])
+        for atras in (False, True):
+            r = iamsar.calcular(caso(viento=v, hacia_atras=atras))[24]["persona"]
+            for lado, d in zip(("izquierda", "derecha"), r["datums"]):
+                np.testing.assert_allclose(r["tres"][lado][-1][1:], d, atol=1e-6)
+
     def test_divergencia_grande_separa_los_datums(self):
         v = Serie.constante(180, 30)
         junto = iamsar.calcular(caso(viento=v, abatimientos=[(0.03, 0, 10)]))[24]["persona"]

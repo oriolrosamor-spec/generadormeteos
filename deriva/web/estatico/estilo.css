@@ -149,6 +149,10 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .pliegue.ojo { background: var(--aviso); border-radius: 6px; padding: 0 10px; margin-top: 6px; }
 .pliegue.ojo > summary { color: var(--tinta); font-weight: 600; }
 .pliegue.ojo > p { padding-bottom: 6px; }
+.datum { display: block; white-space: nowrap; font-size: 13px; line-height: 20px; font-weight: 600; color: #4b32b8; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.lkp { background: none; border: 0; box-shadow: none; padding: 0; font-weight: 700; font-size: 13px; color: #16222b; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.lkp::before { display: none; }
+.nivel { display: block; text-align: center; font-size: 12px; line-height: 16px; font-weight: 600; color: #16222b; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
 .centro.izquierda { text-align: right; }
 #de-donde p { margin: 4px 0; font-size: 14.5px; }
 #resultado > #lleno > details { margin-top: 10px; padding-top: 6px; }
@@ -164,7 +168,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #capas input { width: 18px; min-height: 18px; height: 18px; }
 #escala { display: flex; gap: 2px; align-items: center; font-size: 13px; color: var(--tinta2); margin-top: 4px; }
 #escala span { margin: 0 4px; }
-#escala i { flex: 1; height: 12px; background: linear-gradient(90deg, #fde3d3, #fbc4a4, #f89a68, #f47230, #d2570f, #a53f08, #6b2705); }
+#escala i { flex: 1; height: 12px; background: linear-gradient(90deg, #fff6dc, #fedc9e, #fcae61, #f1782f, #cf4216, #941a18, #450412); }
 #ajuste-prob label { display: flex; justify-content: space-between; margin-top: 10px; font-size: 14.5px; }
 #ajuste-prob input { padding: 0; min-height: 28px; accent-color: var(--accion); }
 #detalle button { flex: 1; font-size: 14px; min-height: 36px; padding: 4px; }
