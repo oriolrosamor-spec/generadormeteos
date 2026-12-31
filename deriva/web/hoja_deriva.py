@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..hoja_deriva import Aceptada, Deriva, Paso, informe_deriva
+from ..hoja_deriva import Aceptada, Deriva, Paso, Trafico, informe_deriva
 from .acciones import Parte, Punto, Texto, nombre_objeto
 from .informes import _ahora
 from .plan import _utc
@@ -84,6 +84,30 @@ class Busqueda(BaseModel):
                         tuple((u.nombre, _utc(u.entrada), _utc(u.fin), u.area, u.poc, u.pod, u.pos) for u in self.unidades))
 
 
+class Barco(BaseModel):
+    id: str = Field(max_length=20)
+    nombre: str = Field("", max_length=40)
+    tipo: str = Field("", max_length=40)
+    instante: datetime
+    hace_h: float
+    lat: float
+    lon: float
+    nivel: Parte
+    relativa: Parte
+    hueco: bool = False
+
+
+class Ais(BaseModel):
+    ventana: tuple[float, float]
+    total: int
+    inventado: bool
+    avisos: list[Annotated[str, Field(max_length=200)]] = Field([], max_length=10)
+    barcos: list[Barco] = Field([], max_length=8)
+
+    def trafico(self):
+        return Trafico(self.ventana, self.total, self.inventado, tuple((b.id, b.nombre, b.tipo, _utc(b.instante), b.hace_h, b.lat, b.lon, b.nivel, b.relativa, b.hueco) for b in self.barcos), tuple(self.avisos))
+
+
 class Informe(BaseModel):
     caso: str = Field(max_length=60)
     objetos: list[str] = Field(min_length=1, max_length=20)
@@ -97,10 +121,11 @@ class Informe(BaseModel):
     avisos: list[Annotated[str, Field(max_length=600)]] = Field([], max_length=30)
     simulacion: bool = True
     busqueda: Busqueda | None = None
+    ais: Ais | None = None
 
 
 @ruta.post("/api/deriva")
 def deriva(p: Informe):
     d = Deriva(p.caso, nombre_objeto(p.objetos), p.atras, p.lkp, _utc(p.inicio), _utc(p.ultima), tuple(h.paso() for h in p.horizontes),
-               p.fuentes, tuple(p.avisos), p.simulacion, p.hasta, p.busqueda and p.busqueda.aceptado())
+               p.fuentes, tuple(p.avisos), p.simulacion, p.hasta, p.busqueda and p.busqueda.aceptado(), p.ais and p.ais.trafico())
     return Response(informe_deriva(d, _ahora()), media_type="application/pdf")

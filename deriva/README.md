@@ -22,6 +22,9 @@ si el dato ya incluye el efecto del viento, no hay que sumarlo otra vez.
 python -m deriva.web
 ```
 
+**En otro ordenador, sin instalar nada a mano**: `python -m deriva.empaquetar GARBI.py` lo mete todo en un fichero. Allí, `python3 GARBI.py`: la primera vez
+monta su propio Python y las librerías en `~/GARBI`, y en un Mac deja GARBI en el Escritorio. Ese fichero lleva las tablas de `deriva/privado`: no se publica.
+
 La pantalla inicial es el mapa con el viento, la corriente, la ola, los radares y las boyas de ahora, y dos botones:
 **EMERGENCIA** y **SIMULACIÓN**, que hacen lo mismo salvo que la segunda marca las hojas como no operativas. En el menú:
 
@@ -34,7 +37,7 @@ La pantalla inicial es el mapa con el viento, la corriente, la ola, los radares 
   Marítimo (vol. II, 2025, págs. 376 a 449). El lado este de Argelia se ha medido sobre su mapa general y no se ha contrastado con una fuente argelina.
 - **Patera** deriva como una lancha pequeña abierta (SKIFF-2): la tabla de objetos no tiene una patera, y menos cargada.
 
-El AIS y la Propuesta IA no están todavía. Con un caso calculado, el viento y la corriente del mapa son los de su hora.
+La Propuesta IA no está todavía; del AIS, solo el cruce hacia atrás con un fichero. Con un caso calculado, el viento y la corriente del mapa son los de su hora.
 
 Se abre en http://127.0.0.1:8600, solo desde ese ordenador, y el motor no guarda los casos. El mapa base se
 pide al IGN y las balizas a OpenSeaMap, así que esos servidores ven qué zona se mira, pero no el
@@ -189,6 +192,9 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 
 - **Aceptar o personalizar**: tras desplegar, la búsqueda que da más POS se acepta tal cual o se cambia en el mapa: mover, estirar, girar o poner medidas. Se ve
   al momento la POS frente a la de GARBÍ y se puede volver a ella. La aceptada sale en el Informe forward. Al actualizar el plan, la zona vuelve a ser la óptima.
+- **Barcos con AIS** (solo hacia atrás): se carga un histórico (CSV, o el JSON de [AIS-catcher](https://github.com/jvde-github/AIS-catcher)) y salen los barcos que
+  pasaron por donde pudo estar el objeto, a la misma hora, de más a menos. Pide entre qué horas pudo caer al agua: es lo que más ayuda. Con más de una hora sin
+  señal no se supone el recorrido, se avisa. Dice a quién preguntar, no quién fue, y las embarcaciones sin AIS no salen. En simulación, un botón inventa barcos.
 - **Informe backtrack** e **Informe forward**: el mismo botón, junto a «Copiar». Sale del cálculo en pantalla, sin desplegar: conclusión por horas, mapas con
   las curvas del 50, 75 y 90 % y el centro, coordenadas, viento, corriente y acierto medido con boyas. Hacia atrás separa lo pegado a la costa de lo que venía
   de mar abierto. Necesita Monte Carlo.

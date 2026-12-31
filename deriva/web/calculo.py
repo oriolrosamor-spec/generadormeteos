@@ -94,6 +94,14 @@ def _nacimiento(marcos):
                        for t, r in marcos]}
 
 
+def _nube_atras(n, muestra=400):
+    """Una muestra de las partículas, hora a hora, para cruzarla con otras trazas."""
+    if n is None:
+        return None
+    k = np.linspace(0, len(n.lat) - 1, min(muestra, len(n.lat))).astype(int)
+    return {"t0": n.t0.isoformat() + "Z", "horas": n.s.tolist(), "lat": np.round(n.lat[k].T, 4).tolist(), "lon": np.round(n.lon[k].T, 4).tolist()}
+
+
 def _corrientes(c):
     return {**c, "tiempos": [t.isoformat() + "Z" for t in c["tiempos"]]}
 
@@ -121,6 +129,7 @@ def resolver(entrada, pasadas=(), mas=()):
             "mar": h.mar and {"prioritaria": _zona("Prioritaria", "prioritaria", h.mar[0]), "amplia": _zona("Amplia", "amplia", h.mar[1]), "relieve": _relieve(h.mar[2])},
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return caso, r, {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(), "parametros": parametros,
+            "nube_atras": _nube_atras(r.nube) if caso.ajustes.hacia_atras else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),
             "datums": [{"objeto": objeto, "lado": k, "ruta": [[t.isoformat() + "Z", round(la, 5), round(lo, 5)] for t, la, lo in v]}

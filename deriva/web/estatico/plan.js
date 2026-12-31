@@ -126,7 +126,7 @@ function planNuevoCaso() {
 function planHorizonte() {
   const s = $("#plan-zona"), antes = s.selectedOptions[0]?.text;
   s.replaceChildren(...resultado.horizontes[elegido].zonas.map((z, i) => new Option(z.nombre, i, false, z.nombre === antes)));
-  if (plan && plan.horizonte !== elegido) quitarPlan();
+  if (plan && plan.horizonte !== elegido) quitarPlan(); else verReloj(true);
   llegadas();
 }
 function quitarPlan() {
@@ -464,7 +464,7 @@ function moverDeriva() {
 }
 /** La barra de tiempo sale con un despliegue o, sin él, para ver la deriva. */
 function verReloj(sigue) {
-  if (!plan && !(sigue && deriva)) { $("#tiempo").value = 1000; escenaDeriva(); }
+  if (!plan && !(sigue && deriva?.horizonte === elegido && deriva.de === resultado)) { $("#tiempo").value = 1000; escenaDeriva(); }
   $("#leyenda").hidden = !plan || en3d;
   $("#reloj").hidden = !(plan || deriva);
   if (!plan && deriva) moverDeriva();

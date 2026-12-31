@@ -317,3 +317,18 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .asa i { display: block; width: 14px; height: 14px; background: #fff; border: 3px solid #0f4a96; box-sizing: content-box; border-radius: 3px; }
 .asa.centro i { border-radius: 50%; background: #0f4a96; border-color: #fff; box-shadow: 0 0 0 2px #0f4a96; width: 16px; height: 16px; }
 .asa.giro i { border-radius: 50%; }
+
+/* Barcos con AIS */
+#ais p { margin: 5px 0; font-size: 14.5px; }
+#ais .pasa { background: var(--aviso); border-radius: 6px; padding: 6px 10px; }
+#ais .nota-frio { font-weight: 600; }
+.ais-ventana { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14.5px; margin: 6px 0; }
+.ais-ventana input { width: 58px; text-align: right; }
+.ais-lista { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.ais-lista button { display: grid; width: 100%; text-align: left; font-weight: 400; gap: 1px; padding: 7px 10px; }
+.ais-lista button[aria-pressed=true] { background: var(--elegido); }
+.ais-lista small { font-size: 13.5px; color: var(--tinta2); }
+.ais-lista i { height: 4px; border-radius: 2px; background: var(--accion); margin-top: 4px; }
+.ais-detalle { padding: 4px 10px 6px; border-left: 3px solid #d8590b; margin: 4px 0 4px 6px; }
+.ais-botones { display: grid; gap: 6px; margin: 8px 0; }
+.etiqueta-ais { display: block; width: max-content; margin-left: auto; padding: 1px 7px; border-radius: 4px; background: #fff; color: #16222b; border: 1.5px solid #d8590b; font: 600 13px/1.4 system-ui, sans-serif; }

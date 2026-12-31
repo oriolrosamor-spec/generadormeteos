@@ -316,6 +316,25 @@ MEDSEA y SMOC combinados, como en la app.
 - MEDSEA y SMOC van con su serie final. Hacia atrás es lo normal si el caso es de hace días; si es de hoy, serán algo peores.
 - Junto a la costa, la nube puede quedarse pegada a tierra. No es un fallo: dice que pudo salir de ahí. La app avisa.
 
+### ¿Encuentra el cruce con AIS al barco bueno?
+
+Un barco inventado pasa por donde estaba de verdad la boya hace unas horas, escondido entre 20 o 60 barcos también inventados en 120 × 120 mn
+(`k7_ais.py`): 44 derivas de 10 boyas en 6 fechas, con tres tráficos cada una. Veces que el bueno sale entre los cinco primeros:
+
+| Hace | 60 barcos, sin saber cuándo cayó | 60 barcos, sabiéndolo con un margen del 25 % | 20 barcos, sabiéndolo |
+|---|---|---|---|
+| 6 h | 98 % | 98 % | 98 % |
+| 12 h | 95 % | 99 % | 98 % |
+| 24 h | 79 % | 99 % | 99 % |
+| 48 h | 49 % | 95 % | 100 % |
+| 72 h | 49 % | 82 % | 99 % |
+| 96 h | 22 % | 62 % | 95 % |
+| 120 h | 9 % | 48 % | 89 % |
+
+- Acotar la hora vale más que nada. Sin ella, a partir de dos días la lista ayuda poco: por eso la app la pide.
+- Las boyas y el mar son reales; el tráfico, no. El de verdad va por rutas y se amontona: puede salir peor. Son solo 6 fechas, de las 23 posibles.
+- Se supone que el barco bueno lleva AIS y no lo apagó.
+
 ## Límites
 
 - La corriente es la previsión de SOCIB de ese día, pero el viento es ERA5, un reanálisis: mejor que el que habría de guardia.
@@ -331,7 +350,7 @@ MEDSEA y SMOC combinados, como en la app.
 Para comparar modelos: `forz.py`, `hycom.py`, `contraste.py`. Figuras: `figura1.py`, `figura2y3.py a`, `figura2y3.py b`, `figura4.py`.
 Radar: `r1_boyas_antiguas.py`, `r2_bajar.py`, `r3_ensayo.py`, `r4_motor.py`, `figura5.py`.
 Viento en las boyas fijas: `w1_archivo.py`, `w3_calibra.py`, `w4_memoria.py`, `w5_semaforo.py`, `w6_prueba.py`, `w7_objetos.py`.
-Hacia atrás: `k1_dias.py`, `k2_viento.py`, `k3_atras.py`, `k4_tabla.py`, `k5_radar.py` (después de los del radar), `figura8.py`; con la mezcla, `k6_atras_mezcla.py` (`bajar`, `0 2` y `tabla`).
+Hacia atrás: `k1_dias.py`, `k2_viento.py`, `k3_atras.py`, `k4_tabla.py`, `k5_radar.py` (después de los del radar), `figura8.py`; con la mezcla, `k6_atras_mezcla.py` (`bajar`, `0 2` y `tabla`); el cruce con AIS, `k7_ais.py` (`0 1` y `tabla`).
 Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
 Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`, `figura7.py`.
 Disponibilidad: `d1_puntualidad.py`, `d2_cobertura.py`, `d3_informe.py`; todo en gráficas, `d4_visual.py`.

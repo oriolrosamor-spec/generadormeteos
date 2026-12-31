@@ -202,8 +202,7 @@ def _extraer(o, caso, grupos, nacer, pista, nube, pasadas):
     s = np.abs(t)
     lat, lon, estado = (_arrastrar(r[v].values.astype(float)) for v in ("lat", "lon", "status"))
     signo = -1 if caso.ajustes.hacia_atras else 1
-    if signo > 0:
-        nube.append(Nube(caso.t0, s, lat, lon, {obj: np.concatenate(ids) for obj, ids in grupos.items()}))
+    nube.append(Nube(caso.t0, s, lat, lon, {obj: np.concatenate(ids) for obj, ids in grupos.items()}))
     pesos = nube[-1].pesos(pasadas) if pasadas else np.ones(len(lat))
     media = lambda v, w: float(np.average(v, weights=w))
     for j in range(len(s)):

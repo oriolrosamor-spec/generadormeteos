@@ -47,6 +47,16 @@ class Aceptada:
 
 
 @dataclass(frozen=True)
+class Trafico:
+    """El cruce con AIS. `barcos`: (id, nombre, tipo, instante, hace_h, lat, lon, nivel, relativa, con huecos)."""
+    ventana: tuple
+    total: int
+    inventado: bool
+    barcos: tuple
+    avisos: tuple = ()
+
+
+@dataclass(frozen=True)
 class Deriva:
     nombre: str
     objeto: str
@@ -60,6 +70,7 @@ class Deriva:
     simulacion: bool = True
     hasta: tuple | None = None
     busqueda: Aceptada | None = None
+    ais: Trafico | None = None
     version: int = field(default=1, init=False)
 
     def __post_init__(self):
@@ -216,6 +227,24 @@ def _aceptada(b, color, fuerte, nota):
             nota("Horas de llegada y de dejar la zona. El detalle de cada unidad, en su SAR Action.")]
 
 
+def _trafico(a, color, fuerte, nota):
+    from reportlab.platypus import Spacer
+    donde = lambda n: "Zona más probable" if n <= 0.5 else "Zona amplia" if n <= 0.9 else "Rozando la amplia"
+    h = lambda v: _n(v, 1 if 0 < v < 10 else 0)
+    partes = [_titulo(7, "Barcos con AIS por la zona", "AIS traffic match", color)]
+    if a.inventado:
+        partes += [_ojo(["Estos barcos son inventados, para probar. No existen."], "SIMULACIÓN"), Spacer(1, 5)]
+    texto = f"Suponiendo que llevaba en el agua entre {h(a.ventana[0])} y {h(a.ventana[1])} horas. " + (
+        f"De {a.total} barcos con señal, los que coinciden en sitio y hora, de más a menos." if a.barcos else f"Ninguno de los {a.total} barcos con señal coincide en sitio y hora.")
+    partes += [_p(texto, 8.4, 11.4), Spacer(1, 4)]
+    if a.barcos:
+        partes.append(_rayada(("BARCO", "TIPO", "HORA LOCAL", "HACE", "POSICIÓN", "PASÓ POR", "FRENTE AL 1.º"),
+                              [[fuerte(n or f"MMSI {i}"), _p(t or "–"), _p(f"{local(c):%d/%m %H:%M}"), _p(f"{h(k)} h"), _p(texto_posicion(la, lo)), _p(donde(v) + (". Con huecos de señal" if q else "")), _p(_pct(r))]
+                               for i, n, t, c, k, la, lo, v, r, q in a.barcos], (0.18, 0.12, 0.12, 0.08, 0.19, 0.19, 0.12)))
+    partes.append(nota(" ".join(["Dice a quién preguntar, no quién fue. Muchas embarcaciones pequeñas no llevan AIS y no salen aquí.", *(f"{x}." for x in a.avisos if not a.inventado)])))
+    return partes
+
+
 def informe_deriva(d, ahora):
     from reportlab.platypus import KeepTogether, PageBreak, Spacer
     _fuentes()
@@ -289,8 +318,10 @@ def informe_deriva(d, ahora):
                              nota("En el centro de la zona, a esa hora.")])]
     if d.busqueda:
         partes.append(KeepTogether(_aceptada(d.busqueda, color, fuerte, nota)))
+    if d.ais:
+        partes.append(KeepTogether(_trafico(d.ais, color, fuerte, nota)))
     cuantas, medido = MEDIDO[atras]
-    fiarse = [_titulo(8 if d.busqueda else 7, "Cuánto fiarse", "Reliability", color),
+    fiarse = [_titulo(8 if d.busqueda or d.ais else 7, "Cuánto fiarse", "Reliability", color),
                              _p(f"Medido con {cuantas} derivas reales de boyas en aguas de Baleares, con tres corrientes combinadas. La zona acierta; el centro, no tanto.", 8.4, 11.4), Spacer(1, 4),
                              _rayada((cuando, "FALLO DEL CENTRO", "SUPONIENDO QUE NO SE MUEVE", "ZONA DEL 90 %: ACIERTOS"),
                                      [[fuerte(f"{mas}{h} h"), _p(f"{_n(a)} mn"), _p(f"{_n(b)} mn"), _p(f"{c} %")] for h, (a, b, c) in medido.items()], (0.16, 0.24, 0.32, 0.28)),
@@ -298,7 +329,7 @@ def informe_deriva(d, ahora):
                                   "No está validado con casos reales.")]
     avisos = [Spacer(1, 7), _ojo(list(d.avisos), "AVISOS DEL CÁLCULO")] if d.avisos else []
     # Con la búsqueda aceptada no caben los dos en la misma hoja: que no queden los avisos solos en la siguiente.
-    partes += [KeepTogether([*fiarse, *avisos])] if d.busqueda else [KeepTogether(fiarse), *([KeepTogether(avisos)] if avisos else [])]
+    partes += [KeepTogether([*fiarse, *avisos])] if d.busqueda or d.ais else [KeepTogether(fiarse), *([KeepTogether(avisos)] if avisos else [])]
     hoja = {"color": color, "tipo": None, "serie": "BACKTRACK" if atras else "FORWARD", "antetitulo": "Cálculo hacia atrás" if atras else "Cálculo hacia delante",
             "titulo": ("Posible zona de naufragio" if persona else "Posible zona de origen") if atras else "Dónde puede estar",
             "ingles": "Backtrack report · possible origin" if atras else "Forward drift report · possible positions",
