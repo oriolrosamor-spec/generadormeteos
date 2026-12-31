@@ -554,6 +554,7 @@ def traducir_en(txt):
     t = re.sub(r"\bMAR\s+DE\s+FONDO\s+DEL?\s+([A-Z\-]+(?:\s*[OY]\s*[A-Z\-]+)?)\s+(?:DE\s+|OF\s+)+([\d\-]+)\s*M\b", r"\1 SWELL OF \2 M", t)
     t = re.sub(r"\bAUMENTANDO\s+DE\s+(\d+)\s+(?:[AO]|TO)\s+(\d+)\s*(?:M|METROS|METRES)\b", r"INCREASING TO \1 TO \2 M", t)
     t = re.sub(r"\bAL\s+AVANZAR\s+LA\s+(TARDE|MAÑANA|NOCHE)\b", lambda m: "DURING THE " + {"TARDE":"AFTERNOON","MAÑANA":"MORNING","NOCHE":"NIGHT"}[m.group(1)], t)
+    t = re.sub(r"\bDURANTE\s+LA\s+(TARDE|MAÑANA)\s+(?:Y|&)\s+(?:LA\s+)?(TARDE|NOCHE)\b", lambda m: "DURING THE " + {"TARDE":"AFTERNOON","MAÑANA":"MORNING","NOCHE":"NIGHT"}[m.group(1)] + " & " + {"TARDE":"AFTERNOON","NOCHE":"NIGHT"}[m.group(2)], t)
     t = re.sub(r"\bDURANTE\s+LA\s+(TARDE|MAÑANA|NOCHE)\b", lambda m: {"TARDE":"DURING THE AFTERNOON","MAÑANA":"DURING THE MORNING","NOCHE":"OVERNIGHT"}[m.group(1)], t)
     t = re.sub(r"\bPOR\s+(?:AL|LA)\s+(TARDE|MAÑANA|NOCHE)\b", lambda m: "IN THE " + {"TARDE":"AFTERNOON","MAÑANA":"MORNING","NOCHE":"NIGHT"}[m.group(1)], t)
     t = re.sub(r"\bDESDE\s+LA\s+(TARDE|MAÑANA|NOCHE|MADRUGADA)\b", lambda m: "FROM " + {"TARDE":"THE AFTERNOON","MAÑANA":"THE MORNING","NOCHE":"THE NIGHT","MADRUGADA":"EARLY MORNING"}[m.group(1)], t)
