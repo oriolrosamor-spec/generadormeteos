@@ -128,6 +128,102 @@ class Relevo:
         return peso * uf + (1 - peso) * u, peso * vf + (1 - peso) * v
 
 
+class Radar:
+    """Corriente medida cada hora por un radar de costa y su proyección: media y giro inercial de las últimas horas.
+
+    Elegido con boyas reales: ver validacion/README.md. `z` es [hora, lat, lon] = este + i·norte en nudos, NaN sin dato.
+    """
+    VENTANA_H, MINIMO_H, OLVIDO_H = 36, 18, 24
+
+    def __init__(self, nombre, horas, lats, lons, z):
+        self.nombre, self.lats, self.lons = nombre, np.asarray(lats), np.asarray(lons)
+        self.ultima = horas[-1]
+        self._medido = dict(zip(horas, z))
+        hace = np.array([(t - self.ultima) / HORA for t in horas])
+        m = hace > -self.VENTANA_H
+        self._giro = 2 * 7.2921e-5 * 3600 * np.sin(np.radians(self.lats.mean()))  # radianes por hora
+        self._media, self._inercial = self._ajustar(hace[m], np.asarray(z)[m])
+
+    def _ajustar(self, hace, z):
+        """Mínimos cuadrados celda a celda; el giro se frena para no inventarlo con pocas horas."""
+        x = np.stack([np.ones(len(hace)), np.exp(-1j * self._giro * hace)], 1)
+        salida = np.full((2, *z.shape[1:]), np.nan, complex)
+        for i, j in zip(*np.nonzero(np.isfinite(z).sum(0) >= self.MINIMO_H)):
+            hay = np.isfinite(z[:, i, j])
+            a = x[hay].conj().T
+            salida[:, i, j] = np.linalg.solve(a @ x[hay] + np.diag([0.5, 3.0]), a @ z[hay, i, j])
+        return salida
+
+    def _en_punto(self, m, lat, lon):
+        """Interpolación con las esquinas que tengan dato; NaN si falta casi la mitad o queda fuera."""
+        i, fi = _indice(self.lats, lat)
+        j, fj = _indice(self.lons, lon)
+        suma, peso = np.zeros(len(i), complex), np.zeros(len(i))
+        for a, pa in ((i, 1 - fi), (i + 1, fi)):
+            for b, pb in ((j, 1 - fj), (j + 1, fj)):
+                v, w = m[a, b], pa * pb
+                hay = np.isfinite(v)
+                suma[hay] += (v * w)[hay]
+                peso[hay] += w[hay]
+        vale = (peso > 0.6) & Campo.dentro(self, np.atleast_1d(lat), np.atleast_1d(lon))
+        return np.where(vale, suma / np.where(vale, peso, 1), np.nan)
+
+    def llega(self, lat, lon):
+        return bool(np.isfinite(self._en_punto(self._media, lat, lon))[0])
+
+    def medido(self, t, lat, lon):
+        antes = t.replace(minute=0, second=0, microsecond=0)
+        a, f = self._medido.get(antes), (t - antes) / HORA
+        b = self._medido.get(antes + HORA) if f else a
+        if a is None or b is None:
+            return np.full(np.atleast_1d(lat).shape, np.nan, complex)
+        return (1 - f) * self._en_punto(a, lat, lon) + f * self._en_punto(b, lat, lon)
+
+    def corregir(self, t, lat, lon, modelo):
+        """El `modelo` (este + i·norte) sustituido por lo medido o acercado a la proyección del radar."""
+        hace = (t - self.ultima) / HORA
+        proyectado = (self._en_punto(self._media, lat, lon)
+                      + self._en_punto(self._inercial, lat, lon) * np.exp(-1j * self._giro * hace))
+        peso = np.exp(-max(hace, -self.VENTANA_H - hace, 0) / self.OLVIDO_H)
+        salida = np.where(np.isfinite(proyectado), peso * proyectado + (1 - peso) * modelo, modelo)
+        medido = self.medido(t, lat, lon)
+        return np.where(np.isfinite(medido), medido, salida)
+
+
+@dataclass(frozen=True)
+class ConRadar:
+    """Un modelo de corriente corregido con lo que mide el radar, donde llega."""
+    modelo: object     # Campo o Relevo
+    radar: Radar
+    peso: float = 1.0  # 0,5 si el operador duda del radar
+
+    es_constante = False
+
+    @property
+    def nombre(self):
+        return f"{self.modelo.nombre}, corregido con {self.radar.nombre} hasta el {self.radar.ultima:%d/%m %H:%M} UTC"
+
+    @property
+    def corto(self):
+        return f"{self.modelo.corto}+radar"
+
+    @property
+    def pasada(self):
+        return self.modelo.pasada
+
+    def cubre(self, t):
+        return self.modelo.cubre(t)
+
+    def dentro(self, lat, lon):
+        return self.modelo.dentro(lat, lon)
+
+    def en(self, t, lat, lon):
+        u, v = self.modelo.en(t, lat, lon)
+        z = u + 1j * v
+        z = z + self.peso * (self.radar.corregir(t, lat, lon, z) - z)
+        return z.real, z.imag
+
+
 # ---------- Descarga ----------
 _local = threading.local()
 _memoria, _candado = {}, threading.Lock()
@@ -278,7 +374,8 @@ WMOP_MARGEN = 2  # grados; más allá sigue SMOC
 
 
 def _opendap(url, *pedidos):
-    """Matrices de un servidor OPeNDAP. `pedidos`: (expresión, forma, tipo big-endian)."""
+    """Matrices de un servidor OPeNDAP. `pedidos`: (expresión, forma, tipo big-endian), en el orden del fichero:
+    el servidor responde siempre en ese orden."""
     r = _sesion().get(f"{url}.dods?" + ",".join(p[0] for p in pedidos).replace("[", "%5B").replace("]", "%5D"),
                       timeout=30)
     r.raise_for_status()
@@ -291,7 +388,7 @@ def _opendap(url, *pedidos):
             raise OSError(f"Respuesta inesperada de {url} para {expresion}")
         pos += 8
         salida.append(np.frombuffer(crudo, tipo, n, pos).reshape(forma))
-        pos += n * np.dtype(tipo).itemsize
+        pos += -(-n * np.dtype(tipo).itemsize // 4) * 4  # y rellena hasta múltiplo de 4
     return salida
 
 
@@ -353,6 +450,7 @@ FUENTES = {"viento": {"arome": AROME, "arpege": ARPEGE, "ecmwf": ECMWF},
            "corriente": {"socib": None, "smoc": SMOC, "ecmwf_mar": ECMWF}}
 # Para cuando el fino ya no llega.
 LARGOS = {"viento": ("ecmwf", "arpege"), "corriente": ("smoc", "ecmwf_mar")}
+OBSERVADO = "observado"  # no es un modelo más: corrige a los de corriente
 PESOS = {"fiable": 2.0, "normal": 1.0, "dudosa": 0.5, "no_usar": 0.0}
 
 
@@ -362,7 +460,7 @@ def completar(caso):
 
 
 def bajar(caso):
-    """{magnitud: {clave: Campo o None}} de lo que falte en el caso."""
+    """{magnitud: {clave: Campo o None}} de lo que falte en el caso, y el radar si está cerca."""
     t0, t1 = _ventana(caso)
     if t0 < datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=6):
         raise SinDatos("Los datos automáticos solo llegan a los últimos 6 días: pon viento y corriente a mano")
@@ -376,6 +474,9 @@ def bajar(caso):
             return modelos.submit(descargar, modelo, variables[magnitud], t0, t1, caso.lat, caso.lon, hilos)
         pedidos = {m: {k: pedir(m, x) for k, x in FUENTES[m].items()} for m in faltan}
 
+        cerca = "corriente" in faltan and all(a - 0.5 <= x <= b + 0.5 for x, (a, b) in zip((caso.lat, caso.lon), RADAR_ZONA))
+        radar = modelos.submit(descargar_radar, t0, t1) if cerca else None
+
         def recoger(futuro):
             try:
                 campo = futuro.result()
@@ -383,7 +484,13 @@ def bajar(caso):
                 return None
             # Un recuadro que solo roza el modelo no vale: el caso tiene que caer dentro.
             return campo if campo and campo.dentro(caso.lat, caso.lon) else None
-        return {m: {k: recoger(f) for k, f in p.items()} for m, p in pedidos.items()}
+        campos = {m: {k: recoger(f) for k, f in p.items()} for m, p in pedidos.items()}
+        if radar:
+            try:
+                campos[OBSERVADO] = {"radar": radar.result()}
+            except OSError:
+                campos[OBSERVADO] = {"radar": None}
+        return campos
 
 
 def preparar(caso, combinar=False, experiencia=None):
@@ -392,12 +499,15 @@ def preparar(caso, combinar=False, experiencia=None):
         return caso, [], {}
     experiencia = experiencia or {}
     if malas := {f"{k}: {v}" for k, v in experiencia.items()
-                 if v not in PESOS or not any(k in f for f in FUENTES.values())}:
+                 if v not in PESOS or not any(k in f for f in (*FUENTES.values(), ("radar",)))}:
         raise ValueError(f"Valoración de fuentes no válida: {', '.join(sorted(malas))}")
     t0, t1 = _ventana(caso)
     peso = lambda k: PESOS[experiencia.get(k, "normal")]
     campos, avisos, cambios = bajar(caso), [], {}
+    radar = campos.get(OBSERVADO, {}).get("radar")
     for magnitud, todos in campos.items():
+        if magnitud == OBSERVADO:
+            continue
         if not any(peso(k) for k in todos):
             raise ValueError(f"Has descartado todas las fuentes de {magnitud}")
         valen = {k: c for k, c in todos.items() if c and peso(k)}
@@ -418,6 +528,8 @@ def preparar(caso, combinar=False, experiencia=None):
         if not enteros:
             raise SinDatos(f"Los datos automáticos de {magnitud} no cubren todo el caso: acorta los horizontes "
                            "o ponlos a mano")
+        if magnitud == "corriente" and radar and peso("radar"):
+            enteros = {k: ConRadar(c, radar, min(peso("radar"), 1.0)) for k, c in enteros.items()}
         cambios[magnitud] = next(iter(enteros.values()))
         if combinar and len(enteros) > 1:
             cambios[magnitud] = Conjunto(tuple(enteros.values()), tuple(peso(k) for k in enteros))
@@ -447,3 +559,49 @@ def _contrastar(a, b, caso):
     cifra = f"{diferencia:.1f}".replace(".", ",")
     return [f"{a.nombre} y {b.nombre} difieren {cifra} kt de media en la corriente: "
             "combinar fuentes, contrastar con una observación o subir el error de la corriente"]
+
+
+RADAR = "el radar HF de Ibiza (SOCIB)"
+RADAR_RAIZ = "https://thredds.socib.es/thredds/dodsC/hf_radar/hf_radar_ibiza-scb_codarssproc001/L1/"
+RADAR_ZONA = (38.32, 39.11), (0.50, 1.40)  # latitudes y longitudes de su malla
+
+
+def _radar_mes(anyo, mes, desde, hasta):
+    """(horas, lats, lons, z) del fichero de un mes. Se pide la malla entera: no dice dónde es el caso."""
+    url = f"{RADAR_RAIZ}{anyo}/dep0001_hf-radar-ibiza_scb-codarssproc001_L1_{anyo}-{mes:02d}.nc"
+    r = _sesion().get(f"{url}.dods?time,LAT,LON", timeout=30)
+    r.raise_for_status()
+    crudo, ejes = r.content.partition(b"\nData:\n")[2], []
+    while len(ejes) < 3:
+        n = int.from_bytes(crudo[:4], "big")
+        if not n or len(crudo) < 8 + 8 * n:
+            raise OSError(f"Respuesta inesperada de {url}")
+        ejes.append(np.frombuffer(crudo, ">f8", n, 8).astype(float))
+        crudo = crudo[8 + 8 * n:]
+    horas = [datetime(1970, 1, 1) + timedelta(seconds=round(s / 3600) * 3600) for s in ejes[0]]
+    k = [i for i, t in enumerate(horas) if desde <= t <= hasta]
+    if not k:
+        return [], ejes[1], ejes[2], None
+    forma = (k[-1] - k[0] + 1, len(ejes[1]), len(ejes[2]))
+    corte = f"[{k[0]}:1:{k[-1]}][0:1:{forma[1] - 1}][0:1:{forma[2] - 1}]"
+    u, qu, v, qv = _opendap(url, *((f"{c}{corte}", forma, tipo) for c, tipo in
+                                   (("U", ">f8"), ("QC_U", "i1"), ("V", ">f8"), ("QC_V", "i1"))))
+    z = (u + 1j * v) / KT
+    z[~(np.isin(qu, (1, 2)) & np.isin(qv, (1, 2)))] = np.nan  # solo lo que SOCIB da por bueno o casi
+    orden = np.argsort(ejes[1])
+    return horas[k[0]:k[-1] + 1], ejes[1][orden], ejes[2], z[:, orden]
+
+
+def descargar_radar(t0, t1):
+    """Radar desde las horas previas que necesita la proyección hasta t1 o lo último medido. None si no hay."""
+    desde, partes = t0 - Radar.VENTANA_H * HORA, []
+    hasta = min(t1, datetime.now(timezone.utc).replace(tzinfo=None))
+    for anyo, mes in sorted({(t.year, t.month) for t in (desde, hasta)}):
+        try:
+            partes.append(_radar_mes(anyo, mes, desde, hasta))
+        except OSError:  # el del mes nuevo tarda en aparecer
+            continue
+    partes = [p for p in partes if p[0]]
+    if not partes:
+        return None
+    return Radar(RADAR, [t for p in partes for t in p[0]], *partes[-1][1:3], np.concatenate([p[3] for p in partes]))

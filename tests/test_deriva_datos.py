@@ -204,5 +204,63 @@ class Completar(unittest.TestCase):
         self.assertEqual(len(cajas), 1)
 
 
+class RadarHF(unittest.TestCase):
+    LATS, LONS = np.linspace(38.3, 39.1, 9), np.linspace(0.5, 1.4, 9)
+
+    def radar(self, valor, horas=range(-40, 1)):
+        horas = [T0 + timedelta(hours=h) for h in horas]
+        z = np.stack([np.full((9, 9), valor(t), complex) for t in horas])
+        z[:, :3] = np.nan  # al sur no mide
+        return datos.Radar("radar", horas, self.LATS, self.LONS, z)
+
+    def test_mide_proyecta_y_olvida(self):
+        r = self.radar(lambda t: 1 + 0j)
+        en = lambda h, lat=38.9: complex(r.corregir(T0 + timedelta(hours=h), lat, 1.0, np.array([0j]))[0])
+        self.assertAlmostEqual(en(-5.5), 1)
+        self.assertAlmostEqual(en(24).real, np.exp(-1), delta=0.03)
+        self.assertLess(abs(en(240)), 0.01)
+        self.assertEqual(en(-5.5, 38.35), 0)          # sin medida
+        self.assertEqual(en(-5.5, 40), 0)             # fuera de la malla
+
+    def test_sigue_el_giro_inercial(self):
+        """Un giro de medio nudo tiene que seguir girando igual después de la última medida."""
+        giro = 2 * 7.2921e-5 * 3600 * np.sin(np.radians(self.LATS.mean()))
+        real = lambda t: 0.5 * np.exp(-1j * giro * ((t - T0) / timedelta(hours=1)))
+        r, t = self.radar(real), T0 + timedelta(hours=6)
+        sin_olvido = r.corregir(t, 38.9, 1.0, real(t))[0]
+        self.assertLess(abs(sin_olvido - real(t)), 0.05)
+
+    def test_corrige_el_modelo_y_se_puede_descartar(self):
+        def llano(u, nombre):
+            tiempos = tuple(T0 + timedelta(hours=h) for h in range(-1, 31))
+            forma = (len(tiempos), 5, 5)
+            return datos.Campo(nombre, T0, tiempos, np.linspace(37, 41, 5), np.linspace(-1, 3, 5), np.full(forma, u), np.zeros(forma))
+        r = self.radar(lambda t: 1 + 0j)
+        todo = {datos.VIENTO: llano(0, "ECMWF x"), datos.CORRIENTE: llano(0, "SMOC x")}
+
+        def preparar(experiencia=None, lon=1.0, radar=lambda *_: r):
+            with mock.patch.object(datos, "descargar", lambda m, v, *_: todo[v]), \
+                    mock.patch.object(datos, "descargar_wmop", lambda *_: None), \
+                    mock.patch.object(datos, "descargar_radar", radar):
+                caso, _, campos = datos.preparar(Caso(38.9, lon, HORA, ajustes=MEDIO), False, experiencia)
+            fichas = {f["clave"]: f for f in semaforo.valorar(caso, campos, experiencia) if f["magnitud"] == "corriente"}
+            self.assertTrue(semaforo.sugerir(caso, campos, experiencia)["textos"])
+            return caso.corriente, fichas
+        c, fichas = preparar()
+        self.assertAlmostEqual(c.en(T0, 38.9, 1.0)[0][0], 1)
+        self.assertIn("radar", c.nombre)
+        self.assertTrue(fichas["radar"]["usada"] and fichas["smoc"]["usada"])
+        self.assertEqual(fichas["radar"]["luz"], "buena")
+        self.assertAlmostEqual(preparar({"radar": "dudosa"})[0].en(T0, 38.9, 1.0)[0][0], 0.5)
+        self.assertNotIsInstance(preparar({"radar": "no_usar"})[0], datos.ConRadar)
+
+        def falla(*_):
+            raise OSError
+        c, fichas = preparar(radar=falla)
+        self.assertNotIsInstance(c, datos.ConRadar)
+        self.assertEqual(fichas["radar"]["luz"], "mala")
+        self.assertNotIn("radar", preparar(lon=2.9, radar=falla)[1])  # lejos ni se pide
+
+
 if __name__ == "__main__":
     unittest.main()

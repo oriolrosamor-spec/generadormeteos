@@ -24,6 +24,39 @@ Son 370 salidas en 57 fechas, a las 06 UTC, con el objeto «boya de deriva» y l
 - El centro previsto no mejora a la última posición. Un círculo de la misma superficie puesto en ella acierta igual.
 - SOCIB, SMOC y HYCOM fallan parecido (0,33 a 0,39 nudos). Promediar dos ayuda un poco. El radar HF de Ibiza falla 0,16 donde llega.
 
+## Radar HF de Ibiza
+
+![Radar](5_radar.png)
+
+Error mediano del centro, en millas, con la salida dentro de la zona del radar y calculado con las clases del motor, solo con corriente:
+
+| | +6 h | +12 h | +24 h |
+|---|---|---|---|
+| **2018, 2023 y 2026** (498 derivas, 21 boyas): solo WMOP | 1,5 | 2,6 | 4,4 |
+| Si no se moviera | 1,4 | 2,1 | 3,6 |
+| Con radar, previsión | 1,2 | 2,0 | 3,5 |
+| Con radar, horas ya medidas | 0,9 | 1,7 | 2,8 |
+| **2014** (187 derivas, 9 boyas): solo WMOP | 1,9 | 3,7 | 7,2 |
+| Si no se moviera | 1,4 | 2,3 | 4,4 |
+| Con radar, previsión | 1,0 | 1,9 | 3,7 |
+| Con radar, horas ya medidas | 0,8 | 1,6 | 3,0 |
+
+- El método se eligió entre una docena con las boyas de 2018, 2023 y 2026; las de 2014 no se usaron para elegir.
+- La mejora sobre WMOP a +24 h es clara en los dos grupos (margen del 95 %, por días). Sobre no moverse, solo lo es en 2014 y con horas ya medidas.
+- No se ha medido si las zonas de búsqueda contienen más veces la boya con el radar. Los ajustes de error no han cambiado.
+
+## Acierto de la corriente
+
+Medida en el mismo sitio, en tramos de 3 h. Acierta si falla 0,3 nudos o menos; el rumbo, si se desvía menos de 45° y la boya iba a más de 0,2 nudos.
+
+| | Medidas | Acierta | Acierta el rumbo |
+|---|---|---|---|
+| Radar de Ibiza | 460 | 78 % | 69 % |
+| WMOP, en esas mismas medidas | 460 | 54 % | 40 % |
+| SMOC, primavera de 2026 | 1559 | 44 % | 55 % |
+| WMOP, en esas mismas medidas | 1559 | 42 % | 54 % |
+| WMOP, todas | 5640 | 37 % | 50 % |
+
 ## Límites
 
 - La corriente es la previsión de SOCIB de ese día, pero el viento es ERA5, un reanálisis: mejor que el que habría de guardia.
@@ -37,6 +70,7 @@ Son 370 salidas en 57 fechas, a las 06 UTC, con el objeto «boya de deriva» y l
 `DERIVA_VALIDACION` es una carpeta vacía para los datos. En este orden, con `python`:
 `a1_lista.py`, `a2_meta.py`, `a3_boyas.py`, `a4_limpiar.py`, `campos.py`, `correr.py`, `tabla.py`. `figura2y3.py` compara con `res_antes.pkl`, una copia del `res.pkl` de antes del cambio.
 Para comparar modelos: `forz.py`, `hycom.py`, `contraste.py`. Figuras: `figura1.py`, `figura2y3.py a`, `figura2y3.py b`, `figura4.py`.
+Radar: `r1_boyas_antiguas.py`, `r2_bajar.py`, `r3_ensayo.py`, `r4_motor.py`, `figura5.py`.
 `resultados.csv` guarda cada salida.
 
 Datos: boyas, corriente WMOP y radar de [SOCIB](https://thredds.socib.es); ERA5 y SMOC de Copernicus, por el archivo de Open-Meteo; HYCOM de hycom.org.
