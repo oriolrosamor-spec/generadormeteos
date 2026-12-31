@@ -327,7 +327,7 @@ function mostrar(encuadrar) {
     return p;
   };
   $("#ambiente").replaceChildren(dato("Viento", "desde", h.viento, 0), dato("Corriente", "hacia", h.corriente, 1),
-    ...(resultado.derrota ? [nodo("p", resultado.derrota, "supuesto")] : []));
+    ...(resultado.derrota ? [resultado.travesia ? plegado("Qué se supone de la travesía", resultado.derrota) : nodo("p", resultado.derrota, "supuesto")] : []));
   $("#de-donde").replaceChildren(...["Viento", "Corriente"].map(n => nodo("p", `${n}: ${resultado.fuentes[n]}`)));
   $("#zonas").replaceChildren(...h.zonas.map(tarjeta));
   const textos = [...resultado.avisos];
@@ -658,6 +658,7 @@ function dibujar(h) {
   if (resultado.hasta && !resultado.travesia) L.polyline([resultado.lkp, resultado.hasta], { color: "#dc3c3d", weight: 3 }).bindTooltip(nodo("span", resultado.derrota || "Derrota")).addTo(capa);
 }
 
+function plegado(titulo, texto) { const d = nodo("details"); d.append(nodo("summary", titulo), nodo("p", texto, "supuesto")); return d; }
 function bajarFichero(partes, tipo, nombre) {
   const a = nodo("a"), url = URL.createObjectURL(new Blob(partes, { type: tipo }));
   a.href = url; a.download = nombre; a.click();

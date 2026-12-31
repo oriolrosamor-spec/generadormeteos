@@ -10,7 +10,7 @@ function ponerTipo(tipo) {
   $("label[for=posicion]").textContent = baliza ? "Posición de la alerta" : "Última posición conocida (LKP)"; $("label[for=hora]").textContent = baliza ? "Hora de esa posición (UTC)" : "Hora (UTC)";
   $("#travesia").hidden = !t; $("#caja-posicion").hidden = $("#caja-hora").hidden = t;
   if (t) { marca?.remove(); marca = null; leerSitios(); } else { capaRuta?.remove(); capaRuta = null; leerPosicion(false); }
-  notaSalida();
+  notaSalida(); notaGobierno();
 }
 $("#tipo-caso").addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.tipoCaso !== form.tipo_caso.value) { ponerTipo(b.dataset.tipoCaso); if (b.dataset.tipoCaso === "baliza") ponerBaliza(); cambio(); } });
 
@@ -45,14 +45,15 @@ async function leerSitios() {
   const o = tramo("tr_origen"), d = tramo("tr_destino"); dibujarRuta({ origen: o, destino: d });
   if (o.length && d.length && !resultado) mapa.fitBounds([...o, ...d], { padding: [50, 50], animate: false });
 }
-/** El tramo de salida, el de destino y las rutas que los unen, en discontinuo: ninguna es la buena. */
-function dibujarRuta({ origen, destino }, texto) {
+/** El tramo de salida, el de destino y las rutas que quería hacer, en discontinuo; continua, por dónde la llevaría el mar. */
+function dibujarRuta({ origen, destino, traza }, texto) {
   capaRuta?.remove(); capaRuta = L.layerGroup().addTo(mapa); marca?.remove(); marca = null;
   const linea = (p, o) => L.polyline(p, { interactive: false, ...o }).addTo(capaRuta);
   if (origen.length && destino.length) {
     const rutas = [[origen[0], destino[0]], [origen.at(-1), destino.at(-1)]];
     for (const r of `${rutas[0]}` === `${rutas[1]}` ? [rutas[0]] : rutas) { linea(r, { color: "#fff", weight: 4, opacity: .7 }); const l = linea(r, { color: "#0f4a96", weight: 2, dashArray: "7 6", interactive: !!texto }); if (texto) l.bindTooltip(nodo("span", texto), { className: "ruta-nota" }); }
   }
+  if (traza?.length > 1) { linea(traza, { color: "#fff", weight: 5, opacity: .8 }); linea(traza, { color: "#0f4a96", weight: 3, interactive: true }).bindTooltip("Por dónde la llevarían la corriente y el viento si no corrigiera, saliendo a media hora y a media velocidad", { sticky: true, className: "ruta-nota" }); }
   for (const [p, color, letra] of [[origen, "#dc3c3d", "Salida"], [destino, "#0f4a96", "Destino"]]) {
     if (p.length > 1) { linea(p, { color: "#fff", weight: 8 }); linea(p, { color, weight: 5 }); }
     p.forEach((q, i) => { const c = L.circleMarker(q, { radius: 6, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 }).addTo(capaRuta); if (!i) c.bindTooltip(letra, { permanent: true, direction: "left", offset: [-6, 0], className: "lkp" }); });
@@ -80,6 +81,13 @@ $("#tr-atajos").addEventListener("click", e => {
   } else { const [a, b] = t.split(" "); pon(form.tr_salida, ahora - a * 36e5); pon(form.tr_salida2, ahora - b * 36e5); }
   notaSalida(); cambio();
 });
+const DESVIO = { incierto: 15, rumbo: 15, gps: 3 }, GOBIERNO = { gps: "Corrige y se ciñe a su ruta.", rumbo: "No corrige: la corriente y el viento también la desvían mientras navega.",
+  incierto: "Un tercio va a rumbo sin corregir, otro corrige cada varias horas y otro va a rumbo hasta ver un faro. Es un supuesto, no una medida." };
+function notaGobierno() {
+  const g = form.tr_gobierno.value; form.tr_desvio.placeholder = DESVIO[g];
+  $("#tr-gobierno-nota").textContent = GOBIERNO[g];
+}
+form.tr_gobierno.addEventListener("change", notaGobierno);
 /** Lo que pide el servidor. `tope`: de ahora en adelante aún no ha podido pararse. */
 function leerTravesia() {
   const par = k => {
@@ -91,7 +99,7 @@ function leerTravesia() {
   if (!form.tr_salida.value) throw Error("Falta cuándo salió");
   const v = numero(form.tr_nudos), w = numero(form.tr_nudos2), d = numero(form.tr_desvio);
   return { origen, destino, salida: [form.tr_salida, form.tr_salida2].filter(c => c.value).map(c => c.value + "Z"),
-    nudos: v == null && w == null ? [4, 8] : [v ?? w, w ?? v], desvio: (d ?? 15) / 100, tope: new Date().toISOString() };
+    nudos: v == null && w == null ? [4, 8] : [v ?? w, w ?? v], desvio: (d ?? DESVIO[form.tr_gobierno.value]) / 100, gobierno: form.tr_gobierno.value, tope: new Date().toISOString() };
 }
 /** Una travesía propuesta (Claude) -> los campos. */
 function rellenarTravesia({ origen, destino, salida, nudos }) {

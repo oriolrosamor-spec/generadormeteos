@@ -86,7 +86,8 @@
     <div class="campo"><label for="tr-destino">Iba hacia</label>
       <div class="dos"><input id="tr-destino" name="tr_destino" placeholder="Cabrera" spellcheck="false"><input name="tr_destino2" placeholder="hasta… (si es un tramo)" aria-label="Iba hacia: el otro extremo del tramo de costa" spellcheck="false"></div>
       <small data-nota="tr_destino"></small></div>
-    <div class="campo tr-tres"><label>Velocidad, de<input name="tr_nudos" inputmode="decimal" placeholder="4"></label><label>a, en kt<input name="tr_nudos2" inputmode="decimal" placeholder="8"></label><label>Desvío, en %<input name="tr_desvio" inputmode="decimal" placeholder="15"></label></div>
+    <div class="campo tr-tres"><label>Velocidad, de<input name="tr_nudos" inputmode="decimal" placeholder="4"></label><label>a, en kt<input name="tr_nudos2" inputmode="decimal" placeholder="8"></label><label>Gobierna<select name="tr_gobierno"><option value="incierto">No se sabe</option><option value="rumbo">A rumbo</option><option value="gps">Con GPS</option></select></label></div>
+    <div class="campo"><small id="tr-gobierno-nota"></small><label class="tr-desvio">Desvío de más, en %<input name="tr_desvio" inputmode="decimal" placeholder="15"></label></div>
   </div>
   <div id="baliza" class="campo" hidden>
     <div class="tr-tres"><label>Baliza<select name="ba_tipo"><option value="EPIRB">EPIRB</option><option value="ELT">ELT</option><option value="PLB">PLB</option></select></label>

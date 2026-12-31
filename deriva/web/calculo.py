@@ -28,11 +28,12 @@ class Ruta(BaseModel):
     salida: list[datetime] = Field(min_length=1, max_length=2)
     nudos: list[float] = Field(min_length=1, max_length=2)
     desvio: float = 0.15
+    gobierno: Literal["incierto", "rumbo", "gps"] = "incierto"
     tope: datetime
 
     def travesia(self):
         dos = lambda x: (x[0], x[-1])
-        return Travesia(*(dos([leer_posicion(p) for p in t]) for t in (self.origen, self.destino)), dos([a_utc(t) for t in self.salida]), dos(self.nudos), a_utc(self.tope), self.desvio)
+        return Travesia(*(dos([leer_posicion(p) for p in t]) for t in (self.origen, self.destino)), dos([a_utc(t) for t in self.salida]), dos(self.nudos), a_utc(self.tope), self.gobierno, self.desvio)
 
 
 class Baliza(BaseModel):
@@ -161,7 +162,7 @@ def resolver(entrada, pasadas=(), mas=()):
             "mar": h.mar and {"prioritaria": _zona("Prioritaria", "prioritaria", h.mar[0]), "amplia": _zona("Amplia", "amplia", h.mar[1]), "relieve": _relieve(h.mar[2])},
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return caso, r, {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(),
-            "travesia": caso.travesia and {"origen": caso.travesia.origen, "destino": caso.travesia.destino}, "parametros": parametros,
+            "travesia": caso.travesia and {"origen": caso.travesia.origen, "destino": caso.travesia.destino, "traza": r.traza and [[round(la, 4), round(lo, 4)] for la, lo in r.traza[0]]}, "parametros": parametros,
             "nube_atras": _nube_atras(r.nube) if caso.ajustes.hacia_atras else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),

@@ -1,6 +1,7 @@
 """Un caso entra, todos los horizontes salen."""
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import cached_property
 
 import numpy as np
 
@@ -8,7 +9,7 @@ from . import iamsar, montecarlo
 from .areas import Relieve, Zona, cresta, mapa_probabilidad, rectangulo_de_particulas, relieve
 from .buscado import pesca
 from .caso import Conjunto, combinaciones, flujo
-from .geo import rumbo, texto_posicion
+from .geo import a_plano, rumbo, texto_posicion
 from .unidades import distancia
 
 
@@ -82,13 +83,23 @@ class Resultado:
     def fuentes_sru(self):
         return {k.lower(): v for k, v in self.fuentes().items()}
 
+    @cached_property
+    def traza(self):
+        """[(lat, lon)] de por dónde la habrían llevado la corriente y el viento, y a dónde creía ir; None con GPS."""
+        return montecarlo.traza(self.caso) if self.caso.travesia and self.caso.travesia.gobierno != "gps" else None
+
     def derrota(self):
         """Lo que se supone en una derrota, para que la línea no se lea como una parada conocida. None si no la hay."""
         c = self.caso
         if not c.es_derrota:
             return None
         if c.travesia:
-            return c.travesia.texto()
+            arrastre = ""
+            if self.traza:
+                ruta, creia = self.traza
+                x, y = (float(v) for v in a_plano(*ruta[-1], *creia))
+                arrastre = f". Saliendo a media hora y a media velocidad, y sin corregir, el arrastre es de {np.hypot(x, y):.0f} mn hacia el {rumbo(x, y):03.0f}°"
+            return c.travesia.texto() + arrastre
         horas = (c.t1 - c.t0).total_seconds() / 3600
         nudos = f" a {distancia([(c.lat, c.lon), (c.lat_hasta, c.lon_hasta)]) / horas:.1f} kt".replace(".", ",") if horas else ""
         return f"Derrota{nudos}, velocidad constante. No se supone dónde se paró: cualquier punto vale igual, y desde ahí deriva"

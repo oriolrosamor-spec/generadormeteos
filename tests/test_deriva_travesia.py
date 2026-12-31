@@ -1,6 +1,7 @@
 """Una embarcación que salió y no llegó: salida, hora y velocidad inciertas. Sin red."""
 import sys
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -10,15 +11,18 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 from fastapi.testclient import TestClient
 
 from deriva import Ajustes, Caso, Serie, calcular, hipotesis, parametros
-from deriva.travesia import Travesia
+from deriva import montecarlo
+from deriva.caso import Conjunto
+from deriva.objetos import propiedades
+from deriva.travesia import Travesia, faros
 from deriva.web.servidor import app
 
 T0 = datetime(2026, 7, 1)
 A, B = (37.0, 3.0), (38.0, 3.0)           # 60 millas de mar abierto, al norte
 
 
-def ruta(origen=(A, A), destino=(B, B), salida=(0, 0), nudos=(6, 6), tope=48, desvio=0):
-    return Travesia(origen, destino, tuple(T0 + timedelta(hours=h) for h in salida), nudos, T0 + timedelta(hours=tope), desvio)
+def ruta(origen=(A, A), destino=(B, B), salida=(0, 0), nudos=(6, 6), tope=48, desvio=0, gobierno="gps"):
+    return Travesia(origen, destino, tuple(T0 + timedelta(hours=h) for h in salida), nudos, T0 + timedelta(hours=tope), gobierno, desvio)
 
 
 def paradas(n=20000, **k):
@@ -85,6 +89,60 @@ class EnElMotor(unittest.TestCase):
         self.assertAlmostEqual(np.median(x[y > 54]), 1.5, delta=0.5)
         self.assertIn("Habría llegado el 01/07 10:00 UTC", r.texto())
         self.assertIn("No se supone dónde se paró", r.derrota())
+
+    def test_a_rumbo_la_empuja_el_mar(self):
+        c = self.caso(gobierno="rumbo")
+        r = calcular(c)
+        n = r.nube
+        # 1 kt al este desde que sale, navegando o parada: a las 11 h todas están 11 millas al este de su ruta.
+        j = int(np.searchsorted(n.s, 11))
+        x = (n.lon[:, j] - 3) * 60 * np.cos(np.radians(37.5))
+        self.assertAlmostEqual(np.median(x), 11, delta=0.2)
+        self.assertLess(x.std(), 0.3)
+        self.assertIn("el arrastre es de 10 mn hacia el 090°", r.derrota())
+        self.assertAlmostEqual(r.traza[0][-1][0], 38, delta=0.02)
+        self.assertIsNone(calcular(self.caso()).traza)
+
+    def test_cada_una_navega_y_deriva_en_su_modelo(self):
+        c = replace(self.caso(gobierno="rumbo"), corriente=Conjunto((Serie.constante(90, 0), Serie.constante(90, 2)), (1, 1)))
+        nube = []
+        montecarlo.calcular(c, nube=nube)
+        n = nube[0]
+        x = (n.lon[:, int(np.searchsorted(n.s, 11))] - 3) * 60 * np.cos(np.radians(37.5))
+        self.assertTrue(np.all((np.abs(x) < 1) | (np.abs(x - 22) < 1)), np.sort(x)[::50])
+        self.assertAlmostEqual((x > 10).mean(), 0.5, delta=0.05)
+
+    def test_el_viento_tambien(self):
+        t = ruta(gobierno="rumbo")
+        for viento, este in ((0, 0), (20, 1)):
+            e = montecarlo.empuje(replace(self.caso(), viento=Serie.constante(270, viento), corriente=Serie.constante(0, 0)), propiedades("patera")[0])
+            marcas, creia = t.traza(e)
+            self.assertAlmostEqual(creia[0], 38, delta=1e-6)
+            self.assertEqual(marcas[-1][1] > 3.02, bool(este))
+
+    def test_sin_saber_como_navega(self):
+        # Rumbo a Cabrera con 1 kt al este: quien no corrige se va; quien corrige a ratos o ve un faro se acerca más.
+        corre = lambda t, lat, lon: (np.ones(len(lat)), np.zeros(len(lat)))
+        k = dict(origen=((37.0, 2.9),) * 2, destino=((39.14, 2.95),) * 2, tope=60)
+        x = {}
+        for g in ("rumbo", "incierto"):
+            lat, lon, t = ruta(gobierno=g, **k).sortear(6000, np.random.default_rng(3), corre)
+            final = lat > 38.8
+            x[g] = ((lon[final] - 2.95) * 60 * np.cos(np.radians(39)) < 12).mean()
+            self.assertTrue((np.diff(t) >= 0).all())
+        self.assertEqual(x["rumbo"], 0)
+        self.assertAlmostEqual(x["incierto"], 1 / 3, delta=0.06)          # los que corrigen a ratos; con 1 kt, el faro queda lejos
+        self.assertGreater(len(faros()), 10)
+        with self.assertRaises(ValueError):
+            ruta(gobierno="a ojo")
+
+    def test_quien_ve_un_faro_va_hacia_el(self):
+        r, n = ruta(origen=((37.0, 2.9),) * 2, destino=((39.14, 2.95),) * 2), 3
+        uno = lambda x: np.full(n, float(x))
+        lat, lon, llego = r._navegar(uno(37), uno(2.9), (uno(39.14), uno(2.95)), uno(6), uno(0), uno(24 * 3600), lambda t, la, lo: (np.full(len(la), 0.5), np.zeros(len(la))),
+                                     np.arange(n), uno(4 * 3600))
+        self.assertEqual(llego.tolist(), [False, False, True])
+        self.assertLess(Travesia.millas(lat[2], lon[2], 39.129, 2.922), 4)
 
     def test_la_zona_de_ahora(self):
         c = self.caso(tope=8)

@@ -7,7 +7,7 @@ import numpy as np
 from .buscado import Nube
 from .caso import Conjunto, combinaciones, flujo
 from .geo import KT, a_geo
-from .objetos import propiedades
+from .objetos import abatimiento_kt, propiedades
 
 # Radio que contiene el 50 % de una normal circular: 1,1774 sigmas (Manual SAR II, 4.6).
 SIGMAS_ERROR_PROBABLE = np.sqrt(2 * np.log(2))
@@ -101,6 +101,7 @@ def calcular(caso, nacer=None, pista=None, nube=None, pasadas=()):
         o.set_config("general:coastline_action", "previous" if desliza else "stranding")
 
         grupos, inicio = {}, 0
+        combos, cual = combinaciones(caso), np.concatenate(list(reparto(caso).values()))
         for tipo, (obj, props) in enumerate(variantes, start=len(o.leewayprop) + 1):
             n = por_variante[obj]
             o.leewayprop[tipo] = props
@@ -110,7 +111,11 @@ def calcular(caso, nacer=None, pista=None, nube=None, pasadas=()):
             lon = caso.lon + f * ((caso.lon_hasta - caso.lon) if caso.es_derrota else 0)
             segundos = f * (caso.t1 - caso.t0).total_seconds()
             if caso.travesia:
-                lat, lon, segundos = caso.travesia.sortear(n, rng)
+                # Cada una navega y deriva en la misma combinación de modelos.
+                suya, lat, lon, segundos = cual[inicio:inicio + n], *np.empty((3, n))
+                for c in np.unique(suya):
+                    k = np.flatnonzero(suya == c)
+                    lat[k], lon[k], segundos[k] = caso.travesia.sortear(len(k), rng, empuje(combos[c][2], props))
             ex, ey = rng.normal(0, a.x_mn / SIGMAS_ERROR_PROBABLE, (2, n))
             dlat, dlon = a_geo(ex, ey, caso.lat, 0.0)
             hora = [caso.t0 + timedelta(seconds=float(s)) for s in segundos]
@@ -128,6 +133,24 @@ def calcular(caso, nacer=None, pista=None, nube=None, pasadas=()):
     finally:
         np.random.set_state(estado)
     return _extraer(o, caso, grupos, [] if nacer is None else nacer, [] if pista is None else pista, [] if nube is None else nube, pasadas)
+
+
+def empuje(caso, props):
+    """(t, lat, lon) -> (este, norte) en nudos de lo que mueve a una embarcación que navega: la corriente y su abatimiento a sotavento.
+
+    El abatimiento es el de la tabla, medido a la deriva y sin motor: navegando será algo menor."""
+    def en(t, lat, lon):
+        (u, v), (x, y) = (flujo(f, [t], desde)(0, lat, lon) for f, desde in ((caso.viento, True), (caso.corriente, False)))
+        w = np.hypot(u, v)
+        a = abatimiento_kt(props, w, "R")[0] / np.maximum(w, 1e-9)
+        return x + u * a, y + v * a
+    return en
+
+
+def traza(caso):
+    """`Travesia.traza` en la combinación de modelos que más pesa y con el primer objeto."""
+    _, _, c = max(combinaciones(caso), key=lambda x: x[1])
+    return caso.travesia.traza(empuje(c, propiedades(caso.objetos[0], caso.ajustes.abatimientos)[0]))
 
 
 def _salida_s(caso):
