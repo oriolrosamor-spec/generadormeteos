@@ -21,6 +21,8 @@ class Horizonte:
     celdas: list = field(default_factory=list)
     relieve: Relieve | None = None              # la misma probabilidad, suavizada para verla
     varadas: float = 0.0                        # fracción de partículas en la costa
+    mar: tuple | None = None                    # hacia atrás: (prioritaria, amplia, Relieve) solo de lo que venía de mar abierto
+    en_costa: list = field(default_factory=list)    # muestra de [(lat, lon)] en la costa
     por_objeto: dict = field(default_factory=dict)  # {objeto: (prioritaria, amplia)}
     iamsar: dict = field(default_factory=dict)      # {objeto: resultado del método manual}
     viento: tuple = (0.0, 0.0)                      # (desde, nudos) en el centro de la zona
@@ -197,7 +199,13 @@ def calcular(caso, pasadas=()):
             h.amplia = rectangulo_de_particulas(lat, lon, a.poc_amplia)
             h.celdas = mapa_probabilidad(lat, lon)
             h.relieve = relieve(lat, lon)
-            h.varadas = float((montecarlo.en_la_costa(lat, lon) if a.hacia_atras and a.costa else varada).mean())
+            if a.hacia_atras and a.costa:
+                varada = montecarlo.en_la_costa(lat, lon)
+            h.varadas = float(varada.mean())
+            h.en_costa = [(float(y), float(x)) for y, x in zip(lat[varada], lon[varada])][::max(varada.sum() // 200, 1)][:400]
+            if a.hacia_atras and varada.any() and (~varada).sum() >= 50:
+                suelta = lat[~varada], lon[~varada]
+                h.mar = rectangulo_de_particulas(*suelta, a.poc_prioritaria), rectangulo_de_particulas(*suelta, a.poc_amplia), relieve(*suelta)
             if len(combos) > 1:
                 h.combinaciones = [(nombre, peso, float(np.median(lat[de == k])), float(np.median(lon[de == k])))
                                    for k, (nombre, peso, _) in enumerate(combos) if (de == k).any()]

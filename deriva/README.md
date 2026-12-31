@@ -187,6 +187,9 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
   ahí. La última posición no se mueve. Si la nube se parte en dos, el centro puede caer entre las dos cimas.
 - **SRUtxt**: misma estructura que el informe SRU de SARMAP.
 
+- **Informe backtrack** e **Informe forward**: el mismo botón, junto a «Copiar». Sale del cálculo en pantalla, sin desplegar: conclusión por horas, mapas con
+  las curvas del 50, 75 y 90 % y el centro, coordenadas, viento, corriente y acierto medido con boyas. Hacia atrás separa lo pegado a la costa de lo que venía
+  de mar abierto. Necesita Monte Carlo.
 - **SAR Action**: cada unidad tiene su **Plan de acción (PDF)** y abajo está el completo, con la hoja general. Canales, coordinador,
   alturas e instrucciones se escriben en **Datos para las hojas**; lo vacío sale como «Por rellenar». Sale marcado como SIMULACIÓN
   mientras no se quite la marca. Viento, corriente y deriva del centro van a las horas de cada unidad. Los textos fijos (coordinador de la

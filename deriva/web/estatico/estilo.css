@@ -257,7 +257,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .hojas label { display: block; font-size: 14.5px; margin: 8px 0; }
 .hojas label.linea { display: flex; gap: 8px; align-items: center; }
 .hojas label.linea input { width: 18px; min-height: 18px; height: 18px; }
-.hojas .fallo { color: var(--mal); font-weight: 600; }
+.hojas .fallo, #informe-deriva-error { color: var(--mal); font-weight: 600; }
 
 /* Registro de guardia */
 #diario { margin-bottom: 16px; }

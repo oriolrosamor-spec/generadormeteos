@@ -117,7 +117,8 @@ def resolver(entrada, pasadas=(), mas=()):
             "viento": h.viento, "corriente": h.corriente, "zonas": zonas,
             "flechas": flechas(caso, h), "separacion": h.separacion_mn,
             "combinaciones": [{"nombre": n, "peso": p, "lat": la, "lon": lo} for n, p, la, lo in h.combinaciones], "gpx": gpx(h, signo),
-            "relieve": _relieve(h.relieve),
+            "relieve": _relieve(h.relieve), "horas": h.horas, "en_costa": [[round(la, 4), round(lo, 4)] for la, lo in h.en_costa],
+            "mar": h.mar and {"prioritaria": _zona("Prioritaria", "prioritaria", h.mar[0]), "amplia": _zona("Amplia", "amplia", h.mar[1]), "relieve": _relieve(h.mar[2])},
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return caso, r, {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(), "parametros": parametros,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),

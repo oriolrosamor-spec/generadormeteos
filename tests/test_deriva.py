@@ -218,6 +218,10 @@ class MonteCarlo(unittest.TestCase):
         self.assertGreater(r.horizontes[0].varadas, 0.3)
         self.assertTrue(any("pegado a la costa" in x for x in r.avisos))
         self.assertTrue(any("usa la zona y no el centro" in x for x in r.avisos))
+        h = r.horizontes[0]
+        self.assertTrue(h.en_costa and len(h.en_costa) <= 400)
+        if h.mar:
+            self.assertAlmostEqual(h.mar[1].poc, 0.9, delta=0.02)
 
     def test_atras_con_serie_que_cambia(self):
         # La primera mitad del retroceso ve la corriente este; la segunda, la norte.

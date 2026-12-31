@@ -14,6 +14,7 @@ from ..geo import leer_posicion, texto_posicion
 from ..objetos import NOMBRES, tabla
 from ..vigilancia import estado
 from .acciones import ruta as ruta_acciones
+from .hoja_deriva import ruta as ruta_deriva
 from .actualizar import ruta as ruta_actualizar
 from .calculo import TURNO, Entrada, resolver
 from .informes import ruta as ruta_informes
@@ -99,6 +100,7 @@ app.include_router(ruta)
 app.include_router(ruta_actualizar)
 app.include_router(ruta_informes)
 app.include_router(ruta_acciones)
+app.include_router(ruta_deriva)
 app.include_router(ruta_reportes)
 app.include_router(ruta_mapa)
 app.include_router(ruta_supervivencia)

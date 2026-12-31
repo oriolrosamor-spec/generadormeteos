@@ -322,7 +322,7 @@ function mostrar(encuadrar) {
   if (h.combinaciones.length) textos.push(`${h.combinaciones.length} combinaciones: sus centros se separan hasta ${cifra(h.separacion, 1)} mn a las ${h.etiqueta}.`);
   if (h.varadas >= 0.005 && elegido < resultado.horizontes.length - 1) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad ${h.etiqueta.startsWith("-") ? "estaba pegada a la costa" : "está ya en la costa"} a las ${h.etiqueta}.`);
   $("#avisos").replaceChildren(...(textos.length ? [pliegueAvisos("avisos", textos)] : []));
-  pintarCalidad(); pintarParametros(); pintarFrio();
+  pintarCalidad(); pintarParametros(); pintarFrio(); pintarInformeDeriva();
   const hay = new Set([...(h.combinaciones.length ? ["combinaciones"] : []), "viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
   $("#ajuste-prob").hidden = !hay.has("celdas");
   $("#boton3d").hidden = !h.relieve;

@@ -405,7 +405,7 @@ def _punto_partida(d, q, texto, caso):
     from reportlab.lib.colors import HexColor
     x, y = q([caso.lkp])
     d.add(Circle(x, y, 4.5, fillColor=HexColor("#dc3c3d"), strokeColor=HexColor("#ffffff"), strokeWidth=1.4))
-    texto(x + 8, y + 5, "Inicio de la derrota" if caso.hasta else "Última posición", "#8e2c20")
+    texto(x + 8, y + 5, getattr(caso, "rotulo", None) or ("Inicio de la derrota" if caso.hasta else "Última posición"), "#8e2c20")
 
 
 def _mapa(ancho, alto, caso, unidades, una=None):

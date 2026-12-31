@@ -77,3 +77,26 @@ function hojasAccion() {
   contar(); caja.append(botonAccion("SAR Action completo (PDF)"), l, f, d);
   return caja;
 }
+
+/* Informe backtrack o forward: sale del resultado en pantalla, sin repetir el cálculo y sin necesidad de desplegar. */
+const esAtras = () => resultado.horizontes[0].etiqueta.startsWith("-");
+function pintarInformeDeriva() {
+  const b = $("#informe-deriva");
+  b.hidden = !resultado.horizontes.some(h => h.relieve); b.textContent = esAtras() ? "Informe backtrack" : "Informe forward";
+  $("#informe-deriva-error").hidden = true;
+}
+function datosDeriva() {
+  const r = resultado, atras = esAtras();
+  return { caso: accion.nombre.trim() || "Caso " + hora(r.caso.inicio), objetos: r.objetos, atras, lkp: r.lkp, hasta: r.hasta, inicio: r.caso.inicio, ultima: r.caso.ultima,
+    fuentes: r.fuentes, avisos: r.avisos, simulacion: accion.simulacion,
+    horizontes: r.horizontes.map(h => {
+      const zona = c => h.zonas.find(z => z.capa === c) ?? null, todoCosta = atras && !h.mar && h.varadas > 0;
+      return { horas: h.horas, instante: h.instante, costa: Math.min(h.varadas, 1), viento: h.viento, corriente: h.corriente, puntos: h.en_costa,
+        ...(h.mar ?? (todoCosta ? {} : { prioritaria: zona("prioritaria"), amplia: zona("amplia"), relieve: h.relieve })) };
+    }) };
+}
+$("#informe-deriva").onclick = async e => {
+  const b = e.currentTarget, f = $("#informe-deriva-error"); b.disabled = true; f.hidden = true;
+  try { const d = datosDeriva(); await bajarPdf("deriva", d, `${d.simulacion ? "SIMULACION_" : ""}${d.atras ? "Backtrack" : "Forward"}_${d.ultima.slice(0, 10)}`); }
+  catch (x) { f.textContent = x.message; f.hidden = false; } finally { b.disabled = false; }
+};
