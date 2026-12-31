@@ -67,8 +67,8 @@ FLOTA = (
            revisar="nombre, velocidad de búsqueda, altura de ojos"),
     Unidad("María Zambrano", "remolcador", "Palma", 39.553, 2.632, 12, 10, 72, 9, revisar="todos los datos"),
     _avion("SASEMAR 101 (CN-235)", "Aeropuerto de Valencia", 39.4893, -0.4816, operativa=False),
-    _avion("SASEMAR 102 (CN-235)", "Aeropuerto de Santiago", 42.8963, -8.4151, revisar="la base y todos los datos"),
-    _avion("SASEMAR 103 (CN-235)", "Aeropuerto de Gran Canaria", 27.9319, -15.3866, revisar="la base y todos los datos"),
+    _avion("SASEMAR 102 (CN-235)", "Aeropuerto de Santiago", 42.8963, -8.4151),
+    _avion("SASEMAR 103 (CN-235)", "Aeropuerto de Gran Canaria", 27.9319, -15.3866),
 )
 
 
