@@ -13,18 +13,18 @@ function guardarDiario() {
   try { localStorage.setItem("deriva-diario", JSON.stringify({ salidas: diario, bajados, corte: +$("#diario-corte").value })); errorDiario(); }
   catch { errorDiario("No se ha podido guardar en este navegador: baja los informes antes de cerrar."); }
 }
-const cambioDiario = () => { guardarDiario(); pintarDiario(); };
+const cambioDiario = () => { guardarDiario(); pintarDiario(); pintarReportes(); };
 
 function botonRegistrar() {
   const caja = nodo("div"), l = nodo("label", "Referencia del caso"), x = nodo("input"), b = nodo("button", "Registrar salidas");
   x.maxLength = 60; x.placeholder = "Caso " + hora(resultado.caso.inicio); b.type = "button"; b.id = "registrar"; l.append(x); caja.append(l, b);
   b.onclick = () => {
-    const h = resultado.horizontes[plan.horizonte], id = Date.now().toString(36), iso = t => new Date(t).toISOString();
+    const h = resultado.horizontes[plan.horizonte], id = Date.now().toString(36), iso = t => new Date(t).toISOString(), datos = datosAccion(null);
     diario.push(...plan.van.map((u, i) => ({
-      id: `${id}-${i}`, caso: x.value.trim() || x.placeholder, despliegue: id, unidad: u.nombre, zona: `${plan.zona.nombre} ${h.etiqueta}`, objetos: resultado.objetos,
+      id: `${id}-${i}`, caso: x.value.trim() || accion.nombre || x.placeholder, despliegue: id, unidad: u.nombre, zona: `${plan.zona.nombre} ${h.etiqueta}`, objetos: resultado.objetos,
       plan: { salida: iso(u.salida), entrada: iso(u.entrada), fin: iso(u.fin), regreso: iso(u.regreso) }, real: {}, busqueda_kt: u.busqueda_kt, barrido_mn: u.barrido,
       area_mn2: u.area, cobertura: u.cobertura, poc: u.poc, pod: u.pod, ideal: u.factores[0] === 1 && u.factores[1] === 1, hecho: null, hallazgo: false, notas: "",
-      avisos: u.avisos, vertices: u.vertices, puntos: u.puntos })));
+      avisos: u.avisos, vertices: u.vertices, puntos: u.puntos, simulacion: accion.simulacion, contexto: contextoSalida(datos, u) })));
     b.disabled = true; b.textContent = "Registradas";
     $("#diario").open = true; cambioDiario(); $("#diario").scrollIntoView({ block: "start" });
   };

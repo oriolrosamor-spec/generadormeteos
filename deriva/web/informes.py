@@ -48,7 +48,7 @@ class Registro(BaseModel):
         plan = self.plan.tupla()
         if None in plan or list(plan) != sorted(plan) or plan[1] == plan[2]:
             raise ValueError(f"{self.unidad}: el plan de esa salida está incompleto")
-        datos = {k: getattr(self, k) for k in type(self).model_fields if k not in ("plan", "real")}
+        datos = {k: getattr(self, k) for k in Registro.model_fields if k not in ("plan", "real")}
         return Salida(**{k: tuple(v) if isinstance(v, list) else v for k, v in datos.items()}, real=self.real.tupla(), plan=plan)
 
 

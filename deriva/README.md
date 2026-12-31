@@ -1,4 +1,4 @@
-# Motor de deriva SAR
+# GARBÍ: deriva y búsqueda SAR
 
 Con posición, hora y objeto devuelve las zonas de búsqueda a +6, +12, +24, +48 y +72 h.
 Es independiente de la app de boletines.
@@ -138,12 +138,21 @@ El reparto no adelanta las franjas para seguir la deriva, ni tiene en cuenta la 
 - La POS no se suma entre búsquedas distintas. Millas y esfuerzo son estimados: todavía no hay AIS.
 - El registro vive en el navegador. El motor compone el PDF y no guarda nada. Al llegar un corte se avisa; no se baja nada solo.
 
+## SAR Report
+
+`reporte.py` junta todas las búsquedas de un caso en un parte numerado: inicial, de seguimiento o final (Manual SAR II, 7.4 y 8.6).
+
+- Sale del registro de guardia: situación, condiciones usadas, un mapa por búsqueda con lo cubierto en color, POS prevista y hecha,
+  cronología y lo que falta. Solo cuenta lo confirmado; lo previsto y lo incompleto se avisa.
+- Quien coordina escribe qué ha pasado y los próximos pasos; en el final, el análisis de la operación. Lo vacío sale «Por rellenar».
+- También se copia como texto. No se envía a ningún sitio ni sustituye al SITREP de SIGO.
+- Viento, corriente y ola son los del cálculo, no los observados. Las salidas registradas antes de este módulo no traen los datos del caso.
+
 ### Siguientes módulos
 
 1. Traza para el AW139 (shapefile).
 2. Trazas AIS: ruta pedida frente a la hecha, y barcos de paso que descuentan esfuerzo; POC actualizada tras cada búsqueda.
-3. SAR REPORT.
-4. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
+3. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
 
 Pendiente: casos de hasta 10 días con animación cada
 15 o 20 minutos, corriente de arrastre calculada con el viento de

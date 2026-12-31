@@ -250,10 +250,10 @@ class _Papel:
         def pie(c, d):
             c.setFont("Helvetica", 7.5)
             c.setFillColor(self.gris)
-            c.drawString(18 * mm, 10 * mm, f"Generado el {local(self.ahora):%d/%m/%Y a las %H:%M} (hora local). Apoyo y formación, sin validar: no sustituye a los registros oficiales.")
+            c.drawString(18 * mm, 10 * mm, f"GARBÍ. Generado el {local(self.ahora):%d/%m/%Y a las %H:%M} (hora local). Apoyo y formación, sin validar: no sustituye a los registros oficiales.")
             c.drawRightString(A4[0] - 18 * mm, 10 * mm, str(d.page))
         SimpleDocTemplate(salida, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=18 * mm,
-                          title=self.titulo, author="", creator="Deriva SAR").build(self.partes, onFirstPage=pie, onLaterPages=pie)
+                          title=self.titulo, author="", creator="GARBÍ").build(self.partes, onFirstPage=pie, onLaterPages=pie)
         return salida.getvalue()
 
 

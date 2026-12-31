@@ -319,7 +319,7 @@ def _pie(c, caso, ahora, numero):
         c.drawCentredString(A4[0] / 2, A4[1] - 12.5, "SIMULACIÓN · NO OPERATIVO · EXERCISE ONLY")
     c.setFillColor(HexColor(GRIS))
     c.setFont("Inter", 6.8)
-    c.drawString(MARGEN, 20, f"Emitido el {local(ahora):%d/%m/%Y a las %H:%M} (hora local). Apoyo a la planificación, sin validar. No sustituye a los procedimientos en vigor.")
+    c.drawString(MARGEN, 20, f"GARBÍ. Emitido el {local(ahora):%d/%m/%Y a las %H:%M} (hora local). Apoyo a la planificación, sin validar. No sustituye a los procedimientos en vigor.")
     c.setFont("Inter-Bold", 8)
     c.drawRightString(A4[0] - MARGEN, 20, str(numero))
 
@@ -587,7 +587,7 @@ def _componer(hojas, caso, centro, ahora, titulo):
         marco = lambda alto: [Frame(MARGEN, 40, ANCHO, alto - 40, 0, 0, 0, 0)]
         plantillas += [PageTemplate(f"h{i}", marco(A4[1] - BANDA - 12), onPage=primera), PageTemplate(f"s{i}", marco(A4[1] - 40), onPage=lambda c, d: _pie(c, caso, ahora, d.page))]
         cuerpo += ([NextPageTemplate(f"h{i}"), PageBreak()] if i else []) + [NextPageTemplate(f"s{i}"), *h["partes"]]
-    BaseDocTemplate(salida, pagesize=A4, pageTemplates=plantillas, title=titulo, author="", creator="Deriva SAR").build(cuerpo)
+    BaseDocTemplate(salida, pagesize=A4, pageTemplates=plantillas, title=titulo, author="", creator="GARBÍ").build(cuerpo)
     return salida.getvalue()
 
 

@@ -108,10 +108,13 @@ def _objeto(o):
     raise ValueError(f"Objeto desconocido: {o}")
 
 
+def nombre_objeto(objetos):
+    objeto = " / ".join(map(_objeto, objetos))
+    return "Persona en el agua" if objeto == "persona" else objeto[0].upper() + objeto[1:]
+
+
 @ruta.post("/api/accion")
 def accion(p: Accion):
-    objeto = " / ".join(map(_objeto, p.objetos))
-    objeto = "Persona en el agua" if objeto == "persona" else objeto[0].upper() + objeto[1:]
-    caso = Caso(p.caso, objeto, p.lkp, _utc(p.inicio), _utc(p.aviso), _utc(p.instante), p.zona.model_dump(), p.poc, p.pos, p.campos.model_dump(),
+    caso = Caso(p.caso, nombre_objeto(p.objetos), p.lkp, _utc(p.inicio), _utc(p.aviso), _utc(p.instante), p.zona.model_dump(), p.poc, p.pos, p.campos.model_dump(),
                 p.simulacion, p.hasta, _utc(p.ultima or p.inicio))
     return Response(sar_action(caso, [m.unidad() for m in p.unidades], _ahora(), p.solo), media_type="application/pdf")

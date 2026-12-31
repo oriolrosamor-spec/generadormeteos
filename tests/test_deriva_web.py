@@ -107,6 +107,26 @@ class Servidor(unittest.TestCase):
             r = self.web.post("/api/informe", json={"salidas": [{**s, "real": {**horas, "regreso": "2026-12-30T08:00Z"}}]})
             self.assertIn("orden", r.json()["error"])
 
+    def test_reporte(self):
+        horas = {k: f"2026-12-30T{h}:00Z" for k, h in zip(("salida", "entrada", "fin", "regreso"), ("09", "10", "12", "13"))}
+        zona = [[39.18, 2.38], [39.16, 2.43], [39.10, 2.40], [39.12, 2.35]]
+        contexto = {"tipo": "helicoptero", "lkp": [39.17, 2.33], "inicio": CASO["hora"], "aviso": CASO["hora"], "instante": "2026-12-30T11:00Z", "ola": 1.2,
+                    "zona": {"nombre": "Prioritaria", "vertices": zona, "largo": 4, "ancho": 3, "eje": 113, "area": 12}, "tiempo": [{"hora": "2026-12-30T10:00Z", "viento_desde": 270, "viento_kt": 15}]}
+        s = {"caso": "Prueba", "despliegue": "1", "unidad": "Helimer", "zona": "Prioritaria", "objetos": ["persona"], "plan": horas, "real": horas, "hecho": 0.8,
+             "busqueda_kt": 90, "barrido_mn": 0.1, "area_mn2": 15, "cobertura": 1, "poc": 0.5, "pod": 0.79, "ideal": True, "vertices": zona, "puntos": zona, "contexto": contexto}
+        with mock.patch("deriva.web.reportes._ahora", lambda: datetime(2026, 12, 31, 12)):
+            r = self.web.post("/api/reporte", json={"salidas": [s]})
+            self.assertEqual((r.status_code, r.content[:4]), (200, b"%PDF"))
+            t = self.web.post("/api/reporte", json={"salidas": [s], "formato": "texto", "numero": 3, "estado": "suspendido"}).json()["texto"]
+            self.assertIn("N.º 3 · FINAL", t)
+            self.assertIn("80 % de su zona", t)
+            for cambio, texto in (({"salidas": [{**s, "contexto": None}]}, "registrarla"), ({"salidas": [s, {**s, "caso": "Otro"}]}, "un solo caso"), ({"salidas": [s], "estado": "x"}, "Estado")):
+                r = self.web.post("/api/reporte", json=cambio)
+                self.assertEqual(r.status_code, 422)
+                self.assertIn(texto, r.json()["error"])
+            # Lo registrado para el caso no estorba a los informes de guardia.
+            self.assertEqual(self.web.post("/api/informe", json={"salidas": [s]}).status_code, 200)
+
     def test_caso_completo(self):
         r = self.web.post("/api/calcular", json={**CASO, "ajustes": {"particulas": 500, "horizontes_h": [6, 24]}})
         self.assertEqual(r.status_code, 200, r.text)
