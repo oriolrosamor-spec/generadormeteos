@@ -87,7 +87,8 @@ posición del caso.
 
 En el mapa, la probabilidad se ve como degradado fino (suavizado, solo para la vista) o en celdas con su
 POC, con opacidad regulable. El botón 3D la levanta como relieve: sin despliegue, la barra de tiempo anima la deriva, también en el mapa
-(interpolada entre horizontes; con «Salida cada» 15 minutos, cada paso está calculado); con él, las unidades la barren y se hunde según `(1 − POD)·POC`. La POD de cada punto sale
+(interpolada entre horizontes; con «Salida cada» 15 minutos, cada paso está calculado). En 3D solo se ven la probabilidad y la
+deriva, con las zonas rotuladas: las unidades y lo barrido, siempre en el mapa. La POD de cada punto sale
 de la ley del cubo inverso, `1 − exp(−k/x²)` con `k = W²/4π`, sumando pasadas y ajustada para que la media sea la del plan.
 Es una curva teórica, no medida para cada unidad.
 En una derrota o con hora incierta, la animación enseña cómo nace la probabilidad: cada partícula aparece a la hora y en

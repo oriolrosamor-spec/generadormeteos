@@ -239,8 +239,9 @@ function centroEn(t, sim) {
   let v = null, barrido = false;
   if (e) {
     const agua = llevar(p, t, e.t0), A = nubeEn(e.t0);
-    barrido = muestra(e.r, agua, e.visto) > 0.05;
-    v = muestra(e.origen, agua) / 1000 * e.origen.maximo * A[2] * A[3] / (n[2] * n[3]) * (1 - muestra(e.r, agua, e.visto));
+    const visto = en3d ? 0 : muestra(e.r, agua, e.visto);
+    barrido = visto > 0.05;
+    v = muestra(e.origen, agua) / 1000 * e.origen.maximo * A[2] * A[3] / (n[2] * n[3]) * (1 - visto);
   } else if (sim && deriva?.pico) v = muestra(sim.r, p) / (Math.max(...sim.r.valores) || 1) * deriva.pico;
   else if (h.relieve && !plan) v = muestra(h.relieve, p) / 1000 * h.relieve.maximo;
   const [la, lo] = resultado.lkp, cos = Math.cos(la * Math.PI / 180), millas = Math.hypot(p[0] - la, (p[1] - lo) * cos) * 60;
@@ -442,7 +443,7 @@ function escenaDeriva() {
 }
 /** Por dónde ha ido el centro de la nube desde el principio hasta esa hora. */
 function rastro(t) {
-  const p = resultado.pista, signo = deriva.t1 < deriva.t0 ? -1 : 1, puntos = (signo < 0 ? [...p].reverse() : p).filter(x => (Date.parse(x[0]) - t) * signo < 0);
+  const p = resultado.pista, signo = resultado.horizontes[elegido].instante < resultado.caso.inicio ? -1 : 1, puntos = (signo < 0 ? [...p].reverse() : p).filter(x => (Date.parse(x[0]) - t) * signo < 0);
   return [resultado.lkp, ...puntos.slice(1).map(x => [x[1], x[2]]), nubeEn(t)].filter(Boolean).map(x => x.slice(0, 2));
 }
 function moverDeriva() {
@@ -456,7 +457,7 @@ function moverDeriva() {
 /** La barra de tiempo sale con un despliegue o, sin él, para ver la deriva. */
 function verReloj() {
   if (!plan) { $("#tiempo").value = 1000; escenaDeriva(); }
-  $("#leyenda").hidden = !plan;
+  $("#leyenda").hidden = !plan || en3d;
   $("#reloj").hidden = !(plan || deriva);
   if (!plan && deriva) moverDeriva();
   mapa.invalidateSize();
@@ -536,21 +537,16 @@ function posDeriva(t) {
   }
   return pos;
 }
+/** En 3D, solo la probabilidad y su deriva; las unidades y lo barrido se ven en el mapa. */
 function escena3d() {
   if (!plan?.donde || plan.horizonte !== elegido) return escenaDeriva();
   const e = plan.escena; if (!e) return null;
-  const n = e.visto.length, valores = new Float64Array(n), visto = new Float64Array(n), base = new Float64Array(n), zona = new Uint8Array(n);
   // La altura se compara con la nube más apretada de la búsqueda, para que siempre quepa.
   const ancho = t => { const q = nubeEn(t); return q ? q[2] * q[3] : 1; };
   const minimo = e.minimo ??= Math.min(...Array.from({ length: 25 }, (_, i) => ancho(mitad(plan.t0, plan.t1, i / 24)))), alto = minimo / ancho(plan.t), tope = e.tope ??= Math.max(...e.masa.map((_, c) => muestra(e.origen, e.punto(c)))) || 1;
-  for (let c = 0; c < n; c++) {
-    const agua = llevar(e.punto(c), plan.t, e.t0);
-    visto[c] = muestra(e.r, agua, e.visto);
-    base[c] = muestra(e.origen, agua) / tope * 1000 * alto;
-    valores[c] = base[c] * (1 - visto[c]);
-    zona[c] = +(e.dentroZona[c] || visto[c] > 0.15);
-  }
-  return { r: { ...e.r, valores, visto, zona, base }, van: plan.donde, giro: giroRotor(plan.t) };
+  const valores = Float64Array.from(e.masa, (_, c) => muestra(e.origen, llevar(e.punto(c), plan.t, e.t0)) / tope * 1000 * alto);
+  return { r: { ...e.r, valores }, rastro: resultado.hasta ? null : rastro(plan.t),
+    nota: "Probabilidad y deriva, sin contar lo ya barrido. Las unidades se ven en el mapa." };
 }
 
 function parar() { cancelAnimationFrame(andando); andando = null; $("#marcha").textContent = "▶"; $("#marcha").setAttribute("aria-label", "Reproducir"); }

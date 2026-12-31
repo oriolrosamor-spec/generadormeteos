@@ -446,7 +446,7 @@ function ver3d(si) {
   $("#monte").hidden = !si; $("#zoom3d").hidden = !si; $("#vistas").hidden = si;
   $("#boton3d").setAttribute("aria-pressed", si);
   $("#lectura").hidden = true;
-  if (si) pintar3d();
+  if (si) pintar3d(); else if (plan) mover();
   verReloj();
 }
 $("#boton3d").addEventListener("click", () => ver3d(!en3d));

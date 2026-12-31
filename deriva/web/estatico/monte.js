@@ -38,10 +38,8 @@ function Monte(lienzo) {
     const malla = Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => punto(px(j), py(i), v(i, j))));
     for (const i of filas) for (const j of cols) {
       const [a, b, c, d] = [v(i, j), v(i, j + 1), v(i + 1, j + 1), v(i + 1, j)], h = (a + b + c + d) / 4;
-      const base = r.tierra[i * m + j] === "1" ? TIERRA : MAR, esquinas = [i * m + j, i * m + j + 1, (i + 1) * m + j, (i + 1) * m + j + 1], enZona = r.zona && esquinas.some(q => r.zona[q]);
-      // En la simulación, la zona lleva un velo rojo sobre el color de la probabilidad y lo barrido va en verde.
-      const pod = enZona ? Math.max(...esquinas.map(q => r.visto[q])) : 0, rojo = [214, 40, 59], verde = [28, 138, 76];
-      const peso = Math.max(enZona ? 0.3 + 0.56 * pod : 0, Math.min(1, h / 0.05)), t = enZona ? tono(h).map((v, q) => { const velo = v + (rojo[q] - v) * 0.18; return velo + (verde[q] - velo) * pod; }) : tono(h);
+      const base = r.tierra[i * m + j] === "1" ? TIERRA : MAR;
+      const peso = Math.min(1, h / 0.05), t = tono(h);
       // Luz fija desde el noroeste: es lo que da volumen a la ladera.
       const luz = Math.max(0.72, Math.min(1.18, 1 + ((b + c - a - d) * -0.5 + (c + d - a - b) * 0.5) * lado * -0.045));
       const color = `rgb(${base.map((s, k) => Math.min(255, Math.round((s + (t[k] - s) * peso) * (peso ? 1 + (luz - 1) * peso : 1))))})`;
@@ -50,8 +48,7 @@ function Monte(lienzo) {
       g.closePath(); g.fillStyle = g.strokeStyle = color; g.lineWidth = 0.7; g.fill(); g.stroke();
     }
 
-    // Los bordes de las zonas van por la montaña original, no por el hueco de lo ya buscado.
-    const v0 = (i, j) => (r.base ?? r.valores)[Math.max(0, Math.min(n - 1, i)) * m + Math.max(0, Math.min(m - 1, j))] / 1000;
+    const v0 = (i, j) => r.valores[Math.max(0, Math.min(n - 1, i)) * m + Math.max(0, Math.min(m - 1, j))] / 1000;
     const suave = (i, j, v) => {
       const a = Math.floor(i), b = Math.floor(j), f = i - a, h = j - b;
       return (1 - f) * ((1 - h) * v(a, b) + h * v(a, b + 1)) + f * ((1 - h) * v(a + 1, b) + h * v(a + 1, b + 1));
@@ -60,19 +57,26 @@ function Monte(lienzo) {
       const i = (lat - r.sur) / (r.norte - r.sur) * n - 0.5, j = (lon - r.oeste) / (r.este - r.oeste) * m - 0.5;
       return { dentro: i >= 0 && j >= 0 && i <= n - 1 && j <= m - 1, x: px(j), y: py(i), z: suave(i, j, alto) };
     };
+    const carteles = [];
     for (const z of zonas) {
       // La línea sigue la ladera; fuera de la malla no se dibuja.
-      const camino = new Path2D(); let dentro = false;
+      const camino = new Path2D(), sitios = []; let dentro = false;
       z.vertices.forEach((a, k) => {
         const b = z.vertices[(k + 1) % 4];
         for (let s = 0; s <= 60; s++) {
           const q = situar(a[0] + (b[0] - a[0]) * s / 60, a[1] + (b[1] - a[1]) * s / 60, v0);
-          if (q.dentro) camino[dentro ? "lineTo" : "moveTo"](...punto(q.x, q.y, q.z + 0.006));
+          const p = punto(q.x, q.y, q.z + 0.006);
+          if (q.dentro) { camino[dentro ? "lineTo" : "moveTo"](...p); if (s % 10 === 0) sitios.push(p); }
           dentro = q.dentro;
         }
       });
-      g.strokeStyle = "#ffffffc0"; g.lineWidth = z.capa === "prioritaria" ? 6 : 4; g.stroke(camino);
-      g.strokeStyle = "#16222b"; g.lineWidth = z.capa === "prioritaria" ? 3 : 1.5; g.stroke(camino);
+      const [color, ancho, trazo] = { prioritaria: ["#16222b", 4, []], amplia: ["#16222b", 2, []] }[z.capa] ?? ["#6a4ce2", 3, [9, 6]];
+      g.lineCap = "butt"; g.strokeStyle = "#ffffffd0"; g.lineWidth = ancho + 3; g.stroke(camino);
+      g.setLineDash(trazo); g.strokeStyle = color; g.lineWidth = ancho; g.stroke(camino); g.setLineDash([]);
+      // El nombre va en el borde más cercano a quien mira, sin pisar otro ni salirse.
+      const texto = `${z.capa === "iamsar" ? "IAMSAR" : z.nombre} · ${Math.round(z.poc * 100)} %`;
+      const sitio = sitios.filter(([x, y]) => x > 90 && x < caja.width - 90 && y < caja.height - 60 && carteles.every(c => Math.abs(c.x - x) > 150 || Math.abs(c.y - y) > 26)).sort((a, b) => b[1] - a[1])[0];
+      if (sitio) carteles.push({ texto, color, x: sitio[0], y: sitio[1] });
     }
 
     const rotulo = (texto, x, y, lado = "center") => {
@@ -80,6 +84,11 @@ function Monte(lienzo) {
       g.lineWidth = 4; g.strokeStyle = "#fff"; g.strokeText(texto, x, y); g.fillStyle = "#16222b"; g.fillText(texto, x, y);
     };
     const u = situar(...lkp);
+    for (const c of carteles) {
+      g.font = "700 14px system-ui, sans-serif"; const w = g.measureText(c.texto).width + 18;
+      g.beginPath(); g.roundRect(c.x - w / 2, c.y - 12, w, 24, 6); g.fillStyle = c.color; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
+      g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText(c.texto, c.x, c.y + 5);
+    }
     if (u.dentro) {
       const pie = punto(u.x, u.y, u.z), alto = [pie[0], pie[1] - 46];
       g.strokeStyle = "#dc3c3d"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(...pie); g.lineTo(...alto); g.stroke();
@@ -135,11 +144,10 @@ function Monte(lienzo) {
     g.beginPath(); g.arc(...punta, 4, 0, 7); g.fill();
     g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("N", o[0] + nx / l * 38, o[1] + ny / l * 38); g.textBaseline = "alphabetic";
     g.font = "13px system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = tinta;
-    g.fillText(sim?.nota ?? (sim ? "Campana: POD de una pasada según la distancia a la traza. El área de probabilidades baja según POC nueva = (1 − POD) × POC."
-      : "Arrastra para girar, rueda para acercar. La altura es relativa al máximo de este horizonte."), 12, caja.height - 14, caja.width - 24);
+    g.fillText(sim?.nota ?? ("Arrastra para girar, rueda para acercar. La altura es relativa al máximo de este horizonte."), 12, caja.height - 14, caja.width - 24);
   }
 
-  /** Unidades sobre la ladera: sombra, huella y silueta. `situar` da el punto del relieve bajo una posición. */
+  /** El barco perdido mientras abre camino. Las unidades de búsqueda solo se ven en el mapa: en 3D confunden. `situar` da el punto del relieve bajo una posición. */
   function unidades(g, sim, situar, punto, rotulo) {
     const paso = 1 / 60, coseno = Math.cos(sim.van[0]?.lat * Math.PI / 180);
     for (const u of sim.van) {
@@ -148,25 +156,8 @@ function Monte(lienzo) {
       const suelo = (a, e) => situar(u.lat + (a * c - e * s) * paso, u.lon + (a * s + e * c) * paso / coseno);
       const aqui = suelo(0, 0);
       if (!aqui.dentro) continue;
-      // Solo vuela lo que vuela: los barcos van a ras de agua, no sobre la montaña.
+      // Solo vuela lo que vuela: los barcos van a ras de agua, no sobre el relieve.
       if (!u.aerea) aqui.z = 0;
-      const traza = (puntos, relleno, linea, ancho) => {
-        g.beginPath(); for (const p of puntos) g.lineTo(...p); g.closePath();
-        if (relleno) { g.fillStyle = relleno; g.fill(); }
-        if (linea) { g.strokeStyle = linea; g.lineWidth = ancho; g.stroke(); }
-      };
-      if (u.buscando) {
-        // Campana de alcance lateral: su altura es la POD de una pasada a esa distancia de la traza.
-        const w = u.barrido, k = w * w / 4 / Math.PI, alto = 0.2;
-        const campana = a => Array.from({ length: 41 }, (_, i) => {
-          const e = (i / 20 - 1) * 2 * w, q = suelo(a, e);
-          return punto(q.x, q.y, aqui.z + (e ? 1 - Math.exp(-k / (e * e)) : 1) * alto);
-        });
-        const secciones = [-0.24, -0.16, -0.08, 0].map(campana);
-        for (const c of secciones) traza(c, "#19c8e64d", "#0b7f94", 1);
-        traza(secciones.at(-1), "#19c8e690", "#fff", 2);
-        if (u.aerea) for (const i of [0, 40]) { g.beginPath(); g.moveTo(...punto(aqui.x, aqui.y, aqui.z + 0.36)); g.lineTo(...secciones.at(-1)[i]); g.strokeStyle = "#19c8e6"; g.lineWidth = 1.5; g.stroke(); }
-      }
       // Silueta a tamaño fijo: a escala no se vería.
       const z = aqui.z + (u.aerea ? 0.36 : 0), k = u.aerea ? 0.026 : 0.02;
       // El dibujo es mucho mayor que el barco: con `porPopa`, la posición es la popa y no tapa su propia estela.
@@ -176,7 +167,7 @@ function Monte(lienzo) {
       };
       dibujarUnidad(g, u.aerea ? "heli" : "barco", ver, sim.giro);
       const alto = ver(0, 0, u.aerea ? 4.6 : 2.6);
-      rotulo(u.buscando ? `${u.nombre} · huella ${u.barrido.toLocaleString("es-ES", { maximumFractionDigits: 2 })} mn` : u.nombre, alto[0], alto[1] - 8);
+      rotulo(u.nombre, alto[0], alto[1] - 8);
     }
   }
 
@@ -204,7 +195,7 @@ function Monte(lienzo) {
   return {
     acercar,
     pintar(h, lkp, visibles, sim, vectores) {
-      datos = { vectores, r: sim?.r ?? h.relieve, sim, lkp, zonas: sim?.sinZonas ? [] : h.zonas.filter(z => z.capa !== "iamsar" && visibles.has(z.capa)) };
+      datos = { vectores, r: sim?.r ?? h.relieve, sim, lkp, zonas: sim?.sinZonas ? [] : h.zonas.filter(z => visibles.has(z.capa)) };
       repintar();
     },
   };
