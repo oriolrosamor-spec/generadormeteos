@@ -57,7 +57,8 @@ posición del caso.
   junto a la costa. La experiencia del usuario sube o baja la luz, cambia el peso (2, 1, 0,5 o 0) y decide cuál
   manda; se guarda solo en ese navegador. En la corriente, el color es acierto medido con boyas (fallar 0,3 nudos o menos):
   60 % o más, buena; de 40 a 59 %, regular; menos, mala. Sale del desvío respecto al radar en 24 h o, sin radar, de lo que
-  difieren SOCIB y SMOC: sin radar, nunca pasa del 50 % ni llega a verde. Los umbrales del viento siguen siendo supuestos.
+  difieren SOCIB y SMOC: sin radar, nunca pasa del 50 % ni llega a verde. En el viento, acertar es fallar 5 nudos
+  o menos: sale de lo que difieren los modelos y de lo que falla cada uno en la boya próxima.
 - **Sugerencia**: si en ese objeto manda la corriente o el viento, y cuántas millas puede mover la zona lo que
   difieren los modelos, hacia delante o hacia atrás. Es un tope: supone que la diferencia empuja siempre igual.
 
@@ -94,7 +95,7 @@ el punto de la ruta en que pudo ocurrir.
 | Slippery shorelines | `costa_deslizante` |
 | Safety factor, Drift error | `num_busqueda` o `factor_seguridad`, `error_deriva` |
 
-Propios: `error_viento_kt`, `error_corriente_kt`, `memoria_corriente_h`, `minimo_deriva_kt`, `error_medio_mn`, `prob_trasluchada_h`,
+Propios: `error_viento_kt`, `memoria_viento_h`, `error_corriente_kt`, `memoria_corriente_h`, `minimo_deriva_kt`, `error_medio_mn`, `prob_trasluchada_h`,
 `poc_prioritaria`, `poc_amplia`, `semilla`.
 
 ### Unidades y despliegue
@@ -165,8 +166,8 @@ coordinados entre buque y aeronave, cada uno con su separación, cobertura, POD,
 ## Valores por revisar
 
 `error_corriente_kt` (0,4 kt), `memoria_corriente_h` (8 h) y `minimo_deriva_kt` (0,3 kt) salen de comparar con boyas de
-Baleares, hasta +48 h: ver [validación](validacion/README.md). Son supuestos, no cifras de un manual, `error_viento_kt` (3 kt) y
-`error_estima` (15 %). Los errores de `navegacion` hay que contrastarlos con el cuadro N-1 del IAMSAR.
+Baleares, hasta +48 h, y `error_viento_kt` (3,5 kt) y `memoria_viento_h` (8 h), con las boyas fijas: ver [validación](validacion/README.md).
+Es un supuesto, no una cifra de un manual, `error_estima` (15 %). Los errores de `navegacion` hay que contrastarlos con el cuadro N-1 del IAMSAR.
 
 El abatimiento sale de la tabla de OpenDrift. Para «persona» da menos que el ejemplo del Manual SAR
 (0,22 frente a 0,29 nudos con 20 de viento); `abatimientos` permite poner el valor oficial.

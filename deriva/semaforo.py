@@ -1,7 +1,6 @@
 """Calidad de cada fuente de viento y corriente, y qué conviene usar en este caso.
 
-La corriente está calibrada con boyas reales (ver validacion/README.md): cada color es un porcentaje de acierto.
-Los umbrales del viento son todavía supuestos de trabajo.
+Calibrado con boyas reales (ver validacion/README.md): cada color es un porcentaje de acierto.
 """
 from datetime import datetime, timezone
 
@@ -20,6 +19,10 @@ ACIERTO = {"modelos": ((0.3, 50), (0.4, 38), (np.inf, 24)),                     
            "modelo_radar": ((0.2, 72), (0.3, 59), (0.4, 47), (np.inf, 28)),      # un modelo, por su desvío del radar en 24 h
            "radar": ((0.2, 75), (0.3, 73), (0.4, 71), (np.inf, 58))}             # el modelo ya corregido con el radar
 ACIERTO_MEDIO = 37     # un modelo sin nada con que contrastarlo
+# Veces de cada 100 que el viento falla 5 kt o menos, según lo que difiere del modelo más distinto (tope, kt) y lo que
+# ha fallado en la boya próxima en las 6 h anteriores: sin boya, menos de 3 kt, de 3 a 5 y más.
+ACIERTO_VIENTO = ((3, (79, 83, 77, 68)), (4, (65, 70, 64, 58)), (5, (53, 60, 54, 47)), (7, (42, 47, 43, 37)), (np.inf, (30, 32, 26, 26)))
+ACIERTO_VIENTO_MEDIO = 56
 BUENA, REGULAR = 60, 40
 BOYA_MN = 60  # más lejos, la boya ya no dice nada del caso
 
@@ -52,8 +55,19 @@ def _valorar_corriente(caso, clave, campo, todos, radar):
     return _acierto("modelos", d), f"Difiere {_es(d)} kt de otro modelo"
 
 
+def _valorar_viento(campo, otros, boya):
+    """(acierto esperado en %, motivos) de un modelo de viento, por lo que difiere de los demás y lo que falla en la boya."""
+    e = boya.error(campo) if boya else None
+    motivos = [f"Falla {_es(e[0])} kt en la boya de {boya.nombre} ({e[1]} h)"] if e else []
+    if not otros:
+        return ACIERTO_VIENTO_MEDIO, ["No hay otro modelo con que contrastarlo"] + motivos
+    d = max(otros)
+    fila = next(f for tope, f in ACIERTO_VIENTO if d <= tope)
+    return fila[0 if e is None else 1 + int(np.digitize(e[0], (3, 5)))], [f"Difiere {_es(d)} kt del modelo más distinto"] + motivos
+
+
 def valorar(caso, campos, experiencia=None):
-    """[{magnitud, clave, nombre, luz, motivos, experiencia, usada, acierto (solo corriente, en %)}]"""
+    """[{magnitud, clave, nombre, luz, motivos, experiencia, usada, acierto (en %)}]"""
     experiencia, salida = experiencia or {}, []
     t0, t1 = _ventana(caso)
     ahora = min(datetime.now(timezone.utc).replace(tzinfo=None), t1)
@@ -66,7 +80,6 @@ def valorar(caso, campos, experiencia=None):
             if "boyas" in todos and (boya or not todos["boyas"]):  # si hay boyas pero lejos, no se dice nada
                 salida.append(_valorar_boya(boya, distancia, ahora))
             continue
-        error = _errores(caso)[magnitud]
         for clave, campo in todos.items():
             modelo, nota = FUENTES[magnitud][clave], experiencia.get(clave, "normal")
             ficha = {"magnitud": magnitud, "clave": clave, "nombre": modelo.nombre if modelo else WMOP, "experiencia": nota,
@@ -75,23 +88,13 @@ def valorar(caso, campos, experiencia=None):
             if campo is None or not campo.cubre(t0):
                 ficha |= {"luz": "mala", "motivos": ["No hay datos para este sitio y esta hora"]}
                 continue
-            nivel, motivos = 2, []
             if magnitud == "corriente":
                 ficha["acierto"], motivo = _valorar_corriente(caso, clave, campo, todos, radar)
-                nivel = _nivel(ficha["acierto"])
-                motivos.append(motivo)
-            otros = [d for k, c in todos.items() if k != clave and c and (d := discrepancia(campo, c, caso)) is not None]
-            if magnitud == "corriente":
-                pass
-            elif not otros:
-                nivel = 1
-                motivos.append("No hay otro modelo con que contrastarla")
-            elif min(otros) > error:
-                # Lo que la separa de la que más se le parece.
-                nivel = 0 if min(otros) > 2 * error else 1
-                motivos.append(f"Se aparta al menos {_es(min(otros))} kt de las demás")
+                motivos = [motivo]
             else:
-                motivos.append(f"Coincide con otra: {_es(min(otros))} kt de diferencia")
+                otros = [d for k, c in todos.items() if k != clave and c and (d := discrepancia(campo, c, caso)) is not None]
+                ficha["acierto"], motivos = _valorar_viento(campo, otros, boya)
+            nivel = _nivel(ficha["acierto"])
             malla, ciclo = (modelo.malla, modelo.ciclo_h) if modelo else (MALLA_WMOP, CICLO_WMOP)
             edad = (ahora - campo.pasada) / HORA
             # Hasta 48 h de previsión, la corriente no falla más: comprobado con las boyas.
@@ -102,10 +105,6 @@ def valorar(caso, campos, experiencia=None):
             if malla > 0.05 and _tierra(caso.lat + malla * np.cos(a), caso.lon + malla * np.sin(a) / np.cos(np.radians(caso.lat))).any():
                 nivel = min(nivel, 1)
                 motivos.append(f"Malla de {malla * 111:.0f} km junto a la costa")
-            if magnitud == "viento" and boya and (e := boya.error(campo)):
-                # Solo quita el verde: en validacion/README.md, acertar ahora en la boya no anuncia ser luego el mejor.
-                nivel = min(nivel, 1) if e[0] > error else nivel
-                motivos.append(f"Falla {_es(e[0])} kt en la boya de {boya.nombre} ({e[1]} h)")
             if not campo.cubre(t1):
                 motivos.append(f"Llega hasta el {campo.tiempos[-1]:%d/%m %H:%M} UTC")
             if nota == "no_usar":
@@ -190,7 +189,7 @@ def sugerir(caso, campos, experiencia=None):
     boya, _ = boya_proxima(caso, campos)
     fallos = [e[0] for k, c in campos.get("viento", {}).items()
               if boya and c and experiencia.get(k) != "no_usar" and (e := boya.error(c))]
-    if fallos and min(fallos) > a.error_viento_kt:
+    if fallos and min(fallos) > 2 * a.error_viento_kt:  # le pasa a una de cada diez
         textos.append(f"Ningún modelo clava el viento de la boya de {boya.nombre}: el mejor falla {_es(min(fallos))} kt. "
                       f"Valora subir el error del viento, ahora en {_es(a.error_viento_kt)} kt")
     for objeto in caso.objetos:

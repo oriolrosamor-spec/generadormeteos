@@ -131,9 +131,10 @@ class Ajustes:
     costa_deslizante: bool = False         # Slippery shorelines
     prob_trasluchada_h: float = 0.04       # cambio de lado respecto al viento
     semilla: int = 0
-    # Error probable (50 %) en Monte Carlo. El del viento es fijo para cada partícula; el de la corriente
-    # va cambiando y pierde la memoria en unas horas (0: fijo). Ajustados con boyas: ver validacion/README.md
-    error_viento_kt: float = 3.0
+    # Error probable (50 %) en Monte Carlo. Va cambiando en cada partícula y pierde la memoria en unas horas
+    # (0: fijo). Ajustados con boyas: ver validacion/README.md
+    error_viento_kt: float = 3.5
+    memoria_viento_h: float = 8.0
     error_corriente_kt: float = 0.4
     memoria_corriente_h: float = 8.0
     # Área IAMSAR
@@ -161,7 +162,7 @@ class Ajustes:
             (100 <= self.particulas <= 50000, "particulas"),
             (0 <= self.prob_trasluchada_h < 1, "prob_trasluchada_h"),
             (self.error_viento_kt >= 0 and self.error_corriente_kt >= 0, "error de viento o corriente"),
-            (self.memoria_corriente_h >= 0 and self.minimo_deriva_kt >= 0, "memoria_corriente_h o minimo_deriva_kt"),
+            (min(self.memoria_viento_h, self.memoria_corriente_h, self.minimo_deriva_kt) >= 0, "memoria del error o minimo_deriva_kt"),
             (self.formula_error in ("manual", "sarmap"), "formula_error"),
             (0 <= self.error_deriva <= 1 and self.error_medio_mn >= 0, "error_deriva o error_medio_mn"),
             (self.num_busqueda >= 1, "num_busqueda"),

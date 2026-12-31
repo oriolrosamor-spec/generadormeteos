@@ -119,7 +119,7 @@ Los valores por defecto se eligieron con esas mismas boyas; la prueba entre año
 
 - El área IAMSAR no lo usa: con memoria contendría la boya el 60 % de las veces a +48 h, no el 76 %. Conserva su mínimo de 0,3 nudos por hora.
 - Más allá de +48 h no hay con qué comprobarlo, y a ese plazo la amplia ya contiene algo menos del 90 %.
-- El error del viento sigue siendo fijo: una boya de superficie apenas lo nota, así que esta prueba no dice cómo cambia.
+- El error del viento no se puede ajustar aquí: una boya de superficie apenas lo nota. Sale de las boyas fijas.
 
 ## Oleaje frente a las boyas
 
@@ -140,19 +140,54 @@ Altura significante de SOCIB SAPO frente a cuatro boyas (Sóller, Porto Colom, C
 
 ## Viento frente a las boyas fijas
 
-Del 25 al 31 de diciembre de 2026, cada hora, unas 144 por boya. Error mediano en nudos, con lo medido pasado a 10 m:
+Medido pasado a 10 m. **Archivo**: de julio de 2025 a diciembre de 2026, la pasada más próxima a cada hora. **Previsiones**: las pasadas de las 00 y
+las 12 UTC del 28 de septiembre al 31 de diciembre de 2026, con su antelación. Error = diferencia vectorial (fuerza y dirección), en nudos.
 
-| | AROME | ARPEGE | ECMWF |
-|---|---|---|---|
-| Canal de Ibiza | 3,4 | 2,9 | 3,9 |
-| Bahía de Palma | 3,1 | 3,3 | 5,0 |
-| Porto Colom | 3,7 | 3,9 | 3,8 |
-| Horas en que falla 3 nudos o menos | 38 a 47 % | 27 a 51 % | 21 a 36 % |
+| Error mediano, archivo | Horas | AROME | ARPEGE | ECMWF |
+|---|---|---|---|---|
+| Canal de Ibiza | 11.358 | 3,7 | 3,8 | 3,8 |
+| Bahía de Palma | 12.812 | 3,5 | 4,2 | 5,3 |
+| Porto Colom (desde noviembre de 2025) | 3.874 | 4,4 | 4,6 | 5,1 |
+| Sóller (también 2024; pegada a la sierra, fuera de los ajustes) | 8.941 | 5,2 | 5,5 | 6,5 |
 
-- Los modelos dan entre un 14 y un 42 % menos de viento que las boyas. Parte puede ser del paso de 1 o 2 m a 10 m.
-- Elegir el modelo que mejor clava la boya en 6 h no mejora las 12 h siguientes: 3,5 nudos, y AROME siempre, 3,4 (121 momentos).
-  Por eso la boya contrasta y no elige.
-- Es una sola semana, con poco viento (medianas de 6 a 9 nudos). Lo pasado sale de la pasada más próxima, no de una previsión larga.
+| Error mediano, previsiones | 0-6 h | 12-24 h | 36-48 h | 48-72 h | 96-120 h |
+|---|---|---|---|---|---|
+| AROME | 3,7 | 4,1 | 4,7 | | |
+| ARPEGE | 4,0 | 4,3 | 4,7 | 5,0 | 6,3 |
+| ECMWF | 4,7 | 4,7 | 5,0 | 5,2 | 6,1 |
+
+- AROME es el mejor, como ya lo ordena el motor. Con 20 nudos o más clava la fuerza media; por debajo da 1 o 2 nudos de menos.
+- ECMWF se queda corto (la boya mide de 1,3 a 1,7 veces más). No se corrige: subirlo mejora dos boyas y empeora la tercera.
+- **Sensores malos que SOCIB marca como buenos**: Bahía de Palma, cientos de nudos de julio a octubre de 2024; Porto Colom, la mitad del viento o
+  menos hasta octubre de 2025. Aquí no cuentan. El motor descarta una boya que dé más de 50 m/s; la que mide de menos no se puede detectar así.
+
+**El error dura poco.** Lo que mueve al objeto es el viento medio, y su error baja con las horas: 3,4 nudos a 6 h, 2,3 a 24 h y 2,1 a 48 h (media de
+los tres modelos). El motor suponía 3 nudos siempre iguales. Ahora, 3,5 nudos con memoria de 8 h (`error_viento_kt`, `memoria_viento_h`).
+Ajustado con las previsiones y probado con el archivo de julio de 2025 a septiembre de 2026, debe contener el 50 %:
+
+| | +6 h | +12 h | +24 h | +48 h |
+|---|---|---|---|---|
+| Error fijo de 3 nudos (archivo) | 46 % | 60 % | 68 % | 78 % |
+| 3,5 nudos y 8 h, previsiones | 45 % | 52 % | 51 % | 45 % |
+| 3,5 nudos y 8 h, archivo | 49 % | 56 % | 55 % | 49 % |
+
+En la zona pesa poco: con 15 nudos, a una persona no le cambia; la balsa pasa de 3.119 a 2.583 mn² a +72 h. Manda el error de la corriente.
+
+### Semáforo del viento
+
+Acierta si falla 5 nudos o menos, que en una persona o una balsa mueven menos que los 0,3 nudos con que se juzga la corriente.
+Correlación de rangos con el error de las 24 o 48 h siguientes (2.466 casos, 94 fechas): diferencia con el modelo más distinto, 0,58 a 0,61;
+viento previsto, 0,20 a 0,44; fallo en la boya en las 6 h anteriores, 0,26 a 0,30. Se usan la primera y la última. Acierto en %:
+
+| Difiere del más distinto (kt) | menos de 3 | 3 a 4 | 4 a 5 | 5 a 7 | más de 7 |
+|---|---|---|---|---|---|
+| Previsiones, 24 h | 78 | 63 | 51 | 41 | 26 |
+| Archivo, meses que no se usaron | 79 | 66 | 54 | 43 | 32 |
+| La boya fallaba menos de 3 kt | 83 | 70 | 60 | 47 | 32 |
+| De 3 a 5 kt | 77 | 64 | 54 | 43 | 26 |
+| Más de 5 kt | 68 | 58 | 47 | 37 | 26 |
+
+El fallo en la boya está medido en la propia boya: cuanto más lejos quede del caso, menos dice.
 
 ## Límites
 
@@ -168,7 +203,8 @@ Del 25 al 31 de diciembre de 2026, cada hora, unas 144 por boya. Error mediano e
 `a1_lista.py`, `a2_meta.py`, `a3_boyas.py`, `a4_limpiar.py`, `campos.py`, `correr.py`, `tabla.py`. `figura2y3.py` compara con `res_antes.pkl`, una copia del `res.pkl` de antes del cambio.
 Para comparar modelos: `forz.py`, `hycom.py`, `contraste.py`. Figuras: `figura1.py`, `figura2y3.py a`, `figura2y3.py b`, `figura4.py`.
 Radar: `r1_boyas_antiguas.py`, `r2_bajar.py`, `r3_ensayo.py`, `r4_motor.py`, `figura5.py`.
-Viento en las boyas fijas, última semana: `b1_viento.py`, `b2_viento.py`.
+Viento en las boyas fijas: `w1_archivo.py`, `w3_calibra.py`, `w4_memoria.py`, `w5_semaforo.py`, `w6_prueba.py`, `w7_objetos.py`.
+Hacia atrás: `k1_dias.py`, `k2_viento.py`, `k3_atras.py`, `k4_tabla.py`, `k5_radar.py` (después de los del radar), `figura8.py`.
 Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
 Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`, `figura7.py`.
 Oleaje: `o1_boyas.py`, `o2_sapo.py`, `o3_oleaje.py`, `o4_viento_u_ola.py`.

@@ -89,9 +89,10 @@
       <label>Mínimo del error de deriva, en kt por hora<input name="a_minimo_deriva_kt" data-tipo="n" inputmode="decimal" placeholder="0,3"></label>
       <p>Ese mínimo solo cuenta en el área IAMSAR con la fórmula del Manual SAR. Los tres errores que siguen a la unidad de búsqueda son de Monte Carlo.</p>
       <label>Error de la unidad de búsqueda, en mn<input name="a_error_medio_mn" data-tipo="n" inputmode="decimal" placeholder="0,1"></label>
-      <label>Error del viento, en kt<input name="a_error_viento_kt" data-tipo="n" inputmode="decimal" placeholder="3"></label>
+      <label>Error del viento, en kt<input name="a_error_viento_kt" data-tipo="n" inputmode="decimal" placeholder="3,5"></label>
+      <label>Memoria del error del viento, en horas (0: siempre igual)<input name="a_memoria_viento_h" data-tipo="n" inputmode="decimal" placeholder="8"></label>
       <label>Error de la corriente, en kt<input name="a_error_corriente_kt" data-tipo="n" inputmode="decimal" placeholder="0,4"></label>
-      <label>Memoria de ese error, en horas (0: siempre igual)<input name="a_memoria_corriente_h" data-tipo="n" inputmode="decimal" placeholder="8"></label>
+      <label>Memoria del error de la corriente, en horas (0: siempre igual)<input name="a_memoria_corriente_h" data-tipo="n" inputmode="decimal" placeholder="8"></label>
     </div>
   </details>
 </form>
@@ -133,7 +134,7 @@
       <summary>Calidad de viento y corriente</summary>
       <div id="sugerencia"></div>
       <div id="calidad"></div>
-      <p><small>En la corriente, el color es acierto comprobado con boyas reales: falla 0,3 nudos o menos en 60 de cada 100 veces o más (buena), de 40 a 59 (regular) o menos de 40 (mala). En el viento, los colores aún no están calibrados.</small></p>
+      <p><small>El color es acierto comprobado con boyas reales: 60 de cada 100 veces o más (buena), de 40 a 59 (regular) o menos de 40 (mala). Acertar es fallar 0,3 nudos o menos en la corriente y 5 o menos en el viento, contando fuerza y dirección.</small></p>
     </details>
     <details id="plan">
       <summary>Unidades y despliegue</summary>

@@ -646,6 +646,7 @@ BOYAS_ZONA = (38.0, 40.8), (-0.5, 4.6)  # donde alguna queda a menos de unas 60 
 BOYAS = {"canaldeibiza": "Canal de Ibiza", "bahiadepalma": "Bahía de Palma", "portocolom": "Porto Colom", "soller": "Sóller"}
 CONTRASTE_H = 6  # horas de viento previas al caso con que se contrastan los modelos
 RUGOSIDAD_M = 2e-4  # mar abierto
+VIENTO_MAX_MS = 50  # más es un sensor roto
 
 
 @dataclass(frozen=True)
@@ -713,6 +714,8 @@ def _boya_leer(url, desde, hasta):
     atributo = lambda n: float(re.search(rf"geospatial_{n}_min (\S+);", r.text)[1])
     altura = atributo("vertical")
     vale = np.isin(qd, (1, 2)) & np.isin(qv, (1, 2)) & np.isfinite(direc) & np.isfinite(vel)
+    if np.any(vel[vale] > VIENTO_MAX_MS):  # pasó en la Bahía de Palma en 2024, y SOCIB lo daba por bueno
+        return None
     a_10m = np.log(10 / RUGOSIDAD_M) / np.log(max(altura, 0.5) / RUGOSIDAD_M)
     z = vel * a_10m / KT * np.exp(1j * np.radians(270 - direc))  # viene de `direc`: va hacia el contrario
     hora = np.round(s[a:b + 1] / 3600).astype(int)

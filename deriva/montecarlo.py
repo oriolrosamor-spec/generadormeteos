@@ -32,10 +32,10 @@ def reparto(caso):
 def _modelo(caso, rng, total):
     from opendrift.models.leeway import Leeway
     a = caso.ajustes
-    errores = {
-        nombre: rng.normal(0, probable * KT / SIGMAS_ERROR_PROBABLE, (2, total)).astype("float32")
-        for nombre, probable in (("wind", a.error_viento_kt), ("sea_water_velocity", a.error_corriente_kt))
-    }
+    sigmas = {"wind": a.error_viento_kt * KT / SIGMAS_ERROR_PROBABLE,
+              "sea_water_velocity": a.error_corriente_kt * KT / SIGMAS_ERROR_PROBABLE}
+    memorias = {"wind": a.memoria_viento_h, "sea_water_velocity": a.memoria_corriente_h}
+    errores = {nombre: rng.normal(0, s, (2, total)).astype("float32") for nombre, s in sigmas.items()}
 
     ini, fin = sorted((caso.t0, caso.instante(a.horizontes_h[-1])))
     combos, cual = combinaciones(caso), np.concatenate(list(reparto(caso).values()))
@@ -47,7 +47,7 @@ def _modelo(caso, rng, total):
         """Cada partícula vive en un viento y una corriente con su propio error.
 
         Un error nuevo en cada paso se promediaría y dejaría zonas demasiado pequeñas; uno fijo, demasiado
-        grandes a partir de un día. El de la corriente se renueva poco a poco (proceso de Ornstein-Uhlenbeck).
+        grandes a partir de un día. Cada uno se renueva poco a poco (proceso de Ornstein-Uhlenbeck).
         """
         def update(self):
             ids = np.asarray(self.elements.ID).astype(int)
@@ -63,11 +63,11 @@ def _modelo(caso, rng, total):
             for nombre, (ex, ey) in errores.items():
                 self.environment[f"x_{nombre}"] += ex[ids]
                 self.environment[f"y_{nombre}"] += ey[ids]
-            if a.memoria_corriente_h and a.error_corriente_kt:
-                queda = np.exp(-abs(self.time_step.total_seconds()) / 3600 / a.memoria_corriente_h)
-                nuevo = rng.normal(0, a.error_corriente_kt * KT / SIGMAS_ERROR_PROBABLE, (2, total))
-                errores["sea_water_velocity"] = (queda * errores["sea_water_velocity"]
-                                                 + np.sqrt(1 - queda ** 2) * nuevo).astype("float32")
+            for nombre, memoria in memorias.items():
+                if memoria and sigmas[nombre]:
+                    queda = np.exp(-abs(self.time_step.total_seconds()) / 3600 / memoria)
+                    nuevo = rng.normal(0, sigmas[nombre], (2, total))
+                    errores[nombre] = (queda * errores[nombre] + np.sqrt(1 - queda ** 2) * nuevo).astype("float32")
             super().update()
 
     return LeewayConError(loglevel=logging.ERROR)

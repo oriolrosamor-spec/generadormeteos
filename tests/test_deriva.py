@@ -173,6 +173,17 @@ class MonteCarlo(unittest.TestCase):
                 radio = 0.5 * 8 * np.sqrt(2 * (h / 8 - 1 + np.exp(-h / 8)))
                 self.assertAlmostEqual(np.mean(np.hypot(x, y) < radio), 0.5, delta=0.045)
 
+    def test_error_del_viento_con_memoria(self):
+        """Con memoria, la nube crece menos que con el error fijo, y ese fijo crece en proporción al tiempo."""
+        ancho = {}
+        for memoria in (0, 8):
+            c = caso(horas=(6, 48), error_posicion_mn=0, objeto="balsa con lastre", viento=Serie.constante(270, 15), prob_trasluchada_h=0,
+                     error_corriente_kt=0, error_viento_kt=3.5, memoria_viento_h=memoria, particulas=2000)
+            r = montecarlo.calcular(c)
+            ancho[memoria] = [np.std(a_plano(*r[h]["balsa con lastre"][:2], LAT, LON)[0]) for h in (6, 48)]
+        self.assertLess(ancho[8][1], 0.85 * ancho[0][1])
+        self.assertLess(ancho[8][0], ancho[0][0] * 1.02)
+
     def test_viento_que_rola(self):
         serie = Serie([(HORA, 270, 20), (HORA + timedelta(hours=12), 270, 20),
                        (HORA + timedelta(hours=12, minutes=1), 90, 20), (HORA + timedelta(hours=24), 90, 20)])

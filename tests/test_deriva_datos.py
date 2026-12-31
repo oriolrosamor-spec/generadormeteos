@@ -312,13 +312,20 @@ class BoyasFijas(unittest.TestCase):
     def test_contrasta_sin_entrar_en_el_calculo(self):
         f, textos, caso = self.fichas(lambda *_: [self.boya(10 + 0j)])
         self.assertIn("10 kt del 270°", f["boya"]["motivos"][0])
-        self.assertEqual(f["arome"]["luz"], "buena")
+        self.assertEqual((f["arome"]["luz"], f["arome"]["acierto"]), ("buena", 83))
         self.assertNotIn("boya", textos)
         f, textos, otro = self.fichas(lambda *_: [self.boya(18 + 0j)])
-        self.assertEqual(f["arome"]["luz"], "regular")
+        self.assertEqual(f["arome"]["acierto"], 68)
         self.assertIn("Falla 8,0 kt", " ".join(f["arome"]["motivos"]))
         self.assertIn("subir el error del viento", textos)
         self.assertEqual(caso.viento.en(T0, 39.4, 2.5), otro.viento.en(T0, 39.4, 2.5))
+
+    def test_el_color_del_viento_es_acierto_medido(self):
+        for otros, fallo, acierto, luz in (([1, 2.9], None, 79, "buena"), ([1, 3.5], 2, 70, "buena"), ([1, 4.5], 6, 47, "regular"),
+                                           ([2, 6], 6, 37, "mala"), ([9], None, 30, "mala"), ([], None, 56, "regular")):
+            boya = mock.Mock(nombre="B", error=lambda _: (fallo, 6)) if fallo else None
+            a, _ = semaforo._valorar_viento(None, otros, boya)
+            self.assertEqual((a, semaforo.LUCES[semaforo._nivel(a)]), (acierto, luz))
 
     def test_con_radar_a_la_vez(self):
         f, textos, caso = self.fichas(lambda *_: [self.boya(10 + 0j)], lat=38.9, lon=1.3)
@@ -343,6 +350,10 @@ class BoyasFijas(unittest.TestCase):
                 mock.patch.object(datos, "_sesion", lambda: mock.Mock(get=lambda *_, **__: das)):
             lat, lon, altura, viento = datos._boya_leer("x", T0 - timedelta(hours=1), T0)
         self.assertEqual((lat, lon, altura), (39.5, 2.7, 2.0))
+        medidas[2] = np.array([5.0, 90, 5])  # un sensor roto que SOCIB da por bueno
+        with mock.patch.object(datos, "_ejes", lambda *_: [s]), mock.patch.object(datos, "_opendap", lambda *_: medidas), \
+                mock.patch.object(datos, "_sesion", lambda: mock.Mock(get=lambda *_, **__: das)):
+            self.assertIsNone(datos._boya_leer("x", T0 - timedelta(hours=1), T0))
         self.assertAlmostEqual(viento[T0].imag, -5 / datos.KT * np.log(5e4) / np.log(1e4), places=6)
         self.assertAlmostEqual(viento[T0].real, 0, places=6)
 
