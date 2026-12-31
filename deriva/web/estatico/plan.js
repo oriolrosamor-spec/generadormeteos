@@ -131,6 +131,12 @@ const numeroDe = (id, nombre) => {
   if (!(+t > 0)) throw Error(`${nombre}: tiene que ser un número mayor que cero`);
   return +t;
 };
+/** A diferencia de los demás, aquí el cero vale: mar llana. */
+const olaPuesta = () => {
+  const t = $("#plan-ola").value.trim().replace(",", "."); if (!t) return null;
+  if (!(+t >= 0)) throw Error("Altura de ola: tiene que ser un número, en metros");
+  return +t;
+};
 $("#desplegar").onclick = async () => {
   const b = $("#desplegar"), h = resultado.horizontes[elegido], z = zonaPlan(), deEste = elegido;
   planError(); quitarPlan(); b.disabled = true;
@@ -139,7 +145,7 @@ $("#desplegar").onclick = async () => {
     const van = flota.filter(u => u.va && u.operativa);
     if (!van.length) throw Error("Marca al menos una unidad");
     const aviso = $("#plan-aviso").value + "Z", visibilidad = numeroDe("#plan-visibilidad", "Visibilidad");
-    const d = await pedir("desplegar", { zona: z, unidades: van.map(medio), instante: h.instante, aviso, viento_kt: h.viento[1],
+    const d = await pedir("desplegar", { zona: z, unidades: van.map(medio), instante: h.instante, aviso, viento_kt: h.viento[1], ola_m: olaPuesta(),
       objetos: resultado.objetos, relieve: h.relieve, cobertura: numeroDe("#plan-cobertura", "Cobertura") ?? 1, fatiga: +$("#plan-fatiga").value, caso: resultado.caso });
     if (deEste !== elegido) return;
     plan = { ...d, horizonte: elegido, zona: z, visibilidad, aviso };
@@ -161,6 +167,7 @@ function pintarPlan() {
       p(`Empieza en ${u.comienzo}`),
       p(`Tramos cada ${cifra(u.separacion, u.separacion < 0.1 ? 3 : 2)} mn · ${cifra(u.traza_mn)} mn de búsqueda · ${cifra(u.area, 1)} mn²`),
       p(`Barrido ${cifra(u.barrido, u.barrido < 0.1 ? 3 : 2)} mn · cobertura ${cifra(u.cobertura, 1)} · esfuerzo ${cifra(u.esfuerzo, 1)} mn²`),
+      p(`${u.ola == null ? "" : `Ola ${cifra(u.ola, 1)} m · `}viento ${cifra(resultado.horizontes[plan.horizonte].viento[1])} kt: ${u.factores[0] < 1 ? `el barrido se queda en el ${cifra(u.factores[0] * 100)} %` : "no reducen el barrido"}`.replace(/^v/, "V")),
       p(alto > 0 ? `Sol a media búsqueda: ${cifra(alto)}° de altura, al ${String(Math.round(az) % 360).padStart(3, "0")}°` : "Sol bajo el horizonte a media búsqueda"),
       ...u.avisos.map(a => p("⚠ " + a, "ojo")), botonAccion("Plan de acción (PDF)", u));
     return s;
@@ -168,6 +175,14 @@ function pintarPlan() {
   const total = nodo("section", null, "salida");
   total.append(nodo("h4", "En conjunto"), p(`Cubren ${cifra(plan.area, 1)} de ${cifra(plan.zona_area)} mn² · POC ${cifra(plan.poc * 100, 1)} % · POS ${cifra(plan.pos * 100, 1)} %`));
   if (plan.queda != null) total.append(p(`Si no aparece, en la zona queda un ${cifra(plan.queda * 100, 1)} % de probabilidad.`));
+  const ola = plan.ola;
+  if (ola?.fuente) total.append(p(`Ola: ${ola.fuente}${ola.pasada ? `, pasada ${hora(ola.pasada)} UTC` : ""}`));
+  if (ola?.boya) {
+    const m = ola.boya, d = m.modelo == null ? 0 : m.altura - m.modelo;
+    total.append(p(`Boya ${m.nombre}, a ${cifra(m.millas)} mn: mide ${cifra(m.altura, 1)} m a las ${hora(m.hora)}${m.modelo == null ? "" : `; el modelo daba ${cifra(m.modelo, 1)} m`}`));
+    if (Math.abs(d) >= 0.3) total.append(p(`⚠ La boya mide ${cifra(Math.abs(d), 1)} m ${d > 0 ? "más" : "menos"} que el modelo: valora poner la ola a mano.`, "ojo"));
+  }
+  if (ola?.faltan) total.append(p("⚠ Sin altura de ola para todas las unidades: ahí el barrido solo cuenta el viento. Se puede poner a mano.", "ojo"));
   if (plan.srutxt) {
     const a = nodo("button", "Bajar SRUtxt"); a.type = "button";
     a.onclick = () => {

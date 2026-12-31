@@ -672,16 +672,16 @@ class Boya:
         return float(np.median(d)), len(d)
 
 
-def _boyas_ficheros(anyo, mes):
+def _boyas_ficheros(anyo, mes, catalogo=BOYAS_CATALOGO):
     """{boya: [url]} del mes. Los aparatos cambian: se buscan en el catálogo, una vez al día."""
     import re
-    clave = "boyas", anyo, mes, datetime.now(timezone.utc).date()
+    clave = "boyas", catalogo, anyo, mes, datetime.now(timezone.utc).date()
     with _candado:
         if clave in _memoria:
             return _memoria[clave]
 
     def leer(ruta):
-        r = _sesion().get(BOYAS_CATALOGO + ruta, timeout=15)
+        r = _sesion().get(catalogo + ruta, timeout=15)
         return r.text if r.status_code == 200 else ""
     aparatos = re.findall(r'href="(buoy_(\w+)-[\w-]+)/catalog\.xml"', leer("catalog.xml"))
     aparatos = [a for a in aparatos if a[1] in BOYAS]

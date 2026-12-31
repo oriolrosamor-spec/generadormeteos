@@ -9,6 +9,7 @@ from ..areas import Relieve, Zona
 from ..despliegue import Encargo, desplegar
 from ..geo import KT, leer_posicion, texto_posicion
 from ..objetos import NOMBRES, propiedades, tabla
+from ..oleaje import Automatico
 from ..srutxt import srutxt
 from ..unidades import FLOTA, TIPOS, Unidad, distancia, horizonte_mn, llegadas
 
@@ -72,6 +73,7 @@ class Plan(Llegadas):
     relieve: Densidad | None = None
     cobertura: float = 1
     fatiga: float = 1
+    ola_m: float | None = None    # a mano; si falta, se baja
     caso: dict = {}
 
 
@@ -120,14 +122,31 @@ def desplegar_plan(p: Plan):
     if any((e.horas is not None and e.horas <= 0) or (e.barrido_mn is not None and e.barrido_mn <= 0) for e in encargos):
         raise ValueError("Las horas en zona y el ancho de barrido tienen que ser mayores que cero")
     instante = _utc(p.instante)
+    if p.ola_m is not None and not 0 <= p.ola_m <= 20:
+        raise ValueError("La altura de ola tiene que estar entre 0 y 20 m")
+    ola = Automatico(z.lat, z.lon) if p.ola_m is None else lambda *_: p.ola_m
     b = desplegar(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, persona,
-                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga)
+                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola)
     hechas = [x for x in b if not x.aviso]
-    return {"unidades": [_busqueda(x) for x in b],
+    return {"unidades": [_busqueda(x) for x in b], "ola": _ola(ola, hechas),
             "area": sum(x.zona.area_mn2 for x in hechas), "zona_area": zona.area_mn2,
             "poc": sum(x.poc for x in hechas), "pos": sum(x.pos for x in hechas),
             "queda": None if zona.poc is None else max(zona.poc - sum(x.pos for x in hechas), 0),
             "srutxt": srutxt(_cabecera(p, claves), zona, instante, b) if hechas else None}
+
+
+def _ola(ola, hechas):
+    """De dónde sale la ola y qué mide la boya más próxima."""
+    if not hechas:
+        return None
+    if not isinstance(ola, Automatico):
+        return {"fuente": "puesta a mano", "faltan": False}
+    d = {"fuente": None, "faltan": any(b.ola_m is None for b in hechas)}
+    if o := ola.usado:
+        d |= {"fuente": o.nombre, "pasada": _iso(o.campo.pasada)}
+        if m := o.medida:
+            d["boya"] = {"nombre": m.boya, "hora": _iso(m.hora), "altura": m.altura_m, "millas": m.distancia_mn, "modelo": m.modelo_m}
+    return d
 
 
 def _busqueda(b):
@@ -136,7 +155,7 @@ def _busqueda(b):
     if b.aviso:
         return comun
     return {**comun, "salida": _iso(b.salida), "entrada": _iso(b.entrada), "fin": _iso(b.fin), "regreso": _iso(b.regreso),
-            "busqueda_kt": u.busqueda_kt, "millas": b.millas, "traza_mn": distancia(b.puntos), "barrido": b.barrido_mn, "factores": b.factores,
+            "busqueda_kt": u.busqueda_kt, "millas": b.millas, "traza_mn": distancia(b.puntos), "barrido": b.barrido_mn, "factores": b.factores, "ola": b.ola_m,
             "separacion": b.separacion_mn, "cobertura": b.cobertura, "esfuerzo": b.esfuerzo_mn2, "area": b.zona.area_mn2,
             "poc": b.poc, "pod": b.pod, "pos": b.pos, "horizonte": horizonte_mn(u.altura_m), "ruta": b.ruta, "puntos": b.puntos,
             "vertices": b.zona.vertices, "comienzo": texto_posicion(*b.puntos[0]),

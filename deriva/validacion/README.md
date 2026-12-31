@@ -121,6 +121,23 @@ Los valores por defecto se eligieron con esas mismas boyas; la prueba entre año
 - Más allá de +48 h no hay con qué comprobarlo, y a ese plazo la amplia ya contiene algo menos del 90 %.
 - El error del viento sigue siendo fijo: una boya de superficie apenas lo nota, así que esta prueba no dice cómo cambia.
 
+## Oleaje frente a las boyas
+
+Altura significante de SOCIB SAPO frente a cuatro boyas (Sóller, Porto Colom, Canal de Ibiza y Bahía de Palma), 2025 y 2026:
+511 pasadas de las 00 UTC, 30.018 parejas cada 3 h, hasta +60 h.
+
+| | Diferencia media | Error mediano | 9 de cada 10 fallan menos de | Acierta el tramo de la tabla 4-4 |
+|---|---|---|---|---|
+| Todas | -0,01 m | 0,12 m | 0,46 m | 85 % |
+| Primeras 24 h | 0,00 m | 0,12 m | 0,45 m | 86 % |
+| De 24 a 48 h | 0,02 m | 0,13 m | 0,49 m | 84 % |
+
+- Con más de 1 m medido acierta el tramo el 62 % de las veces y se queda corto el 25 %. Por eso avisa cuando la ola está a menos de 0,12 m del límite.
+- No se corrige: subirla un 10 o un 20 % se queda corta menos veces, pero acierta menos el tramo en conjunto (83 y 80 %).
+- **Por qué hacía falta**: en el 13 % de 17.650 horas de 2026 con viento y ola medidos en la misma boya, la ola ponía un factor peor que el viento.
+  Ahí, mirando solo el viento, el barrido de una persona o una balsa salía 2,3 veces mayor, de media, que el que permite el manual.
+- MFWAM no se ha comparado con las boyas.
+
 ## Viento frente a las boyas fijas
 
 Del 25 al 31 de diciembre de 2026, cada hora, unas 144 por boya. Error mediano en nudos, con lo medido pasado a 10 m:
@@ -154,6 +171,7 @@ Radar: `r1_boyas_antiguas.py`, `r2_bajar.py`, `r3_ensayo.py`, `r4_motor.py`, `fi
 Viento en las boyas fijas, última semana: `b1_viento.py`, `b2_viento.py`.
 Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
 Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`, `figura7.py`.
+Oleaje: `o1_boyas.py`, `o2_sapo.py`, `o3_oleaje.py`, `o4_viento_u_ola.py`.
 `resultados.csv` guarda cada salida.
 
 Datos: boyas, corriente WMOP y radar de [SOCIB](https://thredds.socib.es); ERA5 y SMOC de Copernicus, por el archivo de Open-Meteo; HYCOM de hycom.org.

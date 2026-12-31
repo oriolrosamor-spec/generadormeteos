@@ -66,6 +66,26 @@ class Teoria(unittest.TestCase):
         self.assertEqual([factor_meteo(v, True) for v in (10, 20, 30)], [1, 0.5, 0.25])
         self.assertEqual([factor_meteo(v, False) for v in (10, 20, 30)], [1, 0.9, 0.9])
 
+    def test_factor_por_viento_u_ola_el_peor(self):
+        self.assertEqual([factor_meteo(10, True, m) for m in (None, 0, 1, 1.2, 1.5, 1.6)], [1, 1, 1, 0.5, 0.5, 0.25])
+        self.assertEqual([factor_meteo(20, True, 0.5), factor_meteo(20, True, 2), factor_meteo(30, True, 0)], [0.5, 0.25, 0.25])
+        self.assertEqual([factor_meteo(10, False, m) for m in (0.5, 1.2, 3)], [1, 0.9, 0.9])
+
+    def test_la_ola_de_cada_unidad_a_sus_horas(self):
+        pedidas = []
+
+        def ola(desde, hasta):
+            pedidas.append((desde, hasta))
+            return 0.95 if desde < MEDIODIA else 2.0
+        tarde = MEDIODIA + timedelta(hours=1)
+        a, b = sorted(desplegar([Encargo(HELI), Encargo(LIBERTAS, entrada=tarde)], ZONA, MEDIODIA, AVISO, ola=ola), key=lambda x: x.entrada)
+        self.assertEqual(pedidas, [(a.entrada, a.fin), (tarde, b.fin)])
+        self.assertEqual([(x.ola_m, x.factores[0]) for x in (a, b)], [(0.95, 1), (2.0, 0.25)])
+        self.assertAlmostEqual(a.pod, pod(a.cobertura))                 # condiciones ideales
+        self.assertAlmostEqual(b.pod, pod(b.cobertura, ideal=False))    # normales
+        self.assertTrue(any("si en la zona pasa de 1 m" in x and "del 100 % al 50 %" in x for x in a.avisos), a.avisos)
+        self.assertFalse(any("límite del manual" in x for x in b.avisos))
+
     def test_barrido_de_los_ejemplos_del_manual(self):
         b = desplegar([Encargo(HELI), Encargo(LIBERTAS)], ZONA, MEDIODIA, AVISO, viento_kt=20)
         self.assertEqual({x.unidad.tipo: round(x.barrido_mn, 4) for x in b}, {"helicoptero": 0.075, "salvamar": 0.15})

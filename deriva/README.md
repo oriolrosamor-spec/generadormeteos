@@ -105,6 +105,10 @@ Propios: `error_viento_kt`, `error_corriente_kt`, `memoria_corriente_h`, `minimo
   no una derrota: no conoce sondas ni tráfico.
 - **Teoría** (Manual SAR II, cap. 4): `W = Wu·fw·ff·fv`, `Z = V·T·W` con T = 85 % del tiempo en zona, `C = W/S`,
   `POS = POC·POD`. Con buen tiempo la POD es la de condiciones ideales; si no, la normal (`1 − e^−C`).
+- **Ola**: `fw` sale de la tabla 4-4 del manual, por viento **u ola**, lo peor de los dos. La altura significante se baja sola para
+  las horas de cada unidad: SOCIB SAPO en Baleares (hasta 72 h) y MFWAM de Météo-France en lo demás (9 días). Si hay una boya de SOCIB a
+  menos de 30 mn, se enseña lo que mide junto a lo que daba el modelo. Se puede poner a mano, y si no hay dato se avisa.
+  Solo se piden recuadros de grados enteros y todas las boyas, así que nadie ve dónde es el caso. Ver [validación](validacion/README.md).
 - **Ancho de barrido**: para persona en el agua sale de los ejemplos del manual (0,1 mn aéreo, 0,3 mn de superficie).
   Para los demás objetos hay que escribirlo, del apéndice N del IAMSAR II. Es visual y de día.
 - **Reparto**: rectángulo central con la forma de la zona, en franjas según el esfuerzo de cada unidad. Evita el sol de cara.

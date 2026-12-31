@@ -9,6 +9,12 @@ try {
   const d = JSON.parse(localStorage.getItem("deriva-accion")) ?? {};
   for (const [k, , , fijo] of CAMPOS_ACCION) if (fijo && typeof d[k] === "string") accion.campos[k] = d[k];
 } catch { /* sin almacén: se escriben otra vez */ }
+/** La ola del plan, para que «Mar y visibilidad» no salga vacío; la visibilidad la pone quien coordina. */
+function marDelPlan(solo) {
+  const olas = plan.van.filter(u => u.ola != null && (!solo || u.nombre === solo)).map(u => u.ola); if (!olas.length) return "";
+  const [a, b] = [Math.min(...olas), Math.max(...olas)].map(x => cifra(x, 1)), de = plan.ola?.fuente;
+  return `Ola ${a === b ? a : `de ${a} a ${b}`} m (${de}). Visibilidad: por rellenar`;
+}
 /** Un canal o un coordinador de otro caso no puede colarse en este. */
 function accionNuevoCaso() {
   Object.assign(accion, { nombre: "", simulacion: true, alturas: {}, campos: Object.fromEntries(CAMPOS_ACCION.filter(([k, , , fijo]) => fijo && accion.campos[k]).map(([k]) => [k, accion.campos[k]])) });
@@ -31,7 +37,7 @@ function datosAccion(solo) {
   });
   return { caso: accion.nombre.trim() || "Caso " + hora(resultado.caso.inicio), objetos: resultado.objetos, lkp: resultado.lkp, hasta: resultado.hasta, inicio: resultado.caso.inicio,
     ultima: resultado.caso.ultima, aviso: plan.aviso, instante: h.instante, zona: { nombre: `${z.nombre} ${h.etiqueta}`, vertices: z.vertices, largo: z.largo, ancho: z.ancho, eje: z.eje, area: plan.zona_area },
-    unidades, poc: Math.min(plan.poc, 1), pos: Math.min(plan.pos, 1), campos: { ...accion.campos, alturas: accion.alturas }, simulacion: accion.simulacion, solo };
+    unidades, poc: Math.min(plan.poc, 1), pos: Math.min(plan.pos, 1), campos: { ...accion.campos, mar: accion.campos.mar || marDelPlan(solo), alturas: accion.alturas }, simulacion: accion.simulacion, solo };
 }
 
 function botonAccion(texto, u) {
@@ -60,7 +66,7 @@ function hojasAccion() {
   f.hidden = true; f.setAttribute("role", "alert"); d.append(s);
   campo("Nombre del caso", accion.nombre, "Caso " + hora(resultado.caso.inicio), v => { accion.nombre = v; }, 60);
   for (const u of aereas) campo(`Altura de búsqueda de ${u.nombre}`, accion.alturas[u.nombre], `el cálculo usa ${cifra(u.altura_m)} m`, v => { accion.alturas[u.nombre] = v; }, 60);
-  for (const [k, texto, pista, fijo] of CAMPOS_ACCION) campo(texto, accion.campos[k], pista, v => {
+  for (const [k, texto, pista, fijo] of CAMPOS_ACCION) campo(texto, accion.campos[k], k === "mar" ? marDelPlan() : pista, v => {
     accion.campos[k] = v;
     if (fijo) try { localStorage.setItem("deriva-accion", JSON.stringify(Object.fromEntries(CAMPOS_ACCION.filter(c => c[3]).map(([c]) => [c, accion.campos[c] ?? ""])))); } catch { /* solo esta sesión */ }
   });

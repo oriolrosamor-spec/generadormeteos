@@ -15,6 +15,7 @@ from .unidades import _tierra, distancia, horizonte_mn, llegadas
 
 UTIL = 0.85              # el resto se va en giros y en investigar avistamientos
 HORAS_EN_ZONA = 4        # por defecto; editable
+OLA_DUDA_M = 0.12        # error mediano del modelo frente a las boyas: ver validacion/README.md
 DESLUMBRA_ALTURA, DESLUMBRA_ANGULO = 30, 30
 
 
@@ -41,6 +42,7 @@ class Busqueda:
     regreso: object = None
     barrido_mn: float = 0
     factores: tuple = (1, 1, 1)   # fw, ff, fv
+    ola_m: float | None = None    # altura significante, media mientras busca
     esfuerzo_mn2: float = 0
     zona: Zona | None = None
     separacion_mn: float = 0
@@ -73,11 +75,16 @@ def pod(cobertura, ideal=True):
     return erf(sqrt(pi) / 2 * cobertura) if ideal else 1 - exp(-cobertura)
 
 
-def factor_meteo(viento_kt, pequeno):
-    """Tabla 4-4 del Manual SAR II. `pequeno`: persona, balsa o bote de menos de 10 m."""
-    if viento_kt <= 15:
+def factor_meteo(viento_kt, pequeno, ola_m=None):
+    """Tabla 4-4 del Manual SAR II: por viento u ola, lo peor. `pequeno`: persona, balsa o bote de menos de 10 m."""
+    ola = ola_m or 0
+    if viento_kt <= 15 and ola <= 1:
         return 1.0
-    return (0.5 if viento_kt <= 25 else 0.25) if pequeno else 0.9
+    return (0.5 if viento_kt <= 25 and ola <= 1.5 else 0.25) if pequeno else 0.9
+
+
+def _techo(ola_m):
+    return "1" if ola_m <= 1 else "1,5"
 
 
 def barrido_defecto(unidad, es_persona):
@@ -125,16 +132,16 @@ def _deslumbra(altura, azimut, eje):
 
 
 def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_persona=True, pequeno=True,
-              cobertura=1.0, fatiga=1.0, ideal=None):
-    """Reparte `zona` (del horizonte `instante`) entre los encargos. `aviso`: cuándo se moviliza, UTC."""
+              cobertura=1.0, fatiga=1.0, ideal=None, ola=None):
+    """Reparte `zona` (del horizonte `instante`) entre los encargos. `aviso`: cuándo se moviliza, UTC.
+
+    `ola`: función (desde, hasta) -> altura media en metros, o None si no se sabe."""
     if not 0.1 <= cobertura <= 5:
         raise ValueError("El factor de cobertura tiene que estar entre 0,1 y 5")
     if not 0 < fatiga <= 1:
         raise ValueError("El factor de fatiga tiene que estar entre 0 y 1")
     if not encargos:
         raise ValueError("Elige al menos una unidad")
-    fw = factor_meteo(viento_kt, pequeno)
-    ideal = fw == 1 and fatiga == 1 if ideal is None else ideal
     centro, busquedas = (zona.lat, zona.lon), []
     for e, viaje in zip(encargos, llegadas([e.unidad for e in encargos], centro)):
         u, b = e.unidad, Busqueda(e.unidad)
@@ -161,9 +168,15 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         if not wu:
             raise ValueError(f"{u.nombre}: falta el ancho de barrido para este objeto (IAMSAR II, apéndice N)")
         fv = 1.5 if es_persona and u.aerea and u.busqueda_kt <= 60 else 1.0
+        fin = b.entrada + timedelta(hours=horas)
+        b.ola_m = ola(b.entrada, fin) if ola else None
+        fw = factor_meteo(viento_kt, pequeno, b.ola_m)
+        if b.ola_m is not None and (peor := factor_meteo(viento_kt, pequeno, b.ola_m + OLA_DUDA_M)) < fw:
+            b.avisos.append(f"Ola cerca del límite del manual: si en la zona pasa de {_techo(b.ola_m)} m, "
+                            f"el barrido baja del {fw:.0%} al {peor:.0%}".replace(".", ",").replace("%", " %"))
         b.factores = fw, fatiga, fv
         b.barrido_mn = wu * fw * fatiga * fv
-        b.salida, b.fin = b.entrada - timedelta(hours=b.transito_h), b.entrada + timedelta(hours=horas)
+        b.salida, b.fin = b.entrada - timedelta(hours=b.transito_h), fin
         b.regreso = b.fin + timedelta(hours=b.transito_h)
         b.esfuerzo_mn2 = u.busqueda_kt * UTIL * horas * b.barrido_mn
         desfase = abs((b.entrada + (b.fin - b.entrada) / 2 - instante).total_seconds()) / 3600
@@ -174,7 +187,7 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
     if activas:
         _repartir(activas, zona, cobertura)
     for b in activas:
-        _rematar(b, relieve, ideal)
+        _rematar(b, relieve, b.factores[0] == 1 and fatiga == 1 if ideal is None else ideal)
     return busquedas
 
 
