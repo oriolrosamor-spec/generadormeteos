@@ -8,6 +8,7 @@ import streamlit.components.v1 as components
 from streamlit_folium import st_folium
 from services.aemet_engine import preload_all_aemet_xmls
 from services.avisos_mapa import avisos_por_ccs
+from services.pines_mapa import PinCCS
 from services.boletin_nacional import (
     avisos_especiales_no_disponibles,
     avisos_no_disponibles,
@@ -100,32 +101,6 @@ def load_ccs_config():
     with open("data/ccs_config.json", "r", encoding="utf-8") as f:
         return json.load(f)
 
-# Pines del mapa dibujados con HTML/SVG dentro de la propia página: los de folium.Icon cargan
-# su imagen y sus iconos desde servidores externos y, si el navegador no llega a ellos, el pin
-# se ve como una imagen rota.
-PIN_COLORES = {"red": "#D33D2A", "orange": "#F69730", "gray": "#8C8C8C"}
-PIN_SIMBOLOS = {
-    "aviso": '<svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 2.5 22.5 21h-21z" fill="#fff"/>'
-             '<path d="M12 9v5.5" stroke="{c}" stroke-width="2.4" stroke-linecap="round"/>'
-             '<circle cx="12" cy="17.6" r="1.4" fill="{c}"/></svg>',
-    "ancla": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" '
-             'stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/>'
-             '<path d="M12 7.2V21M8 11h8M4.5 15c.4 3.6 3.6 6 7.5 6s7.1-2.4 7.5-6"/></svg>',
-}
-
-
-def pin_ccs(color: str, simbolo: str) -> folium.DivIcon:
-    c = PIN_COLORES.get(color, PIN_COLORES["gray"])
-    svg = PIN_SIMBOLOS[simbolo].replace("{c}", c)
-    pin = (
-        f"<div style='width:30px;height:30px;box-sizing:border-box;border-radius:50% 50% 50% 0;"
-        f"background:{c};border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.55);"
-        f"transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;'>"
-        f"<div style='transform:rotate(45deg);display:flex;'>{svg}</div></div>"
-    )
-    return folium.DivIcon(html=pin, icon_size=(30, 30), icon_anchor=(15, 36), class_name="ccs-pin")
-
-
 ccs_data = load_ccs_config()
 
 col_left, col_center, col_right = st.columns([0.95, 2.05, 1.0])
@@ -179,11 +154,12 @@ with col_center:
             f"<b>Costeros:</b> {', '.join(info['xml_costeros'])}<br>"
             f"<b>Alta Mar:</b> {', '.join(info['xml_altamar'])}</div>"
         )
-        folium.Marker(
-            location=[info["lat"], info["lon"]],
+        # PinCCS y no folium.Marker(icon=...): st_folium pierde el icono de un folium.Marker
+        # y dejaría el pin por defecto de Leaflet, que sale como una imagen rota.
+        PinCCS(
+            [info["lat"], info["lon"]], pin_color, pin_icon,
             popup=folium.Popup(popup_html, max_width=270),
             tooltip=f"{info['nombre']} · {estado_txt}",
-            icon=pin_ccs(pin_color, pin_icon),
         ).add_to(m)
 
     st_folium(m, use_container_width=True, height=620, returned_objects=[])
