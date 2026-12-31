@@ -43,7 +43,7 @@ Error mediano del centro, en millas, con la salida dentro de la zona del radar y
 
 - El método se eligió entre una docena con las boyas de 2018, 2023 y 2026; las de 2014 no se usaron para elegir.
 - La mejora sobre WMOP a +24 h es clara en los dos grupos (margen del 95 %, por días). Sobre no moverse, solo lo es en 2014 y con horas ya medidas.
-- No se ha medido si las zonas de búsqueda contienen más veces la boya con el radar. Los ajustes de error no han cambiado.
+- Con los mismos ajustes de error, las zonas también contienen más veces la boya: ver «Tamaño de la zona».
 
 ## Acierto de la corriente
 
@@ -84,6 +84,34 @@ Acierto (falla 0,3 nudos o menos) según lo que se aparta, en porcentaje:
 El motor usa la media de los grupos, ponderada por casos. Para ECMWF y para SMOC con radar se aplica la misma escala sin haberla medido.
 Muchos casos comparten día: son 18 fechas con SMOC, 14 con HYCOM, y 38 y 10 días con radar.
 
+## Tamaño de la zona
+
+![Zonas](6_zonas.png)
+
+**Con radar**, sin viento y con 1000 partículas, la boya cae dentro de la zona (%), con la misma superficie:
+
+| | +6 h | +12 h | +24 h |
+|---|---|---|---|
+| IAMSAR, 2018 a 2026 (498 derivas): solo WMOP → con radar | 74 → 87 | 88 → 94 | 91 → 96 |
+| IAMSAR, 2014 (187 derivas) | 56 → 95 | 61 → 97 | 63 → 95 |
+| Amplia, 2018 a 2026 | 96 → 97 | 98 → 98 | 99 → 99 |
+| Amplia, 2014 | 85 → 100 | 90 → 100 | 93 → 100 |
+
+**Según la calidad del dato: no compensa.** Con el semáforo en rojo la zona amplia falla más (a +6 h contiene el 61-62 %, frente al
+86-95 % en las demás), pero repartir la misma superficie según la calidad da lo mismo que dar a todos la misma zona: 74 y 73 % a +6 h, 86 y 84 % a +12 h,
+95 y 95 % a +24 h (ajustado en 2026, probado en 2023; al revés sale igual). No está en el motor.
+
+**Según el tiempo: sí.** La zona amplia se queda corta a +6 h y sobra desde +24 h, porque el motor supone un error que empuja siempre
+hacia el mismo lado. Uno que pierde la memoria en unas 8 h (margen del 90 %: 6 a 12) y de 0,4 nudos (0,36 a 0,50) lo corrige.
+Ajustado con 2026 y probado con los otros años:
+
+| Zona amplia | +6 h | +12 h | +24 h | +48 h |
+|---|---|---|---|---|
+| Hoy | 77 %, 36 mn² | 86 %, 143 mn² | 93 %, 575 mn² | 96 %, 2320 mn² |
+| Error con memoria | 85 %, 51 mn² | 89 %, 163 mn² | 91 %, 466 mn² | 86 %, 1146 mn² |
+
+Es una estimación hecha escalando las zonas ya calculadas. **Tampoco está en el motor**, y más allá de +48 h no hay con qué comprobarla.
+
 ## Viento frente a las boyas fijas
 
 Del 25 al 31 de diciembre de 2026, cada hora, unas 144 por boya. Error mediano en nudos, con lo medido pasado a 10 m:
@@ -116,6 +144,7 @@ Para comparar modelos: `forz.py`, `hycom.py`, `contraste.py`. Figuras: `figura1.
 Radar: `r1_boyas_antiguas.py`, `r2_bajar.py`, `r3_ensayo.py`, `r4_motor.py`, `figura5.py`.
 Viento en las boyas fijas, última semana: `b1_viento.py`, `b2_viento.py`.
 Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
+Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`.
 `resultados.csv` guarda cada salida.
 
 Datos: boyas, corriente WMOP y radar de [SOCIB](https://thredds.socib.es); ERA5 y SMOC de Copernicus, por el archivo de Open-Meteo; HYCOM de hycom.org.
