@@ -35,11 +35,11 @@ jobs:
               -d "{\"posicion\":\"39 25 N 2 15 E\",\"hora\":\"$hora\",\"objetos\":[\"persona\"],\"elegir\":true,\"combinar\":\"auto\",\"ajustes\":{\"hacia_atras\":$atras}}"
             /usr/bin/python3 -c "import json; r=json.load(open('/tmp/r.json')); print(r.get('error') or [(h['etiqueta'], [round(z['area']) for z in h['zonas']]) for h in r['horizontes']]); r['horizontes']"
           done
-          for c in viento corriente; do curl -sS --max-time 120 -o /dev/null -w "$c %{http_code}\n" http://127.0.0.1:8600/api/mapa/$c; done
+          for c in viento corriente ola radares boyas; do curl -sS --max-time 120 -o /dev/null -w "$c %{http_code}\n" http://127.0.0.1:8600/api/mapa/$c; done
       - name: El icono del Escritorio
         run: |
           find ~/Desktop/GARBI.app; plutil -lint ~/Desktop/GARBI.app/Contents/Info.plist; sips -g pixelWidth ~/Desktop/GARBI.app/Contents/Resources/garbi.icns
           open ~/Desktop/GARBI.app; sleep 5; pgrep -lf Terminal
       - name: Lo que ha escrito por detrás
         if: always()
-        run: cat /tmp/garbi.log; ! grep -q Traceback /tmp/garbi.log
+        run: cat /tmp/garbi.log; ! grep -A40 Traceback /tmp/garbi.log ~/GARBI/registro.txt

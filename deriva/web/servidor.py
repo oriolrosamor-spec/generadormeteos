@@ -56,6 +56,12 @@ async def _cabeceras(peticion, siguiente):
     return r
 
 
+@app.exception_handler(Exception)
+async def _fallo(_, e):
+    # El detalle sale por la consola; en pantalla, algo que se entienda.
+    return JSONResponse({"error": "El motor ha fallado. El detalle está en la ventana desde la que se abrió, o en registro.txt"}, 500)
+
+
 @app.exception_handler(ValueError)
 async def _dato_malo(_, e):
     return JSONResponse({"error": str(e)}, 422)

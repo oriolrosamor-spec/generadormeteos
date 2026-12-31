@@ -36,8 +36,8 @@ async function verCapa(k) {
   if (c.bajando) return;
   c.bajando = true; if (!c.datos) c.fila.nota("Bajando…");
   try {
-    const r = await fetch("api/mapa/" + k), d = await r.json();
-    if (!r.ok) throw Error(d.error);
+    const r = await fetch("api/mapa/" + k), d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(d.error || "El motor ha fallado al leerla");
     c.datos = d; c.leido = Date.now();
     c.fila.nota(k === "radares" ? d.radares.map(x => `${x.nombre.replace("Radar HF de", "").replace(/^l /, "").trim()}, ${horaCorta(x.hora)}`).join(" · ")
       : k === "boyas" ? `${d.boyas.length} boyas: pulsa una para ver qué mide` : `${d.nombre}, ${horaCorta(d.hora)}`);
@@ -82,8 +82,10 @@ function pintarLuces(fuentes) {
 /* ---------- Carta y bases ---------- */
 const ponerCapa = (capa, k) => { encendidas[k] ? capa.addTo(mapa) : capa.remove(); };
 for (const [k, capa, texto, nota] of [["marino", marino, "OpenSeaMap", "Balizas y puertos, de referencia"], ["ign", ign, "Mapa base del IGN", ""]]) {
-  casilla("#capas-carta", texto, encendidas[k], si => { encendidas[k] = si; recordar(); ponerCapa(capa, k); }, nota);
-  ponerCapa(capa, k);
+  const fila = casilla("#capas-carta", texto, encendidas[k], si => { encendidas[k] = si; recordar(); ponerCapa(capa, k); avisa(); }, nota);
+  // De lejos, OpenSeaMap manda las imágenes vacías: parecería que no funciona.
+  const avisa = () => { if (k === "marino") fila.nota(encendidas.marino && mapa.getZoom() < 12 ? "Acerca el mapa a un puerto para ver las balizas" : nota); };
+  mapa.on("zoomend", avisa); ponerCapa(capa, k); avisa();
 }
 /* Límites SAR: vértices de los mapas del Manual SAR de Salvamento Marítimo, vol. II (2025), págs. 376 a 449. Son líneas y no áreas:
    el mapa no las cierra por tierra. Las dos comparten la frontera; la argelina va a trazos para que se vean ambas. */
@@ -180,7 +182,7 @@ $("#vista").addEventListener("drop", e => {
 });
 
 /* ---------- Paneles ---------- */
-let informesAbiertos = false;
+let informesAbiertos = false, derechaCerrada = false;
 function verPanel(cual) {
   $("#panel-capas").hidden = cual !== "capas"; $("#panel-unidades").hidden = cual !== "unidades"; form.hidden = cual !== "caso";
   // La lista de unidades es una sola: va donde se mira.
@@ -191,7 +193,8 @@ function verPanel(cual) {
 }
 function acomodar() {
   document.body.classList.toggle("en-inicio", !modo);
-  document.body.classList.toggle("sin-derecha", !(modo || informesAbiertos));
+  document.body.classList.toggle("sin-derecha", derechaCerrada || !(modo || informesAbiertos));
+  const d = $("#derecha-boton"); d.hidden = !(modo || informesAbiertos); d.textContent = derechaCerrada ? "‹" : "›"; d.title = derechaCerrada ? "Mostrar el panel" : "Esconder el panel"; d.setAttribute("aria-label", d.title); d.setAttribute("aria-expanded", !derechaCerrada);
   document.body.dataset.modo = modo ?? "";
   $("#arranque").hidden = !!modo; $("#menu-ajustes").hidden = !modo; $("#modo").hidden = !modo;
   $("#modo").textContent = $("#modo-nota").textContent = modo === "emergencia" ? "EMERGENCIA" : modo ? "SIMULACIÓN" : "";
@@ -209,7 +212,7 @@ function hayResultado() {
 
 /* ---------- Casos ---------- */
 function limpiar() {
-  numeroCaso++; version++; turnoPosicion++; turnoLlegada++; turnoAis++; abiertoAis = null;
+  numeroCaso++; version++; turnoPosicion++; turnoLlegada++; turnoAis++; abiertoAis = null; derechaCerrada = false;
   parar(); plan = null; deriva = null; resultado = null; elegido = 0; guardado = true;
   for (const c of [capa, capaFlujo, capaDeriva, capaCentro, capaDatums, capaCurvas, capaPlan, capaMovil, capaPropuesta, capaAis]) c.clearLayers();
   capaDeriva.activa = false; imagen = null; marca?.remove(); marca = null;
@@ -292,8 +295,15 @@ const MENU = {
   nuevo() { if (!seguro()) return; modo = null; limpiar(); informesAbiertos = false; verPanel("capas"); },
   abrir: () => $("#fichero-caso").click(), guardar: guardarCaso, importar: () => $("#fichero-capa").click(),
   gpx: () => bajarGpx(), sru: () => bajarSru(), imprimir: () => print(),
-  informes() { informesAbiertos = !informesAbiertos; acomodar(); if (informesAbiertos) { $("#diario").open = true; $("#diario").scrollIntoView({ block: "start" }); } },
+  // El mismo botón abre y cierra. Con zonas en pantalla, al cerrar se queda la columna, que es suya.
+  informes() {
+    informesAbiertos = !informesAbiertos; derechaCerrada = !informesAbiertos && !resultado; $("#diario").open = informesAbiertos; acomodar();
+    informesAbiertos ? $("#diario").scrollIntoView({ block: "start" }) : $("#resultado").scrollTo(0, 0);
+  },
   ajustes() { verPanel("caso"); elige("manual"); const d = $("#parametros"); d.open = true; d.scrollIntoView({ block: "start" }); } };
+// Si se pliega o se abre pulsando su título, el botón de arriba lo sabe.
+$("#diario").addEventListener("toggle", () => { if (informesAbiertos !== $("#diario").open) { informesAbiertos = $("#diario").open; acomodar(); } });
+$("#derecha-boton").onclick = () => { derechaCerrada = !derechaCerrada; acomodar(); };
 document.addEventListener("click", e => {
   const m = e.target.closest("[data-menu]"), p = e.target.closest("[data-panel]"), a = $(".menu");
   if (m || !e.target.closest(".menu")) a.open = false;

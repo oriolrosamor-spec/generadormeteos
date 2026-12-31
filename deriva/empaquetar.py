@@ -156,18 +156,20 @@ def main():
     p = puerto()
     url = "http://127.0.0.1:%d" % p
     print("Arrancando GARBI...", flush=True)
+    apuntes = os.path.join(CASA, "registro.txt")
+    registro = open(apuntes, "wb")          # los avisos de las librerias, aparte: casi todos son ruido
     motor = subprocess.Popen([EN("entorno", "python"), "-m", "uvicorn", "deriva.web.servidor:app", "--host", "127.0.0.1", "--port", str(p), "--log-level", "warning"],
-                             cwd=app, env=ENTORNO)
+                             cwd=app, env=ENTORNO, stderr=registro)
     try:
         for _ in range(300):
             if motor.poll() is not None:
-                sys.exit("GARBI no ha arrancado. Copia lo que sale arriba.")
+                sys.exit(open(apuntes, encoding="utf-8", errors="replace").read()[-3000:] + "\nGARBI no ha arrancado. Copia lo que sale arriba.")
             if abierto(url):
                 break
             time.sleep(1)
         else:
             sys.exit("GARBI tarda demasiado en arrancar.")
-        print("\nGARBI esta en", url, "\nDeja esta ventana abierta. Para salir, Ctrl+C.", flush=True)
+        print("\nGARBI esta en", url, "\nDeja esta ventana abierta. Para salir, Ctrl+C.\nSi algo falla, manda este fichero:", apuntes, flush=True)
         navegador(url)
         motor.wait()
     except KeyboardInterrupt:

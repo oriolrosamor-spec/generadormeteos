@@ -130,6 +130,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #vistas button:first-child { border-radius: 6px 0 0 6px; } #vistas button:last-child { border-radius: 0 6px 6px 0; }
 #vistas button:disabled { opacity: 1; color: #76828b; }
 .en-inicio #vistas { display: none; }
+#derecha-boton { position: absolute; z-index: 1002; top: 50%; right: 0; transform: translateY(-50%); width: 26px; min-height: 64px; padding: 0; border-radius: 8px 0 0 8px; border-right: 0; background: #fff; color: #16222b; font-size: 22px; box-shadow: 0 1px 5px #0005; }
 #zoom3d { position: absolute; z-index: 1002; left: 10px; top: 10px; display: grid; }
 #zoom3d button { width: 34px; min-height: 34px; padding: 0; font-weight: 700; font-size: 20px; background: #fff; color: #16222b; border: 2px solid rgba(0,0,0,.25); border-radius: 4px 4px 0 0; }
 #zoom3d button + button { border-top: 0; border-radius: 0 0 4px 4px; }
@@ -198,6 +199,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 @media print {
   body, body.sin-derecha { display: block; height: auto; }
   #barra, .panel, #caso, #vistas, #zoom3d, #boton3d, #aclarar, #acciones, #capas, #diario, #reloj, #plan > :not(#plan-resultado), #ajuste-prob, #resultado h3, .zona button, .accion, .hojas, .leaflet-control-zoom, #vacio { display: none !important; }
+  #derecha-boton { display: none; } body:not(.en-inicio) #resultado { display: block; }
   main { height: 150mm; } #resultado { border: 0; overflow: visible; }
 }
 
