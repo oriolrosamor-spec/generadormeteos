@@ -22,7 +22,17 @@ si el dato ya incluye el efecto del viento, no hay que sumarlo otra vez.
 python -m deriva.web
 ```
 
-Se abre en http://127.0.0.1:8600, solo desde ese ordenador, y no guarda los casos. El mapa base se
+La pantalla inicial es el mapa con el viento, la corriente, la ola, los radares y las boyas de ahora, y dos botones:
+**EMERGENCIA** y **SIMULACIÓN**, que hacen lo mismo salvo que la segunda marca las hojas como no operativas. En el menú:
+
+- **Archivo**: caso nuevo, abrir, guardar, GPX, SRUtxt e imprimir. Un caso se guarda en un fichero `.garbi` de tu ordenador, con su
+  resultado y su despliegue: al abrirlo sale lo que se vio, aunque la previsión ya sea otra.
+- **Importar**: SHP (los ficheros sueltos o un .zip), KML, KMZ y GPX. Los lee el motor en este ordenador; el SHP se pasa solo a latitud y longitud.
+- **Unidades**, **Capas** e **Informes**. Las luces de las capas dicen si los datos han llegado a su hora; la calidad en la zona sale con cada caso.
+
+El AIS y la Propuesta IA no están todavía. Con un caso calculado, el viento y la corriente del mapa son los de su hora.
+
+Se abre en http://127.0.0.1:8600, solo desde ese ordenador, y el motor no guarda los casos. El mapa base se
 pide al IGN y las balizas a OpenSeaMap, así que esos servidores ven qué zona se mira, pero no el
 caso. OpenSeaMap es solo de referencia, no una carta oficial. Sin internet se calcula igual, sin fondo.
 

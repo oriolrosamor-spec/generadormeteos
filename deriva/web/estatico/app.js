@@ -9,6 +9,7 @@ const ESTILO = {
 const CAPAS = { celdas: "Mapa de probabilidad", prioritaria: "Zona prioritaria", amplia: "Zona amplia", iamsar: "Área IAMSAR y dátums",
   combinaciones: "Centro según cada combinación", viento: "Viento", corriente: "Corriente" };
 const visibles = new Set(Object.keys(CAPAS));
+let modo = null, numeroCaso = 0, guardado = true;  // «emergencia» o «simulacion»; cada caso nuevo cambia de número
 let resultado = null, elegido = 0, marca = null, detalle = "fino", opacidad = 0.7, en3d = false;
 
 const nodo = (tipo, texto, clase) => {
@@ -22,12 +23,11 @@ const porcentaje = v => `${cifra(v * 100)} %`;
 
 /* ---------- Mapa ---------- */
 const mapa = L.map("mapa", { preferCanvas: true }).setView([39.4, 2.6], 8);
-L.tileLayer("https://www.ign.es/wmts/ign-base?layer=IGNBaseTodo&style=default&tilematrixset=GoogleMapsCompatible" +
+const ign = L.tileLayer("https://www.ign.es/wmts/ign-base?layer=IGNBaseTodo&style=default&tilematrixset=GoogleMapsCompatible" +
   "&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}",
   { maxZoom: 17, attribution: "© Instituto Geográfico Nacional" }).addTo(mapa);
 const marino = L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",
   { maxZoom: 17, attribution: "© OpenSeaMap, de referencia" }).addTo(mapa);
-L.control.layers(null, { "Balizas y puertos (OpenSeaMap)": marino }, { collapsed: false }).addTo(mapa);
 const escala = L.control.scale({ imperial: false, maxWidth: 120 });
 escala._updateMetric = function (metros) {
   const mn = metros / 1852, n = mn >= 1 ? this._getRoundNum(mn) : this._getRoundNum(mn * 10) / 10;
@@ -42,6 +42,7 @@ function marcar(lat, lon) {
     .bindTooltip("Última posición conocida").addTo(mapa);
 }
 mapa.on("click", e => {
+  if (form.hidden) return;  // sin el formulario a la vista, un toque en el mapa no puede cambiar el caso
   const { lat, lng } = e.latlng.wrap();
   const uno = (v, ancho, letras) => {
     const d = Math.round(Math.abs(v) * 600);
@@ -174,9 +175,9 @@ async function pintarEstado() {
       d.append(cab, nodo("small", f.motivo + (f.hasta ? ` · llega al ${f.hasta.slice(8, 10)}/${f.hasta.slice(5, 7)} ${f.hasta.slice(11, 16)} UTC` : "")));
       return d;
     }));
+    pintarLuces(fuentes);
   } catch { cabeza.textContent = "Datos: no se ha podido comprobar su estado"; }
 }
-pintarEstado(); setInterval(pintarEstado, 15 * 60 * 1000);
 let experiencia = {};
 try {
   const guardada = Object.entries(JSON.parse(localStorage.getItem("deriva-fuentes")) ?? {});
@@ -221,23 +222,25 @@ form.addEventListener("submit", async e => {
   let caso;
   error();
   try { caso = leerCaso(); } catch (x) { return error(x.message); }
-  const b = $("#calcular"), t0 = Date.now(), deEsta = version;
+  const b = $("#calcular"), t0 = Date.now(), deEsta = version, deCaso = numeroCaso;
   calculando = b.disabled = true;
   const reloj = setInterval(() => { b.textContent = `Calculando… ${Math.round((Date.now() - t0) / 1000)} s`; }, 250);
   try {
     const r = await fetch("api/calcular", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(caso) })
       .catch(() => { throw Error("No hay conexión con el motor. ¿Sigue abierto?"); });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw Error(d.error || "El cálculo ha fallado. Revisa los datos y prueba otra vez.");
-    resultado = d;
-    planNuevoCaso();
-    // Con salida cada pocos minutos interesa el final: desde ahí la barra recorre todos los pasos.
-    elegido = d.horizontes.length > 10 ? d.horizontes.length - 1 : Math.min(elegido, d.horizontes.length - 1);
-    // Si se tocó algo mientras calculaba, el resultado ya nace viejo.
-    $("#viejo").hidden = deEsta === version;
-    mostrar(true);
-    if (matchMedia("(max-width: 760px)").matches) $("main").scrollIntoView({ behavior: "smooth" });
-  } catch (x) { error(x.message); }
+    if (deCaso === numeroCaso) {  // si no, ya se ha empezado otro caso
+      if (!r.ok) throw Error(d.error || "El cálculo ha fallado. Revisa los datos y prueba otra vez.");
+      resultado = d; guardado = false;
+      planNuevoCaso();
+      // Con salida cada pocos minutos interesa el final: desde ahí la barra recorre todos los pasos.
+      elegido = d.horizontes.length > 10 ? d.horizontes.length - 1 : Math.min(elegido, d.horizontes.length - 1);
+      // Si se tocó algo mientras calculaba, el resultado ya nace viejo.
+      $("#viejo").hidden = deEsta === version;
+      mostrar(true);
+      if (matchMedia("(max-width: 760px)").matches) $("main").scrollIntoView({ behavior: "smooth" });
+    }
+  } catch (x) { if (deCaso === numeroCaso) error(x.message); }
   clearInterval(reloj);
   calculando = b.disabled = false; b.textContent = "Calcular zonas";
 });
@@ -248,6 +251,7 @@ const utc = (iso, op) => new Date(iso).toLocaleString("es-ES", { timeZone: "UTC"
 function mostrar(encuadrar) {
   const h = resultado.horizontes[elegido];
   $("#vacio").hidden = true; $("#lleno").hidden = false;
+  hayResultado();
   $("#pestanas").replaceChildren(...resultado.horizontes.map((x, i) => {
     const b = nodo("button"); b.type = "button"; b.setAttribute("aria-pressed", i === elegido);
     b.append(nodo("b", x.etiqueta), nodo("span", utc(x.instante, { weekday: "short", hour: "2-digit", minute: "2-digit" })));
@@ -260,14 +264,15 @@ function mostrar(encuadrar) {
   const dato = (nombre, sentido, [dir, kt], dec) => {
     const p = nodo("p", `${nombre} en la zona: `);
     p.append(nodo("b", kt < 0.05 ? "nulo" : `${sentido} ${String(Math.round(dir) % 360).padStart(3, "0")}° · ${cifra(kt, dec)} kt`));
-    return [p, nodo("small", resultado.fuentes[nombre][0].toUpperCase() + resultado.fuentes[nombre].slice(1))];
+    return p;
   };
-  $("#ambiente").replaceChildren(...dato("Viento", "desde", h.viento, 0), ...dato("Corriente", "hacia", h.corriente, 1));
+  $("#ambiente").replaceChildren(dato("Viento", "desde", h.viento, 0), dato("Corriente", "hacia", h.corriente, 1));
+  $("#de-donde").replaceChildren(...["Viento", "Corriente"].map(n => nodo("p", `${n}: ${resultado.fuentes[n]}`)));
   $("#zonas").replaceChildren(...h.zonas.map(tarjeta));
   const textos = [...resultado.avisos];
   if (h.combinaciones.length) textos.push(`${h.combinaciones.length} combinaciones: sus centros se separan hasta ${cifra(h.separacion, 1)} mn a las ${h.etiqueta}.`);
   if (h.varadas >= 0.005 && elegido < resultado.horizontes.length - 1) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad está ya en la costa a las ${h.etiqueta}.`);
-  $("#avisos").replaceChildren(...textos.map(t => nodo("p", "⚠ " + t)));
+  $("#avisos").replaceChildren(...(textos.length ? [pliegueAvisos("avisos", textos)] : []));
   pintarCalidad();
   const hay = new Set([...(h.combinaciones.length ? ["combinaciones"] : []), "viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
   $("#ajuste-prob").hidden = !hay.has("celdas");
@@ -289,19 +294,28 @@ function mostrar(encuadrar) {
   if (encuadrar) mapa.fitBounds(L.latLngBounds([resultado.lkp, ...h.zonas.flatMap(z => z.vertices)]), { padding: [24, 24], maxZoom: 14, animate: false });
 }
 
+/** Título siempre a la vista y lo demás a un clic. Recuerda lo que estaba abierto al cambiar de horizonte. */
+const abiertos = new Set();
+function plegable(clave, titulo, clase, ...dentro) {
+  const d = nodo("details", null, "pliegue " + clase), s = nodo("summary");
+  s.append(...titulo); d.append(s, ...dentro); d.open = abiertos.has(clave);
+  d.addEventListener("toggle", () => { d.open ? abiertos.add(clave) : abiertos.delete(clave); });
+  return d;
+}
+/** Los avisos, cerrados, siguen diciendo que están ahí. */
+const pliegueAvisos = (clave, textos) => plegable(clave, [`⚠ ${textos.length} aviso${textos.length > 1 ? "s" : ""}`], "ojo", ...textos.map(t => nodo("p", t)));
+
 function tarjeta(z) {
-  const t = nodo("section", null, "zona"), cab = nodo("header");
+  const cab = nodo("span", null, "cab");
   cab.append(nodo("span", null, "muestra " + z.capa), nodo("span", z.nombre));
   if (z.poc != null) { const p = nodo("b", porcentaje(z.poc)); p.title = "Probabilidad de contener el objeto (POC)"; cab.append(p); }
-  t.append(cab, nodo("p", z.centro),
-    nodo("p", `${cifra(z.largo, 1)} × ${cifra(z.ancho, 1)} mn · eje ${String(Math.round(z.eje) % 180).padStart(3, "0")}° · ${cifra(z.area, z.area < 10 ? 1 : 0)} mn²`));
-  const d = nodo("details"), ol = nodo("ol");
+  const datos = [nodo("p", "Centro " + z.centro),
+    nodo("p", `${cifra(z.largo, 1)} × ${cifra(z.ancho, 1)} mn · eje ${String(Math.round(z.eje) % 180).padStart(3, "0")}° · ${cifra(z.area, z.area < 10 ? 1 : 0)} mn²`)];
+  const ol = nodo("ol");
   ol.append(...z.vertices_texto.map(v => nodo("li", v)));
   const b = nodo("button", "Copiar vértices"); b.type = "button";
   b.onclick = () => copiar(b, `${z.nombre} ${resultado.horizontes[elegido].etiqueta}\n${z.vertices_texto.join("\n")}`);
-  d.append(nodo("summary", "Vértices"), ol, b);
-  t.append(d);
-  return t;
+  return plegable("zona " + z.nombre, [cab], "zona", ...datos, ol, b);
 }
 
 /* Símbolos: solo reciben números, así que el SVG es seguro como HTML. */
@@ -345,8 +359,8 @@ function ponerCentro(t, sim) {
   const c = centroEn(t, sim); if (!c) return;
   if (!resultado.hasta) for (const [color, weight] of [["#fff", 4], ["#0b7a3e", 2]]) L.polyline([resultado.lkp, [c.lat, c.lon]], { color, weight, dashArray: "6 7", interactive: false }).addTo(capaCentro);
   L.circleMarker([c.lat, c.lon], { radius: 7, color: "#fff", weight: 2.5, fillColor: "#0b7a3e", fillOpacity: 1, interactive: false }).addTo(capaCentro);
-  const e = nodo("div", null, "centro"); e.append(...c.textos.map(x => nodo("p", x)));
-  L.marker([c.lat, c.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [250, 36], iconAnchor: [-13, 18] }), interactive: false }).addTo(capaCentro);
+  const e = nodo("div", null, "centro" + (plan ? " izquierda" : "")); e.append(...c.textos.map(x => nodo("p", x)));
+  L.marker([c.lat, c.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [250, 36], iconAnchor: [plan ? 263 : -13, 18] }), interactive: false }).addTo(capaCentro);
 }
 /** Con la simulación en marcha, los vectores son los de su hora, dentro de la zona; si no, los del horizonte. */
 function simbolos() {
@@ -364,7 +378,7 @@ function simbolos() {
     }));
     const rotulo = nodo("div", null, "flujo"), textos = centro ? textoFlujo(centro) : ["Sin datos de viento y corriente a esta hora"];
     rotulo.append(...textos.map(x => nodo("p", x)));
-    if (textos.length) L.marker([en(las, 1), en(los, .5)], { icon: L.divIcon({ html: rotulo, className: "", iconSize: [230, 44], iconAnchor: [115, 50] }), interactive: false }).addTo(capaFlujo);
+    if (textos.length) L.marker([en(las, 1), en(los, .5)], { icon: L.divIcon({ html: rotulo, className: "", iconSize: [230, 44], iconAnchor: [115, mapa.latLngToContainerPoint([en(las, 1), en(los, .5)]).y < 56 ? -6 : 50] }), interactive: false }).addTo(capaFlujo);
   }
   if (!plan && !capaDeriva.activa) ponerCentro(Date.parse(resultado.horizontes[elegido].instante));
   for (const [la, lo, vd, vk, cd, ck] of puntos) {
@@ -427,7 +441,7 @@ function pintar3d() {
 }
 function ver3d(si) {
   en3d = si;
-  $("#monte").hidden = !si;
+  $("#monte").hidden = !si; $("#zoom3d").hidden = !si; $("#vistas").hidden = si;
   $("#boton3d").setAttribute("aria-pressed", si);
   $("#lectura").hidden = true;
   if (si) pintar3d();
@@ -479,21 +493,30 @@ function dibujar(h) {
     if (!visibles.has(z.capa)) continue;
     // Borde blanco debajo para que la línea se lea sobre cualquier color.
     L.polygon(z.vertices, { color: "#fff", weight: ESTILO[z.capa].weight + 3, opacity: .75, fill: false, interactive: false }).addTo(capa);
-    L.polygon(z.vertices, ESTILO[z.capa]).bindTooltip(z.nombre, { sticky: true }).addTo(capa);
+    L.polygon(z.vertices, ESTILO[z.capa]).bindTooltip(nodo("span", z.nombre), { sticky: true }).addTo(capa);
     for (const d of z.datums || []) {
       L.circleMarker(d, { radius: 5, color: "#fff", weight: 2, fillColor: "#6a4ce2", fillOpacity: 1 })
-        .bindTooltip(`Dátum · ${z.nombre}`).addTo(capa);
+        .bindTooltip(nodo("span", `Dátum · ${z.nombre}`)).addTo(capa);
     }
   }
   if (visibles.has("combinaciones")) for (const c of h.combinaciones) {
     L.circleMarker([c.lat, c.lon], { radius: 4 + 6 * Math.sqrt(c.peso), color: "#fff", weight: 2, fillColor: "#0b7a75", fillOpacity: 1 })
-      .bindTooltip(`${c.nombre} · peso ${porcentaje(c.peso)}`).addTo(capa);
+      .bindTooltip(nodo("span", `${c.nombre} · peso ${porcentaje(c.peso)}`)).addTo(capa);
   }
   simbolos();
   marcar(...resultado.lkp);
   if (resultado.hasta) L.polyline([resultado.lkp, resultado.hasta], { color: "#dc3c3d", weight: 3 }).bindTooltip("Derrota").addTo(capa);
 }
 
+function bajarFichero(partes, tipo, nombre) {
+  const a = nodo("a"), url = URL.createObjectURL(new Blob(partes, { type: tipo }));
+  a.href = url; a.download = nombre; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function bajarGpx() {
+  const h = resultado.horizontes[elegido];
+  bajarFichero([h.gpx], "application/gpx+xml", `zonas_${h.etiqueta.replace(" ", "")}.gpx`);
+}
 async function copiar(b, texto) {
   const antes = b.textContent;
   try { await navigator.clipboard.writeText(texto); b.textContent = "Copiado"; }
@@ -504,11 +527,7 @@ $("#acciones").addEventListener("click", e => {
   const h = resultado.horizontes[elegido];
   if (e.target.dataset.accion === "copiar") copiar(e.target, resultado.texto);
   if (e.target.dataset.accion === "imprimir") print();
-  if (e.target.dataset.accion === "gpx") {
-    const a = nodo("a"), url = URL.createObjectURL(new Blob([h.gpx], { type: "application/gpx+xml" }));
-    a.href = url; a.download = `zonas_${h.etiqueta.replace(" ", "")}.gpx`; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  if (e.target.dataset.accion === "gpx") bajarGpx();
 });
 
 ponerHora(0);

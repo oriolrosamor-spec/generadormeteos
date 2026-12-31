@@ -7,7 +7,7 @@ const CLAVE = "deriva-unidades", CAMPOS = { base: ["Base", "t", 1], posicion: ["
 let flota = [], inicial = [], tipos = {}, plan = null, turnoLlegada = 0, andando = null;
 const capaPlan = L.layerGroup().addTo(mapa), capaMovil = L.layerGroup().addTo(mapa);
 const hora = iso => utc(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(flota.map(({ eta, entrada, ...u }) => u))); } catch { /* sin almacén, vale para esta sesión */ } };
+const guardar = () => { pintarBases(); try { localStorage.setItem(CLAVE, JSON.stringify(flota.map(({ eta, entrada, ...u }) => u))); } catch { /* sin almacén, vale para esta sesión */ } };
 const planError = t => { $("#plan-error").textContent = t || ""; $("#plan-error").hidden = !t; };
 
 const listas = fetch("api/unidades").then(r => r.json()).then(d => {
@@ -41,6 +41,7 @@ async function pedir(que, datos) {
 
 /* ---------- Lista de unidades ---------- */
 function pintarFlota() {
+  contarVan();
   const abiertas = new Set([...document.querySelectorAll("#flota details[open]")].map(d => d.dataset.i));
   $("#flota").replaceChildren(...flota.map((u, i) => {
     const caja = nodo("div", null, "unidad"), fila = nodo("div"), c = nodo("input"), l = nodo("label"), eta = nodo("span", null, "eta");
@@ -48,6 +49,7 @@ function pintarFlota() {
     c.onchange = () => { u.va = c.checked; u.tocada = true; };
     l.htmlFor = c.id; l.append(nodo("b", u.nombre), nodo("small", u.operativa ? u.base : "No operativa"));
     if (u.operativa && u.eta !== undefined) eta.textContent = u.eta == null ? "sin paso" : `${Math.floor(u.eta)} h ${String(Math.floor(u.eta % 1 * 60)).padStart(2, "0")} min`;
+    c.addEventListener("change", contarVan);
     eta.title = "Desde la movilización hasta el centro de la zona";
     fila.append(c, l, eta);
     const d = nodo("details"), datos = nodo("div", null, "datos");
@@ -74,6 +76,11 @@ function pintarFlota() {
     d.append(datos); caja.append(fila, d);
     return caja;
   }));
+}
+/** Con la lista cerrada se sigue viendo quién va. */
+function contarVan() {
+  const van = flota.filter(u => u.va && u.operativa);
+  $("#flota-van").textContent = van.length ? `Van ${van.length}: ${van.map(u => u.nombre).join(", ")}` : "Elegir unidades";
 }
 $("#unidad-nueva").onclick = () => {
   flota.push({ nombre: "Nueva unidad", tipo: "salvamar", base: "", posicion: zonaPlan()?.centro || "", velocidad_kt: 25, busqueda_kt: 15, autonomia_h: 10,
@@ -124,7 +131,7 @@ function planHorizonte() {
 }
 function quitarPlan() {
   const habia = plan; plan = null; parar(); if (habia && resultado) { moverImagen(); simbolos(); } capaPlan.clearLayers(); capaMovil.clearLayers();
-  $("#plan-resultado").replaceChildren(); verReloj();
+  $("#plan-resultado").replaceChildren(); verReloj(); menusCaso();
 }
 const numeroDe = (id, nombre) => {
   const t = $(id).value.trim().replace(",", "."); if (!t) return null;
@@ -138,7 +145,7 @@ const olaPuesta = () => {
   return +t;
 };
 $("#desplegar").onclick = async () => {
-  const b = $("#desplegar"), h = resultado.horizontes[elegido], z = zonaPlan(), deEste = elegido;
+  const b = $("#desplegar"), h = resultado.horizontes[elegido], z = zonaPlan(), deEste = elegido, deCaso = resultado;
   planError(); quitarPlan(); b.disabled = true;
   try {
     if (!$("#plan-aviso").value) throw Error("Falta la hora de movilización");
@@ -147,14 +154,19 @@ $("#desplegar").onclick = async () => {
     const aviso = $("#plan-aviso").value + "Z", visibilidad = numeroDe("#plan-visibilidad", "Visibilidad");
     const d = await pedir("desplegar", { zona: z, unidades: van.map(medio), instante: h.instante, aviso, viento_kt: h.viento[1], ola_m: olaPuesta(),
       objetos: resultado.objetos, relieve: h.relieve, cobertura: numeroDe("#plan-cobertura", "Cobertura") ?? 1, fatiga: +$("#plan-fatiga").value, caso: resultado.caso });
-    if (deEste !== elegido) return;
+    if (deEste !== elegido || deCaso !== resultado) return;
     plan = { ...d, horizonte: elegido, zona: z, visibilidad, aviso };
+    plan.crudo = JSON.stringify(plan); guardado = false;  // tal como llega: es lo que se guarda con el caso
     plan.van = d.unidades.filter(u => !u.error);
     pintarPlan();
   } catch (x) { planError(x.message); } finally { b.disabled = false; }
 };
 
+/** SARMAP escribe en Latin-1, no en UTF-8. */
+const bajarSru = () => bajarFichero([Uint8Array.from(plan.srutxt, c => c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63)], "text/plain", "SRUreport.txt");
+
 function pintarPlan() {
+  menusCaso();
   const caja = $("#plan-resultado"), p = (t, c) => nodo("p", t, c);
   caja.replaceChildren(...plan.unidades.map(u => {
     const s = nodo("section", null, "salida"); s.append(nodo("h4", u.nombre));
@@ -163,13 +175,15 @@ function pintarPlan() {
     for (const [n, v] of [["POC", u.poc], ["POD", u.pod], ["POS", u.pos]]) { cab.append(nodo("th", n)); fila.append(nodo("td", `${cifra(v * 100, 1)} %`)); }
     t.append(cab, fila);
     const [, alto, az] = u.sol[1];
-    s.append(p(`Sale ${hora(u.salida)} · entra ${hora(u.entrada)}`), p(`Deja la zona ${hora(u.fin)} · base ${hora(u.regreso)} UTC`), t,
+    const corta = iso => utc(iso, { hour: "2-digit", minute: "2-digit" });
+    s.append(p(`En zona de ${corta(u.entrada)} a ${corta(u.fin)} UTC`), t);
+    if (u.avisos.length) s.append(pliegueAvisos("avisos " + u.nombre, u.avisos));
+    s.append(plegable("detalle " + u.nombre, ["Detalle"], "mas", p(`Sale ${hora(u.salida)} · entra ${hora(u.entrada)}`), p(`Deja la zona ${hora(u.fin)} · base ${hora(u.regreso)} UTC`),
       p(`Empieza en ${u.comienzo}`),
       p(`Tramos cada ${cifra(u.separacion, u.separacion < 0.1 ? 3 : 2)} mn · ${cifra(u.traza_mn)} mn de búsqueda · ${cifra(u.area, 1)} mn²`),
       p(`Barrido ${cifra(u.barrido, u.barrido < 0.1 ? 3 : 2)} mn · cobertura ${cifra(u.cobertura, 1)} · esfuerzo ${cifra(u.esfuerzo, 1)} mn²`),
       p(`${u.ola == null ? "" : `Ola ${cifra(u.ola, 1)} m · `}viento ${cifra(resultado.horizontes[plan.horizonte].viento[1])} kt: ${u.factores[0] < 1 ? `el barrido se queda en el ${cifra(u.factores[0] * 100)} %` : "no reducen el barrido"}`.replace(/^v/, "V")),
-      p(alto > 0 ? `Sol a media búsqueda: ${cifra(alto)}° de altura, al ${String(Math.round(az) % 360).padStart(3, "0")}°` : "Sol bajo el horizonte a media búsqueda"),
-      ...u.avisos.map(a => p("⚠ " + a, "ojo")), botonAccion("Plan de acción (PDF)", u));
+      p(alto > 0 ? `Sol a media búsqueda: ${cifra(alto)}° de altura, al ${String(Math.round(az) % 360).padStart(3, "0")}°` : "Sol bajo el horizonte a media búsqueda")), botonAccion("Plan de acción (PDF)", u));
     return s;
   }));
   const total = nodo("section", null, "salida");
@@ -185,11 +199,7 @@ function pintarPlan() {
   if (ola?.faltan) total.append(p("⚠ Sin altura de ola para todas las unidades: ahí el barrido solo cuenta el viento. Se puede poner a mano.", "ojo"));
   if (plan.srutxt) {
     const a = nodo("button", "Bajar SRUtxt"); a.type = "button";
-    a.onclick = () => {
-      // SARMAP escribe en Latin-1, no en UTF-8.
-      const bytes = Uint8Array.from(plan.srutxt, c => c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63), url = URL.createObjectURL(new Blob([bytes], { type: "text/plain" }));
-      const e = nodo("a"); e.href = url; e.download = "SRUreport.txt"; e.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-    };
+    a.onclick = bajarSru;
     total.append(a);
   }
   if (plan.van.length) total.append(hojasAccion(), botonRegistrar());
@@ -220,6 +230,8 @@ function nubeEn(t) {
   const f = (t - ts[k - 1]) / (ts[k] - ts[k - 1]);
   return [1, 2, 3, 4].map(i => mitad(p[k - 1][i], p[k][i], f));
 }
+/** En tanto por ciento, con los decimales que hagan falta para no decir «0,0» donde sí hay. */
+const densidad = v => cifra(v * 100, v < 0.002 ? 2 : v < 0.1 ? 1 : 0);
 /** Centro de la nube a una hora, con la probabilidad por mn² que hay ahí y cuánto se ha alejado de la última posición. */
 function centroEn(t, sim) {
   const n = nubeEn(t); if (!n) return null;
@@ -231,7 +243,7 @@ function centroEn(t, sim) {
   } else if (sim && deriva?.pico) v = muestra(sim.r, p) / (Math.max(...sim.r.valores) || 1) * deriva.pico;
   else if (h.relieve && !plan) v = muestra(h.relieve, p) / 1000 * h.relieve.maximo;
   const [la, lo] = resultado.lkp, cos = Math.cos(la * Math.PI / 180), millas = Math.hypot(p[0] - la, (p[1] - lo) * cos) * 60;
-  const textos = ["Centro" + (v == null ? "" : v > 1 ? " · en menos de 1 mn²" : ` · ${cifra(v * 100, v < 0.1 ? 1 : 0)} % por mn²`)];
+  const textos = ["Centro" + (v == null ? "" : v > 1 ? " · en menos de 1 mn²" : ` · ${densidad(v)} % por mn²`)];
   if (!resultado.hasta && millas >= 0.1) textos.push(`a ${cifra(millas, 1)} mn, al ${grados((Math.atan2((p[1] - lo) * cos, p[0] - la) * 180 / Math.PI + 360) % 360)} de la última posición`);
   return { lat: p[0], lon: p[1], textos };
 }
@@ -284,7 +296,7 @@ function fijo() {
   L.polygon(plan.zona.vertices, { color: "#b01226", weight: 2, dashArray: "8 6", fillColor: "#d6283b", fillOpacity: 0.3, interactive: false }).addTo(capaPlan);
   for (const u of plan.van) {
     L.polyline(u.ruta, { color: "#16222b", weight: 2, dashArray: "2 6", interactive: false }).addTo(capaPlan);
-    L.polygon(u.vertices, { color: "#16222b", weight: 2, fill: false }).bindTooltip(u.nombre, { sticky: true }).addTo(capaPlan);
+    L.polygon(u.vertices, { color: "#16222b", weight: 2, fill: false }).bindTooltip(nodo("span", u.nombre), { sticky: true }).addTo(capaPlan);
     L.polyline(u.puntos, { color: "#7a0d1b", weight: 1, dashArray: "4 4", interactive: false }).addTo(capaPlan);
   }
 }
@@ -436,7 +448,7 @@ function moverDeriva() {
   const h = (deriva.t - deriva.t0) / 36e5;
   $("#estado").textContent = `${h < 0 ? "−" : "+"}${cifra(Math.abs(h), 1)} h · ${hora(deriva.t)} UTC · deriva ${h < 0 ? "hacia atrás" : "hacia delante"}`;
   en3d ? pintar3d() : dibujarDeriva();
-  $("#estado").textContent += deriva?.pico > 1 ? " · concentrada en menos de 1 mn²" : ` · pico ${cifra((deriva?.pico ?? 0) * 100, 1)} % por mn²`;
+  $("#estado").textContent += deriva?.pico > 1 ? " · concentrada en menos de 1 mn²" : ` · pico ${densidad(deriva?.pico ?? 0)} % por mn²`;
 }
 /** La barra de tiempo sale con un despliegue o, sin él, para ver la deriva. */
 function verReloj() {

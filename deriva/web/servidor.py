@@ -24,6 +24,7 @@ from ..semaforo import sugerir, valorar
 from ..vigilancia import estado
 from .acciones import ruta as ruta_acciones
 from .informes import ruta as ruta_informes
+from .mapa import ruta as ruta_mapa
 from .plan import ruta
 from .reportes import ruta as ruta_reportes
 
@@ -195,6 +196,7 @@ app.include_router(ruta)
 app.include_router(ruta_informes)
 app.include_router(ruta_acciones)
 app.include_router(ruta_reportes)
+app.include_router(ruta_mapa)
 
 
 @app.get("/")

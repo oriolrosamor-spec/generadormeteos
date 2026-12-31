@@ -135,7 +135,7 @@ function Monte(lienzo) {
     g.beginPath(); g.arc(...punta, 4, 0, 7); g.fill();
     g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("N", o[0] + nx / l * 38, o[1] + ny / l * 38); g.textBaseline = "alphabetic";
     g.font = "13px system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = tinta;
-    g.fillText(sim?.nota ?? (sim ? "Campana: POD de una pasada según la distancia a la traza. La montaña se hunde según POC nueva = (1 − POD) × POC."
+    g.fillText(sim?.nota ?? (sim ? "Campana: POD de una pasada según la distancia a la traza. El área de probabilidades baja según POC nueva = (1 − POD) × POC."
       : "Arrastra para girar, rueda para acercar. La altura es relativa al máximo de este horizonte."), 12, caja.height - 14, caja.width - 24);
   }
 
@@ -202,6 +202,7 @@ function Monte(lienzo) {
   });
   new ResizeObserver(repintar).observe(lienzo);
   return {
+    acercar,
     pintar(h, lkp, visibles, sim, vectores) {
       datos = { vectores, r: sim?.r ?? h.relieve, sim, lkp, zonas: sim?.sinZonas ? [] : h.zonas.filter(z => z.capa !== "iamsar" && visibles.has(z.capa)) };
       repintar();

@@ -8,13 +8,61 @@
 <link rel="stylesheet" href="leaflet/leaflet.css">
 <link rel="stylesheet" href="estilo.css">
 </head>
-<body>
-<form id="caso" autocomplete="off" novalidate>
-  <h1><picture><source srcset="garbi_logo_blanco.svg" media="(prefers-color-scheme: dark)"><img src="garbi_logo.svg" alt="GARBÍ"></picture></h1>
+<body class="en-inicio sin-derecha">
+<header id="barra">
+  <h1><img src="garbi_logo_blanco.svg" alt="GARBÍ"></h1>
+  <nav aria-label="Menú">
+    <details class="menu"><summary>Archivo</summary><div>
+      <button type="button" data-menu="nuevo">Nuevo caso</button>
+      <button type="button" data-menu="abrir">Abrir caso…</button>
+      <button type="button" data-menu="guardar" data-pide="resultado">Guardar caso</button>
+      <button type="button" data-menu="gpx" data-pide="resultado">Bajar zonas en GPX</button>
+      <button type="button" data-menu="sru" data-pide="plan">Bajar SRUtxt</button>
+      <button type="button" data-menu="imprimir" data-pide="resultado">Imprimir</button>
+    </div></details>
+    <button type="button" data-menu="importar">Importar</button>
+    <button type="button" data-menu="guardar" data-pide="resultado">Guardar</button>
+    <button type="button" data-panel="unidades" aria-pressed="false">Unidades</button>
+    <button type="button" data-panel="capas" aria-pressed="true">Capas</button>
+    <button type="button" data-menu="informes" aria-pressed="false">Informes</button>
+    <button type="button" data-menu="ajustes" id="menu-ajustes" hidden>Ajustes</button>
+  </nav>
+  <b id="modo" hidden></b>
+  <p id="ahora"></p>
+  <input type="file" id="fichero-capa" accept=".shp,.shx,.dbf,.prj,.cpg,.zip,.kml,.kmz,.gpx" multiple hidden>
+  <input type="file" id="fichero-caso" accept=".garbi" hidden>
+</header>
+
+<section id="panel-capas" class="panel" aria-label="Capas">
+  <button type="button" id="volver-caso" class="principal" hidden>Volver al caso</button>
+  <h2>Datos oceanográficos</h2>
+  <div id="capas-mar"></div>
+  <small id="capas-mar-nota" hidden>Con un caso calculado, el mapa enseña el viento y la corriente de su hora.</small>
+  <details id="estado-datos">
+    <summary id="estado-resumen">Datos: comprobando…</summary>
+    <div id="estado-lista"></div>
+  </details>
+  <h2>Carta</h2>
+  <div id="capas-carta"></div>
+  <h2>Medios</h2>
+  <div id="capas-medios"></div>
+  <h2>Mis capas</h2>
+  <div id="capas-mias"></div>
+  <button type="button" id="importar" data-menu="importar">Importar SHP, KML, KMZ o GPX</button>
+  <p id="capas-error" role="alert" hidden></p>
+</section>
+
+<section id="panel-unidades" class="panel" aria-label="Unidades" hidden>
+  <h2>Unidades</h2>
+  <p>La lista se guarda en este navegador. Las que saldrán se marcan en el despliegue de cada caso.</p>
+</section>
+
+<form id="caso" hidden autocomplete="off" novalidate>
+  <div class="cabeza"><b id="modo-nota"></b><button type="button" data-panel="capas">Ver capas</button></div>
 
   <div class="campo">
     <label for="posicion">Última posición conocida</label>
-    <input id="posicion" name="posicion" placeholder="39 10.0 N 002 20.0 E" autofocus spellcheck="false" aria-describedby="posicion-nota">
+    <input id="posicion" name="posicion" placeholder="39 10.0 N 002 20.0 E" spellcheck="false" aria-describedby="posicion-nota">
     <small id="posicion-nota">Escríbela o pulsa en el mapa.</small>
   </div>
 
@@ -52,10 +100,6 @@
     <select id="fuentes"><option value="corriente">Combinar las corrientes</option><option value="todo">Combinar también los vientos</option><option value="nada">Una sola: AROME y SOCIB</option></select>
   </div>
 
-  <details id="estado-datos">
-    <summary id="estado-resumen">Datos: comprobando…</summary>
-    <div id="estado-lista"></div>
-  </details>
   <small id="nota-datos">Vacíos, se bajan solos. Si los escribes, valen para todo el caso.</small>
 
   <button id="calcular" type="submit">Calcular zonas</button>
@@ -106,8 +150,16 @@
   <div id="vista">
     <div id="mapa" aria-label="Mapa"></div>
     <canvas id="monte" tabindex="0" role="img" aria-label="Probabilidad en tres dimensiones. Flechas para girar, más y menos para acercar." hidden></canvas>
+    <div id="vistas" role="group" aria-label="Ir a">
+      <button type="button" data-vista="general">Baleares</button><button type="button" data-vista="zona" data-pide="resultado">Zona</button><button type="button" data-vista="unidades" data-pide="unidades">Unidades</button>
+    </div>
+    <div id="zoom3d" role="group" aria-label="Zoom en 3D" hidden><button type="button" aria-label="Acercar" data-por="1.25">+</button><button type="button" aria-label="Alejar" data-por="0.8">−</button></div>
     <button type="button" id="boton3d" aria-pressed="false" hidden>3D</button>
     <p id="lectura" hidden></p>
+    <div id="arranque">
+      <button type="button" data-modo="emergencia"><b>EMERGENCIA</b><span>Caso real</span></button>
+      <button type="button" data-modo="simulacion"><b>SIMULACIÓN</b><span>Prácticas, marcado como no operativo</span></button>
+    </div>
   </div>
   <div id="reloj" hidden>
     <button type="button" id="marcha" aria-label="Reproducir">▶</button>
@@ -134,8 +186,9 @@
     <div id="ambiente"></div>
     <div id="zonas"></div>
     <div id="avisos"></div>
-    <details id="fuentes-panel" open>
+    <details id="fuentes-panel">
       <summary>Calidad de viento y corriente</summary>
+      <div id="de-donde"></div>
       <div id="sugerencia"></div>
       <div id="calidad"></div>
       <p><small>El color es acierto comprobado con boyas reales: 60 de cada 100 veces o más (buena), de 40 a 59 (regular) o menos de 40 (mala). Acertar es fallar 0,3 nudos o menos en la corriente y 5 o menos en el viento, contando fuerza y dirección.</small></p>
@@ -144,17 +197,26 @@
       <summary>Unidades y despliegue</summary>
       <label>Zona a buscar<select id="plan-zona"></select></label>
       <label>Movilización (UTC)<input id="plan-aviso" type="datetime-local"></label>
-      <div id="flota"></div>
-      <div class="fila"><button type="button" id="unidad-nueva">Añadir unidad</button><button type="button" id="flota-inicial">Restaurar lista</button></div>
+      <details class="pliegue">
+        <summary id="flota-van">Elegir unidades</summary>
+        <div id="hueco-flota"><div id="flota-caja">
+        <div id="flota"></div>
+        <div class="fila"><button type="button" id="unidad-nueva">Añadir unidad</button><button type="button" id="flota-inicial">Restaurar lista</button></div>
+        </div></div>
+      </details>
+      <details class="pliegue">
+      <summary>Cobertura, visibilidad y ola</summary>
       <div class="dos"><label>Cobertura (C)<input id="plan-cobertura" inputmode="decimal" placeholder="1"></label>
       <label>Tripulación<select id="plan-fatiga"><option value="1">Descansada</option><option value="0.8">Fatigada</option></select></label></div>
       <label>Visibilidad, en mn<input id="plan-visibilidad" inputmode="decimal" placeholder="hasta el horizonte"></label>
       <label>Altura de ola, en m<input id="plan-ola" inputmode="decimal" placeholder="automática"></label>
+      </details>
       <button type="button" id="desplegar" class="principal">Desplegar unidades</button>
       <p id="plan-error" role="alert" hidden></p>
       <div id="plan-resultado"></div>
     </details>
-    <h3>Capas</h3>
+    <details id="capas-caso">
+    <summary>Capas y colores del caso</summary>
     <div id="capas"></div>
     <div id="ajuste-prob">
       <div id="escala"><span>Menos probable</span><i></i><span>Más</span></div>
@@ -165,6 +227,7 @@
         <button type="button" data-detalle="celdas" aria-pressed="false">Celdas con su POC</button>
       </div>
     </div>
+    </details>
   </div>
   <details id="diario">
     <summary>Registro de guardia e informes</summary>
@@ -190,5 +253,6 @@
 <script src="informes.js"></script>
 <script src="accion.js"></script>
 <script src="reporte.js"></script>
+<script src="inicio.js"></script>
 </body>
 </html>

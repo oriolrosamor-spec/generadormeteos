@@ -17,7 +17,7 @@ function marDelPlan(solo) {
 }
 /** Un canal o un coordinador de otro caso no puede colarse en este. */
 function accionNuevoCaso() {
-  Object.assign(accion, { nombre: "", simulacion: true, alturas: {}, campos: Object.fromEntries(CAMPOS_ACCION.filter(([k, , , fijo]) => fijo && accion.campos[k]).map(([k]) => [k, accion.campos[k]])) });
+  Object.assign(accion, { nombre: "", simulacion: modo !== "emergencia", alturas: {}, campos: Object.fromEntries(CAMPOS_ACCION.filter(([k, , , fijo]) => fijo && accion.campos[k]).map(([k]) => [k, accion.campos[k]])) });
 }
 
 function datosAccion(solo) {

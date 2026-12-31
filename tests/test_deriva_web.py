@@ -1,8 +1,12 @@
 """Pantalla del motor de deriva. python -m unittest tests.test_deriva_web"""
+import base64
 import importlib.util
+import io
 import sys
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
@@ -12,8 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 if any(importlib.util.find_spec(m) is None for m in ("opendrift", "fastapi", "httpx")):
     raise unittest.SkipTest("Faltan dependencias: pip install -r deriva/requirements.txt httpx")
 
+import numpy as np
 from fastapi.testclient import TestClient
 
+from deriva import datos
 from deriva.geo import leer_posicion
 from deriva.web.servidor import app
 
@@ -42,7 +48,7 @@ class Servidor(unittest.TestCase):
         self.web = TestClient(app)
 
     def test_paginas(self):
-        for ruta in ("/", "/app.js", "/estilo.css", "/leaflet/leaflet.js", "/api/objetos"):
+        for ruta in ("/", "/app.js", "/inicio.js", "/estilo.css", "/leaflet/leaflet.js", "/api/objetos"):
             self.assertEqual(self.web.get(ruta).status_code, 200, ruta)
         self.assertEqual(self.web.get("/", headers={"host": "otro.example"}).status_code, 400)
 
@@ -150,6 +156,84 @@ class Servidor(unittest.TestCase):
             self.assertEqual(len(raiz.findall("g:rte", ns)), 3)
             self.assertEqual(len(raiz.find("g:rte", ns).findall("g:rtept", ns)), 5)
 
+
+KML = """<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+<Placemark><name>Playa</name><Point><coordinates>2.5,39.5,0</coordinates></Point></Placemark>
+<Placemark><name>Zona</name><MultiGeometry><Polygon><outerBoundaryIs><LinearRing><coordinates>2,39 3,39 3,40 2,39</coordinates></LinearRing></outerBoundaryIs>
+</Polygon><LineString><coordinates>2,39 3,40</coordinates></LineString></MultiGeometry></Placemark></Document></kml>"""
+GPX = """<gpx><wpt lat="39.5" lon="2.5"><name>A</name></wpt><trk><trkseg><trkpt lat="39" lon="2"/><trkpt lat="40" lon="3"/></trkseg></trk></gpx>"""
+
+
+def _zip(**ficheros):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        for nombre, datos in ficheros.items():
+            z.writestr(nombre.replace("__", "."), datos)
+    return b.getvalue()
+
+
+class CapasDelUsuario(unittest.TestCase):
+    def pedir(self, *archivos):
+        return TestClient(app).post("/api/importar", json={"archivos": [
+            {"nombre": n, "datos": base64.b64encode(d if isinstance(d, bytes) else d.encode()).decode()} for n, d in archivos]})
+
+    def test_kml_kmz_y_gpx(self):
+        capas = self.pedir(("zonas.kml", KML), ("playas.kmz", _zip(doc__kml=KML)), ("ruta.gpx", GPX)).json()["capas"]
+        self.assertEqual([c["nombre"] for c in capas], ["zonas.kml", "playas.kml", "ruta.gpx"])
+        punto, zona = capas[0]["geojson"]["features"]
+        self.assertEqual((punto["properties"]["nombre"], punto["geometry"]["coordinates"]), ("Playa", [2.5, 39.5]))
+        self.assertEqual([g["type"] for g in zona["geometry"]["geometries"]], ["Polygon", "LineString"])
+        self.assertEqual(capas[2]["geojson"]["features"][1]["geometry"]["coordinates"], [[2, 39], [3, 40]])
+
+    def test_shp_en_utm_sale_en_latitud_y_longitud(self):
+        import geopandas
+        from shapely.geometry import Point
+        with tempfile.TemporaryDirectory() as d:
+            geopandas.GeoDataFrame({"NOMBRE": ["Dique"]}, geometry=[Point(2.6, 39.5)], crs=4326).to_crs(25831).to_file(Path(d) / "x.shp")
+            partes = [(f.name, f.read_bytes()) for f in Path(d).iterdir()]
+        (capa,) = self.pedir(*partes).json()["capas"]
+        rasgo = capa["geojson"]["features"][0]
+        self.assertEqual(rasgo["properties"]["nombre"], "Dique")
+        for sale, entra in zip(rasgo["geometry"]["coordinates"], (2.6, 39.5)):
+            self.assertAlmostEqual(sale, entra, 6)
+        sin_prj = self.pedir(*(p for p in partes if not p[0].endswith(".prj")))
+        self.assertIn("latitud y longitud", sin_prj.json()["error"])  # son metros: no se cuelan como grados
+        self.assertIn(".shx", self.pedir(*(p for p in partes if p[0].endswith(".shp"))).json()["error"])
+
+    def test_lo_que_no_vale_se_dice(self):
+        for nombre, datos, texto in (("a.txt", "x", "solo se admiten"), ("a.kml", "<kml", "leer"), ("a.kmz", "x", "abrir"), ("a.zip", _zip(b__txt="x"), "ning"),
+                                     ("a.kml", KML.replace("2.5,39.5", "2.5,x"), "números"), ("a.kml", KML.replace("39.5", "395"), "latitud"),
+                                     ("a.kml", "<!DOCTYPE k [<!ENTITY a 'b'>]><kml>&a;</kml>", "admite"), ("a.kml", "<kml/>", "no tiene")):
+            r = self.pedir((nombre, datos))
+            self.assertEqual(r.status_code, 422, nombre)
+            self.assertIn(texto, r.json()["error"])
+
+
+class CapasDeAhora(unittest.TestCase):
+    def setUp(self):
+        self.web = TestClient(app)
+        datos._memoria.clear()
+
+    def campo(self, u, nombre="Modelo"):
+        ahora = datos._ahora().replace(minute=0, second=0, microsecond=0)
+        lats, lons = np.arange(37, 42.1, 1), np.arange(0, 5.1, 1)
+        z = np.full((2, len(lats), len(lons)), float(u))
+        return datos.Campo(nombre, ahora, (ahora, ahora + datos.HORA), lats, lons, z, z * 0)
+
+    def test_la_corriente_es_la_media_de_lo_que_conteste(self):
+        with mock.patch.object(datos, "descargar_wmop", return_value=self.campo(1)), mock.patch.object(datos, "descargar_medsea", side_effect=OSError), \
+                mock.patch.object(datos, "descargar", return_value=self.campo(3, "SMOC")):
+            d = self.web.get("/api/mapa/corriente").json()
+        self.assertTrue(d["puntos"] and all(p[2:] == [2, 0] for p in d["puntos"]))
+        self.assertFalse(any(abs(la - 39.625) < .01 and abs(lo - 3) < .01 for la, lo, *_ in d["puntos"]))  # el centro de Mallorca es tierra
+        self.assertIn("SMOC", d["nombre"])
+
+    def test_sin_datos_lo_dice_y_vuelve_a_intentarlo(self):
+        with mock.patch.object(datos, "descargar", side_effect=OSError) as bajar:
+            for _ in range(2):
+                self.assertEqual(self.web.get("/api/mapa/viento").status_code, 503)
+        self.assertEqual(bajar.call_count, 6)  # los tres modelos, las dos veces
+        self.assertEqual(self.web.get("/api/mapa/nada").status_code, 404)
 
 if __name__ == "__main__":
     unittest.main()

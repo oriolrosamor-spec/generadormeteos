@@ -8,6 +8,7 @@ fsspec
 requests
 scipy
 # Pantalla (python -m deriva.web)
+geopandas>=1,<2
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
 # Informes en PDF
