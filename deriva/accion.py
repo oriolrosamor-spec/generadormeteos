@@ -43,6 +43,9 @@ class Caso:
     hasta: tuple | None = None     # si es una derrota: final y hora de la última noticia
     ultima: datetime | None = None
     frio: object = None            # supervivencia.Frio, si es persona en el agua
+    version: int = 1
+    actualizado: datetime | None = None
+    cambios: tuple = ()            # respecto a la versión anterior
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,8 @@ class Unidad:
     sol: tuple = ()                # (altura, azimut) a media búsqueda
     tiempo: tuple = ()             # (hora, viento desde, kt, corriente hacia, kt)
     deriva: tuple | None = None    # (mn, hacia) del centro de la probabilidad mientras busca
+    en_curso: bool = False         # ya estaba fuera de base al actualizar: la primera hora es la del cambio de zona
+    cambios: tuple = ()
 
     def __post_init__(self):
         if self.tipo not in TIPOS:
@@ -176,9 +181,9 @@ def _fichas(cuatro):
     return _tabla([fila], anchos, estilo)
 
 
-def _ojo(lineas):
+def _ojo(lineas, titulo="OJO"):
     from reportlab.lib.colors import HexColor
-    return _tabla([["", [_p("OJO", 8.4, 12, "#b4470b", "Inter-Bold"), *[_p("›  " + x, 8.2, 11, leftIndent=9, firstLineIndent=-9) for x in lineas]]]], [4, ANCHO - 4],
+    return _tabla([["", [_p(titulo, 8.4, 12, "#b4470b", "Inter-Bold"), *[_p("›  " + x, 8.2, 11, leftIndent=9, firstLineIndent=-9) for x in lineas]]]], [4, ANCHO - 4],
                   [("BACKGROUND", (0, 0), (0, 0), HexColor(NARANJA)), ("BACKGROUND", (1, 0), (1, 0), HexColor("#f1f3f9"))])
 
 
@@ -595,6 +600,18 @@ def _donde(caso):
     return donde
 
 
+def _v(caso):
+    return f" · versión {caso.version}" if caso.version > 1 else ""
+
+
+def _version(caso, cambios):
+    """Arriba del todo, para que nadie siga la hoja vieja."""
+    if caso.version < 2:
+        return []
+    from reportlab.platypus import Spacer
+    return [Spacer(1, 7), _ojo(cambios or ("Sin cambios para esta unidad",), f"VERSIÓN {caso.version}, DE LAS {_hl(caso.actualizado)}. SUSTITUYE A LA {caso.version - 1}. QUÉ CAMBIA:")]
+
+
 def _general(caso, unidades):
     from reportlab.lib.colors import HexColor
     from reportlab.platypus import Spacer
@@ -603,7 +620,7 @@ def _general(caso, unidades):
     donde = _donde(caso)
     inicio = ("Inicio de la derrota", "Start of track") if caso.hasta else ("Última posición", "Last known position")
     partes = [_fichas([(f"{local(caso.inicio):%H:%M}", *inicio), (f"{local(caso.aviso):%H:%M}", "Movilización", "Alert"),
-                       (f"{local(min(u.horas[1] for u in unidades)):%H:%M}", "Primera en zona", "First on scene"), (_pct(caso.pos), "POS prevista", "Planned POS")]),
+                       (f"{local(min(u.horas[1] for u in unidades)):%H:%M}", "Primera en zona", "First on scene"), (_pct(caso.pos), "POS prevista", "Planned POS")]), *_version(caso, caso.cambios),
               _titulo(1, "Situación", "Situation", NAVY),
               _datos([("Objeto de búsqueda", caso.objeto), ("Descripción", f("descripcion")), *donde,
                       ("Sol en la zona", _sol(caso)), ("Mar y visibilidad", f("mar"))], NAVY, parte=0.26),
@@ -614,7 +631,7 @@ def _general(caso, unidades):
     partes += [_par(_mapa(290, 178, caso, unidades), derecha, 290),
                _titulo(3, "Unidades y horarios", "Units and timings", NAVY)]
     cab = [_p(x, 6.8, None, "#ffffff", "Inter-Bold") for x in ("N.º", "UNIDAD", "ANTELACIÓN", "SALE", "ENTRA", "DEJA ZONA", "BASE", "POD", "POS")]
-    filas = [[_p(i + 1, 9, None, "#ffffff", "Inter-Bold"), _p(u.nombre, 8.4, None, TIPO[u.tipo][0][0], "Inter-Bold"), _p(_horas(max((u.horas[0] - caso.aviso) / HORA, 0))),
+    filas = [[_p(i + 1, 9, None, "#ffffff", "Inter-Bold"), _p(u.nombre, 8.4, None, TIPO[u.tipo][0][0], "Inter-Bold"), _p("En curso" if u.en_curso else _horas(max((u.horas[0] - caso.aviso) / HORA, 0))),
               *[_p(f"{local(t):%H:%M}") for t in u.horas], _p(_pct(u.pod)), _p(_pct(u.pos))] for i, u in enumerate(unidades)]
     partes += [_tabla([cab, *filas], [ANCHO * a for a in (0.06, 0.26, 0.13, 0.09, 0.09, 0.11, 0.08, 0.09, 0.09)],
                       [("BACKGROUND", (0, 0), (-1, 0), HexColor(NAVY[0])), ("LINEBELOW", (0, 1), (-1, -1), 0.5, HexColor(LINEA)), ("VALIGN", (0, 1), (-1, -1), "MIDDLE"),
@@ -627,7 +644,7 @@ def _general(caso, unidades):
                              ("Separación aérea", f("separacion"))], NAVY, media, 0.38)], media)]
     if caso.frio:
         partes += supervivencia(6, caso.frio)
-    return {"color": NAVY, "tipo": None, "antetitulo": "Caso SAR", "titulo": "SAR Action", "ingles": "Search action plan",
+    return {"color": NAVY, "tipo": None, "antetitulo": "Caso SAR" + _v(caso), "titulo": "SAR Action", "ingles": "Search action plan",
             "lema": f"{caso.objeto} · {len(unidades)} {'unidades' if len(unidades) > 1 else 'unidad'}", "partes": partes}
 
 
@@ -642,7 +659,7 @@ def _de_unidad(caso, u, unidades):
                      ("Rumbos", f"{_grados(r)} / {_grados(r + 180)} verdadero\nEl primero, al {_grados(r)}"), ("Separación", f"{_fino(u.separacion_mn)} mn"), ("Velocidad", f"{_n(u.busqueda_kt, 0)} kt")]
     if u.aerea:
         instrucciones.append(("Altura", altura or f"{FALTA} (cálculo: {_n(u.altura_m, 0)} m)"))
-    partes = [_fichas([(f"{local(t):%H:%M}", a, b) for t, a, b in zip(u.horas, ("Sale de base", "Entra en zona", "Deja la zona", "En base"), ("Departure", "On scene", "Off scene", "Back at base"))]),
+    partes = [_fichas([(f"{local(t):%H:%M}", a, b) for t, a, b in zip(u.horas, ("Cambia de zona" if u.en_curso else "Sale de base", "Entra en zona", "Deja la zona", "En base"), ("Diverted" if u.en_curso else "Departure", "On scene", "Off scene", "Back at base"))]), *_version(caso, u.cambios),
               _titulo(1, "Entrada y traza", "Entry point and search pattern", color),
               _par(_mapa(290, 172, caso, unidades, u), _datos(instrucciones, color, ANCHO - 300, 0.4), 290)]
     avisos = list(u.avisos)
@@ -661,7 +678,7 @@ def _de_unidad(caso, u, unidades):
                     [_titulo(5, "Comunicaciones", "Communications", color, media),
                      _datos([("Canal de trabajo", f("canal")), ("Alternativo", f("canal2")), ("En el lugar (OSC)", f("osc")), ("Partes", f("partes")), ("Otras en zona", otras)], color, media, 0.38)], media),
                Spacer(1, 7), _par(_tarjeta("Si hay hallazgo", "IF SOMETHING IS SIGHTED", f("hallazgo"), color, media), _tarjeta("Al dejar la zona", "BEFORE LEAVING THE AREA", f("al_salir"), color, media), media)]
-    return {"color": color, "tipo": u.tipo, "antetitulo": f"Plan de acción · {TIPOS[u.tipo]}", "titulo": u.nombre, "ingles": f"Action plan · {ingles}",
+    return {"color": color, "tipo": u.tipo, "antetitulo": f"Plan de acción · {TIPOS[u.tipo]}{_v(caso)}", "titulo": u.nombre, "ingles": f"Action plan · {ingles}",
             "lema": f"Buscar: {caso.objeto}. Base {u.base}." if u.base else f"Buscar: {caso.objeto}.", "partes": partes}
 
 
@@ -688,9 +705,11 @@ def sar_action(caso, unidades, ahora, solo=None):
     """El PDF completo; con `solo` (nombre de unidad), únicamente su hoja."""
     if not unidades:
         raise ValueError("No hay ninguna unidad desplegada")
+    if caso.version > 1 and caso.actualizado is None:
+        raise ValueError("Falta la hora de la actualización")
     unidades = sorted(unidades, key=lambda u: (u.horas[1], u.nombre))
     if solo is not None and solo not in [u.nombre for u in unidades]:
         raise ValueError(f"{solo} no está en el despliegue")
     _fuentes()
     hojas = ([] if solo else [_general(caso, unidades)]) + [_de_unidad(caso, u, unidades) for u in unidades if solo in (None, u.nombre)]
-    return _componer(hojas, caso, np.mean(caso.zona["vertices"], axis=0), ahora, f"SAR Action · {caso.nombre}")
+    return _componer(hojas, caso, np.mean(caso.zona["vertices"], axis=0), ahora, f"SAR Action · {caso.nombre}{_v(caso)}")

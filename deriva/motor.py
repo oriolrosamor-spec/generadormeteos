@@ -6,6 +6,7 @@ import numpy as np
 
 from . import iamsar, montecarlo
 from .areas import Relieve, Zona, cresta, mapa_probabilidad, rectangulo_de_particulas, relieve
+from .buscado import pesca
 from .caso import Conjunto, combinaciones, flujo
 from .geo import rumbo, texto_posicion
 from .unidades import distancia
@@ -40,6 +41,7 @@ class Resultado:
     avisos: list
     nacimiento: list = field(default_factory=list)  # [(instante, Relieve)] mientras se van soltando
     pista: list = field(default_factory=list)       # [(instante, lat, lon, dispersión en lat, en lon)] de la nube
+    nube: object = None                             # `buscado.Nube`, hacia delante y con Monte Carlo
 
     def geojson(self):
         """Capas listas para el mapa. Las coordenadas van en orden longitud, latitud."""
@@ -166,26 +168,37 @@ def _describir(z):
             f" · eje {z.eje:03.0f}° · {z.area_mn2:.0f} mn²{poc}")
 
 
-def calcular(caso):
+def calcular(caso, pasadas=()):
+    """`pasadas`: lo ya buscado sin éxito (`buscado.Pasada`). Las zonas y el mapa salen de lo que queda."""
     a = caso.ajustes
+    if pasadas and (a.hacia_atras or "montecarlo" not in a.metodos):
+        raise ValueError("Para descontar lo ya buscado hace falta el cálculo hacia delante con Monte Carlo")
     avisos = _avisos(caso)
     horizontes = [Horizonte(h, caso.instante(h)) for h in a.horizontes_h]
-    nacer, pista = [], []
-    nubes = montecarlo.calcular(caso, nacer, pista) if "montecarlo" in a.metodos else {}
+    nacer, pista, nube = [], [], []
+    nubes = montecarlo.calcular(caso, nacer, pista, nube, pasadas) if "montecarlo" in a.metodos else {}
     if nubes:
         combos, cual = combinaciones(caso), montecarlo.reparto(caso)
+        pesos = nube[0].pesos(pasadas) if pasadas else None
+        if pasadas:
+            suyas = {obj: pesca(pesos[k]) for obj, k in nube[0].grupos.items()}
+            todas = pesca(np.concatenate([pesos[k] for k in nube[0].grupos.values()]))
         for h in horizontes:
+            juntas = [np.concatenate(c) for c in zip(*nubes[h.horas].values())]
+            de = np.concatenate([cual[objeto] for objeto in nubes[h.horas]])
+            if pasadas:
+                nubes[h.horas] = {obj: tuple(c[suyas[obj]] for c in n) for obj, n in nubes[h.horas].items()}
+                juntas, de = [c[todas] for c in juntas], de[todas]
             for objeto, (lat, lon, _) in nubes[h.horas].items():
                 h.por_objeto[objeto] = tuple(rectangulo_de_particulas(lat, lon, p)
                                              for p in (a.poc_prioritaria, a.poc_amplia))
-            lat, lon, varada = (np.concatenate(c) for c in zip(*nubes[h.horas].values()))
+            lat, lon, varada = juntas
             h.prioritaria = rectangulo_de_particulas(lat, lon, a.poc_prioritaria)
             h.amplia = rectangulo_de_particulas(lat, lon, a.poc_amplia)
             h.celdas = mapa_probabilidad(lat, lon)
             h.relieve = relieve(lat, lon)
             h.varadas = float(varada.mean())
             if len(combos) > 1:
-                de = np.concatenate([cual[objeto] for objeto in nubes[h.horas]])
                 h.combinaciones = [(nombre, peso, float(np.median(lat[de == k])), float(np.median(lon[de == k])))
                                    for k, (nombre, peso, _) in enumerate(combos) if (de == k).any()]
         for nombre, campo in (("viento", caso.viento), ("corriente", caso.corriente)):
@@ -216,7 +229,7 @@ def calcular(caso):
     if flojos:
         avisos.append(f"El área IAMSAR contiene menos del 50 % de las partículas (desde {min(flojos):g} h): "
                       "con estos datos se queda pequeña; subir el error de deriva o usar la zona Monte Carlo")
-    return Resultado(caso, horizontes, avisos, [(m[0], r) for m, r in zip(nacer, cresta([m[1:] for m in nacer]))] if nacer else [], pista)
+    return Resultado(caso, horizontes, avisos, [(m[0], r) for m, r in zip(nacer, cresta([m[1:] for m in nacer]))] if nacer else [], pista, nube[0] if nube else None)
 
 
 def _avisos(caso):

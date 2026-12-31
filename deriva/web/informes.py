@@ -43,6 +43,8 @@ class Registro(BaseModel):
     avisos: list[str] = []
     vertices: list[tuple[float, float]] = []
     puntos: list[tuple[float, float]] = Field([], max_length=5000)
+    viene: bool = False
+    sigue: bool = False
 
     def salida(self):
         plan = self.plan.tupla()

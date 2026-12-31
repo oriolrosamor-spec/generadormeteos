@@ -36,11 +36,12 @@ function datosAccion(solo) {
     const a = nubeEn(u.t0), b = nubeEn(u.t1), y = a && (b[0] - a[0]) * 60, x = a && (b[1] - a[1]) * 60 * Math.cos(a[0] * Math.PI / 180);
     const { nombre, tipo, base, altura_m, puntos, vertices, busqueda_kt, separacion, barrido, cobertura, area, poc, pod, pos, avisos } = u;
     return { nombre, tipo, base, altura_m, puntos, vertices, busqueda_kt, separacion, barrido, cobertura, area, poc, pod, pos, avisos, tiempo, sol: u.sol[1].slice(1),
-      horas: { salida: iso(u.salida), entrada: iso(u.entrada), fin: iso(u.fin), regreso: iso(u.regreso) }, deriva: a && u.t1 <= fin ? [Math.hypot(x, y), aRumbo([x, y])] : null };
+      en_curso: !!u.en_curso, cambios: u.cambios ?? [], horas: { salida: iso(u.salida), entrada: iso(u.entrada), fin: iso(u.fin), regreso: iso(u.regreso) }, deriva: a && u.t1 <= fin ? [Math.hypot(x, y), aRumbo([x, y])] : null };
   });
   return { caso: accion.nombre.trim() || "Caso " + hora(resultado.caso.inicio), objetos: resultado.objetos, lkp: resultado.lkp, hasta: resultado.hasta, inicio: resultado.caso.inicio,
     ultima: resultado.caso.ultima, aviso: plan.aviso, instante: h.instante, zona: { nombre: `${z.nombre} ${h.etiqueta}`, vertices: z.vertices, largo: z.largo, ancho: z.ancho, eje: z.eje, area: plan.zona_area },
-    unidades, poc: Math.min(plan.poc, 1), pos: Math.min(plan.pos, 1), campos: { ...accion.campos, mar: accion.campos.mar || marDelPlan(solo), alturas: accion.alturas }, simulacion: accion.simulacion, solo, frio: frioDe(plan.horizonte) };
+    unidades, poc: Math.min(plan.poc, 1), pos: Math.min(plan.pos, 1), campos: { ...accion.campos, mar: accion.campos.mar || marDelPlan(solo), alturas: accion.alturas }, simulacion: accion.simulacion, solo, frio: frioDe(plan.horizonte),
+    version: plan.version ?? 1, actualizado: plan.actualizado ?? null, cambios: plan.cambios ?? [] };
 }
 
 function botonAccion(texto, u) {
@@ -48,7 +49,7 @@ function botonAccion(texto, u) {
   b.onclick = async () => {
     const fallo = t => { const f = $(".hojas .fallo"); f.textContent = t || ""; f.hidden = !t; if (t) f.scrollIntoView({ block: "center" }); };
     b.disabled = true; fallo();
-    try { await frioListo; await bajarPdf("accion", datosAccion(u?.nombre ?? null), `${accion.simulacion ? "SIMULACION_" : ""}${u ? "Plan_accion_" + u.nombre : "SAR_Action"}_${plan.van[0].salida.slice(0, 10)}`); }
+    try { await frioListo; await bajarPdf("accion", datosAccion(u?.nombre ?? null), `${accion.simulacion ? "SIMULACION_" : ""}${u ? "Plan_accion_" + u.nombre : "SAR_Action"}_${plan.van[0].salida.slice(0, 10)}${plan.version > 1 ? "_v" + plan.version : ""}`); }
     catch (x) { fallo(x.message); } finally { b.disabled = false; }
   };
   return b;

@@ -84,6 +84,14 @@ class Cuentas(unittest.TestCase):
         self.assertAlmostEqual(uno[4], 2 * 0.5 * pod(1))
         self.assertIsNone(dos[4])
 
+    def test_cambiar_de_zona_en_vuelo_no_es_otra_salida(self):
+        a = replace(S, real=(h(12.5), h(13), h(14), h(14)), hecho=0.5, sigue=True)
+        b = replace(S, despliegue="2", real=(h(14), h(14.1), h(15), h(15.5)), viene=True)
+        t = resumen([a, b], ventanas(date(2026, 12, 30))[3], h(23))["total"]
+        self.assertEqual((t["salidas"], t["unidades"]), (1, 1))
+        self.assertAlmostEqual(t["fuera_h"], 3)
+        self.assertEqual(a.estado(h(23)), "cambió de zona")
+
     def test_horas_imposibles(self):
         with self.assertRaisesRegex(ValueError, "orden"):
             replace(S, real=(h(13), h(12), None, None))

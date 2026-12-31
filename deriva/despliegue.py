@@ -2,7 +2,7 @@
 
 W = Wu·fw·ff·fv;  Z = V·T·W con T = 85 % del tiempo en zona;  C = Z/A = W/S;  POS = POC·POD  (Manual SAR II, cap. 4).
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from math import erf, exp, pi, sqrt
 
@@ -27,6 +27,12 @@ class Encargo:
     entrada: object = None        # UTC
     horas: float | None = None    # en zona
     barrido_mn: float | None = None  # Wu, sin corregir
+    # Al actualizar un plan:
+    listo: object = None          # lo antes que puede salir; si falta, el aviso más el alistamiento
+    no_antes: object = None       # entrada que ya tenía, si llega a tiempo
+    posicion: tuple | None = None # si ya está fuera de base
+    restan_h: float | None = None # autonomía que le queda, contando la vuelta
+    hasta: object = None          # cuándo tenía que dejar la zona
 
 
 @dataclass
@@ -34,6 +40,8 @@ class Busqueda:
     unidad: object
     aviso: str = ""               # si no puede ir, por qué
     ruta: list = field(default_factory=list)
+    vuelta: list = field(default_factory=list)     # hasta la base, si no es la ida al revés
+    en_curso: bool = False        # ya estaba fuera de base: `salida` es cuando cambia de zona
     millas: float = 0
     transito_h: float = 0
     llegada: object = None        # lo antes que puede estar
@@ -70,7 +78,7 @@ class Busqueda:
                 salida.append((t0 + (t1 - t0) * (hecho / total), float(p[0]), float(p[1]), fase))
             return salida
         return (reparte(self.ruta, self.salida, self.entrada, "ida") + reparte(self.puntos, self.entrada, self.fin, "busca")
-                + reparte([self.puntos[-1], *self.ruta[::-1]], self.fin, self.regreso, "vuelta"))
+                + reparte([self.puntos[-1], *(self.vuelta or self.ruta[::-1])], self.fin, self.regreso, "vuelta"))
 
 
 def pod(cobertura, ideal=True):
@@ -179,24 +187,33 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
     if not encargos:
         raise ValueError("Elige al menos una unidad")
     centro, busquedas = (zona.lat, zona.lon), []
-    for e, viaje in zip(encargos, llegadas([e.unidad for e in encargos], centro)):
+    fuera = [e for e in encargos if e.posicion]
+    viajes = llegadas([replace(e.unidad, lat=e.posicion[0], lon=e.posicion[1]) if e.posicion else e.unidad for e in encargos], centro)
+    vueltas = dict(zip(map(id, fuera), llegadas([e.unidad for e in fuera], centro)))
+    for e, viaje in zip(encargos, viajes):
         u, b = e.unidad, Busqueda(e.unidad)
         busquedas.append(b)
-        if viaje is None:
+        volver = vueltas[id(e)] if e.posicion else viaje
+        if viaje is None or volver is None:
             b.aviso = "no hay paso por mar hasta la zona"
             continue
         b.ruta, b.millas, b.transito_h = viaje
-        b.llegada = aviso + timedelta(hours=u.alistamiento_min / 60 + b.transito_h)
-        disponible = u.autonomia_h - 2 * b.transito_h
-        pedido = e.horas or HORAS_EN_ZONA
+        b.en_curso, vuelta_h = e.posicion is not None, volver[2]
+        b.vuelta = volver[0][::-1][1:] if b.en_curso else []
+        b.llegada = (e.listo or aviso + timedelta(minutes=u.alistamiento_min)) + timedelta(hours=b.transito_h)
+        disponible = (u.autonomia_h if e.restan_h is None else e.restan_h) - b.transito_h - vuelta_h
+        pedido = (e.hasta - b.llegada) / timedelta(hours=1) if e.hasta else e.horas or HORAS_EN_ZONA
+        if pedido < 0.25:
+            b.aviso = f"llega a la zona nueva a las {b.llegada:%H:%M} UTC y tenía que dejarla a las {e.hasta:%H:%M}: que siga con su plan, o dale más tiempo"
+            continue
         horas = min(pedido, disponible)
         if horas < 0.25:
-            b.aviso = f"no le queda autonomía para buscar: {2 * b.transito_h:.1f} h de ida y vuelta".replace(".", ",")
+            b.aviso = f"no le queda autonomía para buscar: {b.transito_h + vuelta_h:.1f} h de ida y vuelta".replace(".", ",")
             continue
-        if e.horas and horas < pedido:
+        if (e.horas or e.hasta) and horas < pedido:
             b.avisos.append(f"Solo puede estar {horas:.1f} h en zona por autonomía".replace(".", ","))
         # Centrada en la hora del horizonte, que es cuando la zona vale; nunca antes de poder llegar.
-        b.entrada = e.entrada or max(b.llegada, instante - timedelta(hours=horas / 2))
+        b.entrada = e.entrada or (b.llegada if b.en_curso else max(b.llegada, e.no_antes or instante - timedelta(hours=horas / 2)))
         if b.entrada < b.llegada:
             b.aviso = f"no llega antes de las {b.llegada:%H:%M} UTC"
             continue
@@ -219,7 +236,7 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         b.factores = fw, fatiga, fv
         b.barrido_mn = wu * fw * fatiga * fv
         b.salida, b.fin = b.entrada - timedelta(hours=b.transito_h), fin
-        b.regreso = b.fin + timedelta(hours=b.transito_h)
+        b.regreso = b.fin + timedelta(hours=vuelta_h)
         b.esfuerzo_mn2 = u.busqueda_kt * UTIL * horas * b.barrido_mn
         desfase = abs((b.entrada + (b.fin - b.entrada) / 2 - instante).total_seconds()) / 3600
         if desfase > 3:
@@ -239,7 +256,7 @@ def _repartir(activas, zona, cobertura):
     escala = min(sqrt(total / cobertura / zona.area_mn2), 1)
     largo, ancho = zona.largo_mn * escala, zona.ancho_mn * escala
     # Cada una, el lado que le pilla más cerca: así las derrotas no se cruzan.
-    activas.sort(key=lambda b: float(girar(*a_plano(b.unidad.lat, b.unidad.lon, zona.lat, zona.lon), zona.eje)[0]))
+    activas.sort(key=lambda b: float(girar(*a_plano(*b.ruta[0], zona.lat, zona.lon), zona.eje)[0]))
     desde = -largo / 2
     for b in activas:
         trozo = largo * b.esfuerzo_mn2 / total

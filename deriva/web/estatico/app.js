@@ -279,7 +279,7 @@ form.addEventListener("submit", async e => {
     const d = await r.json().catch(() => ({}));
     if (deCaso === numeroCaso) {  // si no, ya se ha empezado otro caso
       if (!r.ok) throw Error(d.error || "El cálculo ha fallado. Revisa los datos y prueba otra vez.");
-      resultado = d; guardado = false;
+      resultado = d; resultado.pedido = caso; guardado = false;
       planNuevoCaso();
       // Con salida cada pocos minutos interesa el final: desde ahí la barra recorre todos los pasos.
       elegido = d.horizontes.length > 10 ? d.horizontes.length - 1 : Math.min(elegido, d.horizontes.length - 1);

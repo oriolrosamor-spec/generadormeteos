@@ -120,7 +120,8 @@ def _sucesos(r, ahora):
     for i, b in enumerate(r.busquedas, 1):
         lista.append((b.aviso, f"Movilización para la búsqueda {i}"))
         for s in b.salidas:
-            lista += [(t, f"{s.unidad}: {que}") for t, que in zip(s.real, ("sale de base", "entra en zona", "deja la zona", "en base")) if t]
+            lista += [(t, f"{s.unidad}: {que}") for t, que in zip(s.real, (None if s.viene else "sale de base", "entra en zona", "cambia de zona, por actualización del plan" if s.sigue else "deja la zona",
+                                                                              None if s.sigue else "en base")) if t and que]
     return sorted((x for x in lista if x[0] <= ahora), key=lambda x: x[0])
 
 

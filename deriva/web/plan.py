@@ -119,17 +119,21 @@ def desplegar_plan(p: Plan):
         relieve = Relieve(d.sur, d.norte, d.oeste, d.este, 0,
                           np.array(d.valores, float).reshape(d.filas, d.columnas) / 1000 * d.maximo)
     claves = _claves(p.objetos)
-    persona = bool(claves) and all(c.startswith("PIW") for c in claves)
     encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn) for m in p.unidades]
     if any((e.horas is not None and e.horas <= 0) or (e.barrido_mn is not None and e.barrido_mn <= 0) for e in encargos):
         raise ValueError("Las horas en zona y el ancho de barrido tienen que ser mayores que cero")
-    instante = _utc(p.instante)
+    return repartir(p, encargos, zona, relieve, _utc(p.instante), claves, _cabecera(p, claves))[0]
+
+
+def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
+    """(lo que ve la pantalla, [Busqueda]). `p`: aviso, viento, cobertura, fatiga, ola y visibilidad."""
+    persona = bool(claves) and all(c.startswith("PIW") for c in claves)
     if p.ola_m is not None and not 0 <= p.ola_m <= 20:
         raise ValueError("La altura de ola tiene que estar entre 0 y 20 m")
-    ola = Automatico(z.lat, z.lon) if p.ola_m is None else lambda *_: p.ola_m
+    ola = Automatico(zona.lat, zona.lon) if p.ola_m is None else lambda *_: p.ola_m
     if p.visibilidad_mn is not None and not 0 < p.visibilidad_mn <= 50:
         raise ValueError("La visibilidad tiene que estar entre 0 y 50 mn")
-    cielo = Automatica(z.lat, z.lon) if p.visibilidad_mn is None else lambda *_: Cielo(p.visibilidad_mn, "puesta a mano")
+    cielo = Automatica(zona.lat, zona.lon) if p.visibilidad_mn is None else lambda *_: Cielo(p.visibilidad_mn, "puesta a mano")
     b = desplegar(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, persona,
                   any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola, cielo=cielo)
     hechas = [x for x in b if not x.aviso]
@@ -137,7 +141,7 @@ def desplegar_plan(p: Plan):
             "area": sum(x.zona.area_mn2 for x in hechas), "zona_area": zona.area_mn2,
             "poc": sum(x.poc for x in hechas), "pos": sum(x.pos for x in hechas),
             "queda": None if zona.poc is None else max(zona.poc - sum(x.pos for x in hechas), 0),
-            "srutxt": srutxt(_cabecera(p, claves), zona, instante, b) if hechas else None}
+            "srutxt": srutxt(cabecera, zona, instante, b) if hechas else None}, b
 
 
 def _ola(ola, hechas):
@@ -156,7 +160,7 @@ def _ola(ola, hechas):
 
 def _busqueda(b):
     u = b.unidad
-    comun = {"nombre": u.nombre, "tipo": u.tipo, "aerea": u.aerea, "base": u.base, "altura_m": u.altura_m, "error": b.aviso, "avisos": b.avisos, "llegada": _iso(b.llegada)}
+    comun = {"nombre": u.nombre, "tipo": u.tipo, "aerea": u.aerea, "en_curso": b.en_curso, "base": u.base, "altura_m": u.altura_m, "error": b.aviso, "avisos": b.avisos, "llegada": _iso(b.llegada)}
     if b.aviso:
         return comun
     return {**comun, "salida": _iso(b.salida), "entrada": _iso(b.entrada), "fin": _iso(b.fin), "regreso": _iso(b.regreso),

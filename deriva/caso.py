@@ -185,6 +185,12 @@ class Ajustes:
         return FACTORES_SEGURIDAD[min(self.num_busqueda, len(FACTORES_SEGURIDAD)) - 1]
 
 
+def con_horizontes(horizontes, mas):
+    """Añade el horizonte `mas[0]` y, si hiciera falta para llegar, otro que cubra `mas[1]`."""
+    h, hasta = mas
+    return tuple(sorted({float(x) for x in horizontes} | {float(h)} | ({float(np.ceil(hasta))} if hasta > max(*horizontes, h) else set())))
+
+
 @dataclass(frozen=True)
 class Caso:
     """Obligatorio: posición, hora y objeto. Todo lo demás tiene valor por defecto."""

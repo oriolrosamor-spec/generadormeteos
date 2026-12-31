@@ -33,6 +33,14 @@ class Accion(unittest.TestCase):
         self.assertEqual(una.count(b"/Type /Page\n"), 1)
         self.assertGreaterEqual(todo.count(b"/Type /Page\n"), 5)
 
+    def test_version_nueva(self):
+        v2 = caso(version=2, actualizado=T0, cambios=("La zona se mueve",))
+        self.assertTrue(A.sar_action(v2, [unidad(en_curso=True, cambios=("Entra antes",)), unidad("Avión", "avion")], T0).startswith(b"%PDF"))
+        self.assertEqual(A._version(caso(), ("x",)), [])
+        self.assertEqual(len(A._version(v2, ())), 2)
+        with self.assertRaises(ValueError):
+            A.sar_action(caso(version=2), [unidad()], T0)
+
     def test_rechaza_planes_incompletos(self):
         for malo in (dict(puntos=((39, 2),)), dict(horas=(T0, T0 - timedelta(1), T0, T0))):
             with self.assertRaises(ValueError):

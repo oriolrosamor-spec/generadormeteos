@@ -299,3 +299,14 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .curva-frio .hilo { stroke: #e8731a; stroke-dasharray: 3 3; }
 .curva-frio .margen { fill: #ffb27a; }
 .curva-frio .caso { fill: #e8731a; stroke: #fff; stroke-width: 1.5; }
+
+/* Actualizar el plan */
+#actualizar { width: 100%; margin-top: 10px; font-weight: 600; }
+.propuesta { border: 2px solid var(--accion); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.propuesta label { display: block; font-size: 14.5px; margin: 8px 0; }
+.propuesta .versus td { font-size: 20px; font-weight: 600; }
+.propuesta .versus th { width: 50%; }
+.propuesta button { margin-top: 6px; }
+.propuesta p { margin: 6px 0; font-size: 14.5px; }
+.propuesta p.ojo { background: var(--aviso); border-radius: 6px; padding: 6px 8px; }
+.propuesta .fallo { color: var(--mal, #b01226); }

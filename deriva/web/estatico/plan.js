@@ -130,7 +130,7 @@ function planHorizonte() {
   llegadas();
 }
 function quitarPlan() {
-  const habia = plan; plan = null; parar(); if (habia && resultado) { moverImagen(); simbolos(); } capaPlan.clearLayers(); capaMovil.clearLayers();
+  const habia = plan; plan = null; parar(); if (habia && resultado) { moverImagen(); simbolos(); } capaPlan.clearLayers(); capaMovil.clearLayers(); capaPropuesta.clearLayers();
   $("#plan-resultado").replaceChildren(); verReloj(); menusCaso();
 }
 const numeroDe = (id, nombre) => {
@@ -152,10 +152,11 @@ $("#desplegar").onclick = async () => {
     const van = flota.filter(u => u.va && u.operativa);
     if (!van.length) throw Error("Marca al menos una unidad");
     const aviso = $("#plan-aviso").value + "Z", visibilidad = numeroDe("#plan-visibilidad", "Visibilidad");
-    const d = await pedir("desplegar", { zona: z, unidades: van.map(medio), instante: h.instante, aviso, viento_kt: h.viento[1], ola_m: olaPuesta(), visibilidad_mn: visibilidad,
-      objetos: resultado.objetos, relieve: h.relieve, cobertura: numeroDe("#plan-cobertura", "Cobertura") ?? 1, fatiga: +$("#plan-fatiga").value, caso: resultado.caso });
+    const medios = van.map(medio), ajustes = { ola_m: olaPuesta(), visibilidad_mn: visibilidad, cobertura: numeroDe("#plan-cobertura", "Cobertura") ?? 1, fatiga: +$("#plan-fatiga").value };
+    const d = await pedir("desplegar", { zona: z, unidades: medios, instante: h.instante, aviso, viento_kt: h.viento[1], ...ajustes,
+      objetos: resultado.objetos, relieve: h.relieve, caso: resultado.caso });
     if (deEste !== elegido || deCaso !== resultado) return;
-    plan = { ...d, horizonte: elegido, zona: z, visibilidad, aviso };
+    plan = { ...d, horizonte: elegido, zona: z, visibilidad, aviso, medios, ajustes, ...resultado.actualizado };
     plan.crudo = JSON.stringify(plan); guardado = false;  // tal como llega: es lo que se guarda con el caso
     plan.van = d.unidades.filter(u => !u.error);
     pintarPlan();
@@ -168,7 +169,7 @@ const bajarSru = () => bajarFichero([Uint8Array.from(plan.srutxt, c => c.charCod
 function pintarPlan() {
   menusCaso();
   const caja = $("#plan-resultado"), p = (t, c) => nodo("p", t, c);
-  caja.replaceChildren(...plan.unidades.map(u => {
+  caja.replaceChildren(...resumenVersion(), ...plan.unidades.map(u => {
     const s = nodo("section", null, "salida"); s.append(nodo("h4", u.nombre));
     if (u.error) { s.append(p("⚠ " + u.error[0].toUpperCase() + u.error.slice(1), "ojo")); return s; }
     const t = nodo("table"), cab = nodo("tr"), fila = nodo("tr");
@@ -178,7 +179,7 @@ function pintarPlan() {
     const corta = iso => utc(iso, { hour: "2-digit", minute: "2-digit" });
     s.append(p(`En zona de ${corta(u.entrada)} a ${corta(u.fin)} UTC`), t);
     if (u.avisos.length) s.append(pliegueAvisos("avisos " + u.nombre, u.avisos));
-    s.append(plegable("detalle " + u.nombre, ["Detalle"], "mas", p(`Sale ${hora(u.salida)} · entra ${hora(u.entrada)}`), p(`Deja la zona ${hora(u.fin)} · base ${hora(u.regreso)} UTC`),
+    s.append(plegable("detalle " + u.nombre, ["Detalle"], "mas", p(`${u.en_curso ? "Cambia de zona" : "Sale"} ${hora(u.salida)} · entra ${hora(u.entrada)}`), p(`Deja la zona ${hora(u.fin)} · base ${hora(u.regreso)} UTC`),
       p(`Empieza en ${u.comienzo}`),
       p(`Tramos cada ${cifra(u.separacion, u.separacion < 0.1 ? 3 : 2)} mn · ${cifra(u.traza_mn)} mn de búsqueda · ${cifra(u.area, 1)} mn²`),
       p(`Barrido ${cifra(u.barrido, u.barrido < 0.1 ? 3 : 2)} mn · cobertura ${cifra(u.cobertura, 1)} · esfuerzo ${cifra(u.esfuerzo, 1)} mn²`),
@@ -204,12 +205,12 @@ function pintarPlan() {
     a.onclick = bajarSru;
     total.append(a);
   }
-  if (plan.van.length) total.append(hojasAccion(), botonRegistrar());
+  if (plan.van.length) total.append(hojasAccion(), botonRegistrar(), botonActualizar());
   caja.append(total);
   if (!plan.van.length) return;
   for (const u of plan.van) {
-    for (const x of u.traza) x[0] = Date.parse(x[0]);
-    for (const x of u.sol) x[0] = Date.parse(x[0]);
+    for (const x of u.traza) x[0] = +new Date(x[0]);  // vale también si ya estaba pintado
+    for (const x of u.sol) x[0] = +new Date(x[0]);
     u.t0 = Date.parse(u.entrada); u.t1 = Date.parse(u.fin);
   }
   plan.t0 = Math.min(...plan.van.map(u => u.traza[0][0])); plan.t1 = Math.max(...plan.van.map(u => u.traza.at(-1)[0]));
@@ -224,8 +225,8 @@ function pintarPlan() {
 
 /* ---------- Simulación ---------- */
 /** Centro y dispersión de la nube de partículas a una hora. Antes o después de lo calculado, se queda en el extremo. */
-function nubeEn(t) {
-  const p = resultado.pista; if (!p.length) return null;
+function nubeEn(t, r = resultado) {
+  const p = r.pista; if (!p.length) return null;
   const ts = p.ms ??= p.map(x => Date.parse(x[0])), k = ts.findIndex(x => x >= t);
   if (k === 0 || ts.length === 1) return p[0].slice(1);
   if (k < 0) return p.at(-1).slice(1);
@@ -318,7 +319,7 @@ function mover() {
   if (Math.abs(t - (plan.flujo ?? -1e12)) > 3e5) { plan.t = t; plan.flujo = t; simbolos(); }
   plan.t = t; plan.donde = [];
   moverImagen(t);
-  capaMovil.clearLayers();
+  capaMovil.clearLayers(); pintarHecho(t);
   for (const u of plan.van) {
     const tr = u.traza, { aqui, rumbo } = suave(u, t);
     const verde = [];

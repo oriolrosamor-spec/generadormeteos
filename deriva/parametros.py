@@ -9,7 +9,7 @@ from math import ceil
 
 import numpy as np
 
-from .caso import ERROR_NAVEGACION, Ajustes, a_utc
+from .caso import ERROR_NAVEGACION, Ajustes, a_utc, con_horizontes
 from .datos import HORA, bajar, discrepancia, preparar
 from .objetos import NOMBRES
 
@@ -127,10 +127,16 @@ def _objeto(caso):
     return ficha | ({"luz": "regular"} if patera and not a_mano else {})
 
 
-def recomendar(caso, texto, manual, combinar="auto", experiencia=None, ahora=None):
-    """(caso completo, avisos, campos bajados, fichas). `manual`: los ajustes puestos a mano; `texto`: la posición como se escribió."""
+def recomendar(caso, texto, manual, combinar="auto", experiencia=None, ahora=None, mas=()):
+    """(caso completo, avisos, campos bajados, fichas). `manual`: los ajustes puestos a mano; `texto`: la posición como se escribió.
+
+    `mas`: horizontes que hacen falta además de los que toquen (`caso.con_horizontes`)."""
     experiencia, ahora = experiencia or {}, ahora or datetime.now(timezone.utc)
     ideal = _del_caso(caso, texto, a_utc(ahora))
+    if mas:
+        ideal["horizontes_h"] = con_horizontes(ideal["horizontes_h"][0], mas), "Los habituales y el de la búsqueda en curso"
+        if "horizontes_h" in manual:
+            caso = replace(caso, ajustes=replace(caso.ajustes, horizontes_h=con_horizontes(caso.ajustes.horizontes_h, mas)))
     caso = replace(caso, ajustes=replace(caso.ajustes, **{k: v for k, (v, _) in ideal.items() if k not in manual}))
     campos = bajar(caso)
     fichas = []

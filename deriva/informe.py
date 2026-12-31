@@ -41,6 +41,8 @@ class Salida:
     avisos: tuple = ()
     vertices: tuple = ()
     puntos: tuple = ()
+    viene: bool = False            # al actualizar el plan en vuelo: no sale de base, viene de otra zona
+    sigue: bool = False            # ... y esta es la zona que deja, sin volver a base
 
     def __post_init__(self):
         puestas = [t for t in self.real if t]
@@ -58,6 +60,8 @@ class Salida:
         if not any(t and t <= ahora for t in self.real):
             return "sin confirmar"
         if self.real[3] and self.real[3] <= ahora:
+            if self.sigue:
+                return "cambió de zona"
             return "en base" if self.completa else "en base, faltan datos"
         return "en la mar"
 
@@ -155,7 +159,7 @@ def resumen(salidas, v, ahora):
     hechas = [f for f in filas if f["estado"] != "sin confirmar"]
     suma = lambda k: sum(f[k] or 0 for f in hechas)
     return {"filas": hechas, "previstas": [f["salida"] for f in filas if f["estado"] == "sin confirmar"],
-            "total": {"salidas": len(hechas), "unidades": len({f["salida"].unidad for f in hechas}),
+            "total": {"salidas": sum(not f["salida"].viene for f in hechas), "unidades": len({f["salida"].unidad for f in hechas}),
                       **{k: suma(k) for k in ("fuera_h", "zona_h", "area", "millas", "esfuerzo")}},
             "faltan": [f["salida"].unidad for f in hechas if f["area"] is None],
             "hallazgos": [f["salida"].unidad for f in hechas if f["salida"].hallazgo]}
@@ -333,7 +337,7 @@ def informe_unidad(s, ahora):
     esfuerzo = s.busqueda_kt * UTIL * horas * s.barrido_mn
     hecho = lambda k, d=1: _n(h[k], d) if h else "–"
     papel.tabla(["", "Previsto", "Hecho"], [
-        *[[n, par(s.plan[i]), par(s.real[i])] for i, n in enumerate(("Sale de base", "Entra en zona", "Deja la zona", "En base"))],
+        *[[n, par(s.plan[i]), par(s.real[i])] for i, n in enumerate(("Deja la zona anterior" if s.viene else "Sale de base", "Entra en zona", "Deja la zona", "Pasa a otra zona" if s.sigue else "En base"))],
         ["Tiempo en zona", _horas(horas), _horas(h["horas"]) if h else "–"],
         ["Área, mn²", _n(s.area_mn2), hecho("area")],
         ["Millas de búsqueda", _n(s.busqueda_kt * UTIL * horas, 0), hecho("millas", 0)],

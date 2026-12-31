@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import numpy as np
 
+from .buscado import Nube
 from .caso import Conjunto, combinaciones, flujo
 from .geo import KT, a_geo
 from .objetos import propiedades
@@ -73,11 +74,12 @@ def _modelo(caso, rng, total):
     return LeewayConError(loglevel=logging.ERROR)
 
 
-def calcular(caso, nacer=None, pista=None):
+def calcular(caso, nacer=None, pista=None, nube=None, pasadas=()):
     """Posiciones de las partículas: {horizonte: {objeto: (lat, lon, varada)}}.
 
     Si la hora es incierta o hay derrota, añade a `nacer` los marcos de `_nacer`.
     En `pista` deja [(instante, lat, lon, dispersión en lat, en lon)] de toda la nube, cada hora.
+    En `nube` deja la `Nube` con cada partícula a cada hora. `pasadas`: lo ya buscado, que pesa en la pista.
     """
     a = caso.ajustes
     rng = np.random.default_rng(a.semilla)
@@ -122,7 +124,7 @@ def calcular(caso, nacer=None, pista=None):
               export_variables=["lon", "lat", "status"])
     finally:
         np.random.set_state(estado)
-    return _extraer(o, caso, grupos, [] if nacer is None else nacer, [] if pista is None else pista)
+    return _extraer(o, caso, grupos, [] if nacer is None else nacer, [] if pista is None else pista, [] if nube is None else nube, pasadas)
 
 
 def _salida_s(caso):
@@ -184,17 +186,22 @@ def _nacer(caso, s, lat, lon, marcos=36, lotes=14):
     return salida
 
 
-def _extraer(o, caso, grupos, nacer, pista):
+def _extraer(o, caso, grupos, nacer, pista, nube, pasadas):
     r = o.result.transpose("trajectory", "time")
     t = (r.time.values.astype("datetime64[s]") - np.datetime64(caso.t0, "s")).astype(float) / 3600
     s = np.abs(t)
     lat, lon, estado = (_arrastrar(r[v].values.astype(float)) for v in ("lat", "lon", "status"))
     signo = -1 if caso.ajustes.hacia_atras else 1
+    if signo > 0:
+        nube.append(Nube(caso.t0, s, lat, lon, {obj: np.concatenate(ids) for obj, ids in grupos.items()}))
+    pesos = nube[-1].pesos(pasadas) if pasadas else np.ones(len(lat))
+    media = lambda v, w: float(np.average(v, weights=w))
     for j in range(len(s)):
         ya = ~np.isnan(lat[:, j])
         if ya.sum() > 1:
-            pista.append((caso.t0 + signo * timedelta(hours=float(s[j])), float(lat[ya, j].mean()), float(lon[ya, j].mean()),
-                          float(lat[ya, j].std()), float(lon[ya, j].std())))
+            la, lo = media(lat[ya, j], pesos[ya]), media(lon[ya, j], pesos[ya])
+            pista.append((caso.t0 + signo * timedelta(hours=float(s[j])), la, lo,
+                          media((lat[ya, j] - la) ** 2, pesos[ya]) ** 0.5, media((lon[ya, j] - lo) ** 2, pesos[ya]) ** 0.5))
     if caso.t1 > caso.t0:
         nacer += _nacer(caso, s, lat, lon)
     nombres = list(o.status_categories)

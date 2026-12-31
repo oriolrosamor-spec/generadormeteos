@@ -211,7 +211,7 @@ function hayResultado() {
 function limpiar() {
   numeroCaso++; version++; turnoPosicion++; turnoLlegada++;
   parar(); plan = null; deriva = null; resultado = null; elegido = 0; guardado = true;
-  for (const c of [capa, capaFlujo, capaDeriva, capaCentro, capaDatums, capaCurvas, capaPlan, capaMovil]) c.clearLayers();
+  for (const c of [capa, capaFlujo, capaDeriva, capaCentro, capaDatums, capaCurvas, capaPlan, capaMovil, capaPropuesta]) c.clearLayers();
   capaDeriva.activa = false; imagen = null; marca?.remove(); marca = null;
   form.reset(); elige("ia"); for (const m of form.querySelectorAll(".consejo")) m.remove();
   ponerHora(0); error(); $("#posicion-nota").textContent = "Escríbela o pulsa en el mapa."; $("#posicion-nota").className = "";

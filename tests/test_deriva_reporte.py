@@ -50,6 +50,11 @@ class Reporte(unittest.TestCase):
         self.assertEqual(b.cuentas(T0 + timedelta(minutes=30))["calculadas"], 0)
         self.assertEqual(len(R._sucesos(reporte(b), T0 + timedelta(minutes=30))), 4)
 
+    def test_cambio_de_zona_en_la_cronologia(self):
+        a, b = busqueda(salida(real=(0, 15, 60, 60), sigue=True)), busqueda(salida(real=(60, 65, 105, 120), viene=True, despliegue="b"))
+        t = " ".join(q for _, q in R._sucesos(reporte(a, b), AHORA))
+        self.assertEqual([t.count(x) for x in ("sale de base", "en base", "cambia de zona")], [1, 1, 1])
+
     def test_tipo_de_parte(self):
         b = busqueda(salida())
         self.assertEqual([reporte(b, numero=n, estado=e).tipo for n, e in ((1, "curso"), (2, "curso"), (1, "cerrado"))], ["Inicial", "De seguimiento", "Final"])

@@ -56,6 +56,8 @@ class Medio(BaseModel):
     sol: tuple[float, float] | None = None
     tiempo: list[Momento] = Field([], max_length=5)
     deriva: tuple[float, float] | None = None
+    en_curso: bool = False
+    cambios: list[Texto] = Field([], max_length=10)
 
     def unidad(self):
         horas = self.horas.tupla()
@@ -63,7 +65,8 @@ class Medio(BaseModel):
             raise ValueError(f"{self.nombre}: faltan horas, vuelve a desplegar")
         return Unidad(self.nombre, self.tipo, self.base, self.altura_m, horas, tuple(self.puntos), tuple(self.vertices), self.busqueda_kt, self.separacion, self.barrido,
                       self.cobertura, self.area, self.poc, self.pod, self.pos, tuple(self.avisos), self.sol or (),
-                      tuple((_utc(m.hora), m.viento_desde, m.viento_kt, m.corriente_hacia, m.corriente_kt) for m in self.tiempo), self.deriva)
+                      tuple((_utc(m.hora), m.viento_desde, m.viento_kt, m.corriente_hacia, m.corriente_kt) for m in self.tiempo), self.deriva,
+                      self.en_curso, tuple(self.cambios))
 
 
 class Campos(BaseModel):
@@ -99,6 +102,9 @@ class Accion(BaseModel):
     simulacion: bool = True
     solo: str | None = None
     frio: Frio | None = None
+    version: int = Field(1, ge=1, le=99)
+    actualizado: datetime | None = None
+    cambios: list[Texto] = Field([], max_length=20)
 
 
 def _objeto(o):
@@ -118,5 +124,6 @@ def nombre_objeto(objetos):
 @ruta.post("/api/accion")
 def accion(p: Accion):
     caso = Caso(p.caso, nombre_objeto(p.objetos), p.lkp, _utc(p.inicio), _utc(p.aviso), _utc(p.instante), p.zona.model_dump(), p.poc, p.pos, p.campos.model_dump(),
-                p.simulacion, p.hasta, _utc(p.ultima or p.inicio), p.frio and p.frio.frio())
+                p.simulacion, p.hasta, _utc(p.ultima or p.inicio), p.frio and p.frio.frio(),
+                p.version, _utc(p.actualizado), tuple(p.cambios))
     return Response(sar_action(caso, [m.unidad() for m in p.unidades], _ahora(), p.solo), media_type="application/pdf")

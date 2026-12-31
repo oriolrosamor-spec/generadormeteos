@@ -1,6 +1,8 @@
 "use strict";
 /* Registro de guardia: qué ha hecho cada unidad de verdad. Vive solo en este navegador; el PDF lo compone el motor. */
 const PASOS = [["salida", "Ha salido"], ["entrada", "Entra en zona"], ["fin", "Deja la zona"], ["regreso", "En base"]];
+/** Un vuelo que cambia de zona son dos apuntes: ni sale de base otra vez ni ha vuelto. */
+const hito = (s, k) => k === "regreso" && s.sigue ? "Pasó a otra zona" : k === "salida" && s.viene ? "Dejó la zona anterior" : HITOS[k];
 const HITOS = { salida: "Salió", entrada: "Entró", fin: "Dejó la zona", regreso: "En base" };
 let diario = [], bajados = {}, turnoInformes = 0;
 const errorDiario = t => { $("#diario-error").textContent = t || ""; $("#diario-error").hidden = !t; };
@@ -17,21 +19,26 @@ const cambioDiario = () => { guardarDiario(); pintarDiario(); pintarReportes(); 
 
 function botonRegistrar() {
   const caja = nodo("div"), l = nodo("label", "Referencia del caso"), x = nodo("input"), b = nodo("button", "Registrar salidas");
-  x.maxLength = 60; x.placeholder = "Caso " + hora(resultado.caso.inicio); b.type = "button"; b.id = "registrar"; l.append(x); caja.append(l, b);
+  x.maxLength = 60; x.placeholder = "Caso " + hora(resultado.caso.inicio); if (plan.registro) { b.disabled = true; b.textContent = "Registradas"; } b.type = "button"; b.id = "registrar"; l.append(x); caja.append(l, b);
   b.onclick = async () => {
     const deCaso = numeroCaso; b.disabled = true; await frioListo; if (deCaso !== numeroCaso || !plan) return;
-    const h = resultado.horizontes[plan.horizonte], id = Date.now().toString(36), iso = t => new Date(t).toISOString(), datos = datosAccion(null);
-    diario.push(...plan.van.map((u, i) => ({
-      id: `${id}-${i}`, caso: x.value.trim() || accion.nombre || x.placeholder, despliegue: id, unidad: u.nombre, zona: `${plan.zona.nombre} ${h.etiqueta}`, objetos: resultado.objetos,
-      plan: { salida: iso(u.salida), entrada: iso(u.entrada), fin: iso(u.fin), regreso: iso(u.regreso) }, real: {}, busqueda_kt: u.busqueda_kt, barrido_mn: u.barrido,
-      area_mn2: u.area, cobertura: u.cobertura, poc: u.poc, pod: u.pod, ideal: u.factores[0] === 1 && u.factores[1] === 1, hecho: null, hallazgo: false, notas: "",
-      avisos: u.avisos, vertices: u.vertices, puntos: u.puntos, simulacion: accion.simulacion, contexto: contextoSalida(datos, u) })));
+    diario.push(...apuntesDelPlan(x.value.trim() || accion.nombre || x.placeholder));
     b.disabled = true; b.textContent = "Registradas";
     $("#diario").open = true; cambioDiario(); $("#diario").scrollIntoView({ block: "start" });
   };
   return caja;
 }
 
+/** Un apunte por unidad del plan, todavía sin horas reales. */
+function apuntesDelPlan(caso) {
+  const h = resultado.horizontes[plan.horizonte], id = Date.now().toString(36), iso = t => new Date(t).toISOString(), datos = datosAccion(null);
+  anotarPlan("registro", id);
+  return plan.van.map((u, i) => ({
+    id: `${id}-${i}`, caso, despliegue: id, unidad: u.nombre, zona: `${plan.zona.nombre} ${h.etiqueta}`, objetos: resultado.objetos,
+    plan: { salida: iso(u.salida), entrada: iso(u.entrada), fin: iso(u.fin), regreso: iso(u.regreso) }, real: {}, busqueda_kt: u.busqueda_kt, barrido_mn: u.barrido,
+    area_mn2: u.area, cobertura: u.cobertura, poc: u.poc, pod: u.pod, ideal: u.factores[0] === 1 && u.factores[1] === 1, hecho: null, hallazgo: false, notas: "",
+    avisos: u.avisos, vertices: u.vertices, puntos: u.puntos, simulacion: accion.simulacion, contexto: contextoSalida(datos, u) }));
+}
 const enCurso = s => !s.real.regreso || s.hecho == null;
 function pintarDiario() {
   const abiertos = new Set([...document.querySelectorAll(".apunte details[open]")].map(d => d.dataset.id));
@@ -44,7 +51,7 @@ function pintarDiario() {
 function apunte(s, abierto) {
   const caja = nodo("section", null, "apunte"), siguiente = PASOS.find(([k]) => !s.real[k]), hechos = PASOS.filter(([k]) => s.real[k]);
   caja.append(nodo("b", s.unidad), nodo("p", `${s.caso} · ${s.zona}`),
-    nodo("p", hechos.length ? hechos.map(([k]) => `${HITOS[k]} ${hora(s.real[k])}`).join(" · ") + " UTC" : `Prevista: sale ${hora(s.plan.salida)}, base ${hora(s.plan.regreso)} UTC`));
+    nodo("p", hechos.length ? hechos.map(([k]) => `${hito(s, k)} ${hora(s.real[k])}`).join(" · ") + " UTC" : `Prevista: sale ${hora(s.plan.salida)}, base ${hora(s.plan.regreso)} UTC`));
   if (siguiente) {
     const b = nodo("button", `${siguiente[1]} ahora`, "principal"); b.type = "button";
     b.onclick = () => { s.real[siguiente[0]] = new Date().toISOString(); cambioDiario(); };
@@ -63,7 +70,7 @@ function apunte(s, abierto) {
   for (const [k] of PASOS) {
     const x = nodo("input"); x.type = "datetime-local"; x.value = s.real[k]?.slice(0, 16) ?? "";
     x.onchange = () => { if (x.value) s.real[k] = x.value + ":00Z"; else delete s.real[k]; cambioDiario(); };
-    campo(`${HITOS[k]} (UTC)`, x);
+    campo(`${hito(s, k)} (UTC)`, x);
   }
   const p = nodo("input"); p.inputMode = "decimal"; p.value = s.hecho == null ? "" : String(+(s.hecho * 100).toFixed(1)).replace(".", ",");
   p.onchange = () => {

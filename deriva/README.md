@@ -165,6 +165,12 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
   IAMSAR II (figura N-14) y frío por viento (N-13), en pantalla, SAR Action y SAR Report. Las horas se cuentan desde la última posición: es lo más que puede
   llevar. En una derrota salen el mínimo y el máximo. Es para ropa normal, no vale con traje, y por encima de 19,7 °C la curva no da límite. **Informa y nada
   más**: no cambia zonas ni unidades, y el manual avisa de que no es un tiempo de búsqueda recomendado.
+- **Actualizar plan de acción**, antes de salir o en vuelo: baja la última previsión, recalcula la deriva, descuenta lo ya buscado sobre las mismas partículas
+  (`buscado.py`) y reparte la zona nueva. A quien está fuera lo cuenta desde donde está, con la autonomía que le queda y la vuelta a base. Compara la POS de
+  seguir igual con la de cambiar y aconseja; **no cambia nada hasta que alguien acepta**. La versión nueva sale en las hojas con lo que cambia, y el registro de
+  guardia pasa a ella sin contar dos salidas. La situación sale del registro o, si no hay nada marcado, del horario previsto: se puede corregir.
+  Cambia a todas las unidades o a ninguna, y la POD de lo buscado es la del plan, no la que hubo de verdad.
+  Si parte de la probabilidad está varada en la costa, la POS sale optimista: se avisa.
 - **Tablas del manual**: tienen derechos de autor y no están en el repositorio. Van en `deriva/privado/iamsar_n.json` (o donde diga `DERIVA_TABLAS`). Sin
   ellas se usan los ejemplos del Manual SAR II (0,1 mn aéreo, 0,3 mn de superficie), que no cuentan la visibilidad, y se avisa.
 - **Reparto**: rectángulo central con la forma de la zona, en franjas según el esfuerzo de cada unidad. Evita el sol de cara.
