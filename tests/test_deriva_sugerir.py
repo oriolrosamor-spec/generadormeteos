@@ -72,6 +72,13 @@ class Claude(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()["hipotesis"][0]
 
+    def test_respuesta_detallada(self):
+        """Con «verbose» puesto en Claude, la respuesta viene al final de una lista."""
+        r, _ = self.preguntar([{"type": "system"}, {"type": "result", "is_error": False, "structured_output": {"hipotesis": [self.H]}}])
+        self.assertEqual(len(r.json()["hipotesis"]), 1)
+        for raro in ([], [1], "x", 3):
+            self.assertEqual(self.preguntar(raro)[0].status_code, 422)
+
     def test_fallos_de_claude(self):
         """Sesión caducada: se dice que hay que entrar. Y a Claude no le llegan las librerías del motor ni las claves."""
         with tempfile.TemporaryDirectory() as d:

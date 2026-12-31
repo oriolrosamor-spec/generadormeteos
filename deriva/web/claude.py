@@ -142,7 +142,10 @@ def preparar(_: Permiso):
     f = Path(tempfile.mkdtemp(prefix="garbi-")) / "Preparar Claude.command"
     f.write_text(PREPARAR, encoding="utf-8")
     f.chmod(f.stat().st_mode | stat.S_IXUSR)
-    subprocess.run(["open", str(f)], check=True, timeout=20)
+    try:
+        subprocess.run(["open", str(f)], check=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError("No se ha podido abrir el Terminal. Ábrelo tú y escribe: claude auth login") from None
     return {"bien": True}
 
 
@@ -165,6 +168,10 @@ def _preguntar(turnos, texto, ahora):
         d = json.loads(r.stdout)
     except ValueError:
         raise _no_contesta((r.stderr or r.stdout).strip()) from None
+    if isinstance(d, list):      # con «verbose» en las preferencias de Claude llega todo lo ocurrido, y la respuesta es lo último
+        d = next((x for x in reversed(d) if isinstance(x, dict) and x.get("type") == "result"), {})
+    if not isinstance(d, dict):
+        raise _no_contesta("respuesta que no se entiende")
     if d.get("is_error"):
         raise _no_contesta(d.get("result") or d.get("subtype") or "")
     if not isinstance(d.get("structured_output"), dict):
