@@ -201,7 +201,7 @@
     </div>
     <div id="zoom3d" role="group" aria-label="Zoom en 3D" hidden><button type="button" aria-label="Acercar" data-por="1.25">+</button><button type="button" aria-label="Alejar" data-por="0.8">−</button></div>
     <button type="button" id="boton3d" aria-pressed="false" hidden>3D</button>
-    <button type="button" id="aclarar" aria-pressed="false" aria-label="Transparentar el área de probabilidades" title="Transparentar el área de probabilidades" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3c4 5 6.5 8 6.5 11.5a6.5 6.5 0 0 1-13 0C5.500 11 8 8 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 3c4 5 6.500 8 6.500 11.500A6.500 6.500 0 0 1 12 21z" fill="currentColor"/></svg></button>
+    <button type="button" id="aclarar" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="lleno" d="M12 3c4 5 6.5 8 6.5 11.500a6.5 6.5 0 0 1-13 0C5.500 11 8 8 12 3z"/><path class="medio" d="M5.600 13.500h12.800A6.500 6.500 0 0 1 5.600 13.500z"/><path d="M12 3c4 5 6.500 8 6.500 11.500a6.500 6.500 0 0 1-13 0C5.500 11 8 8 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
     <p id="lectura" hidden></p>
     <button type="button" id="limpio" aria-pressed="false" aria-label="Limpiar el mapa" title="Limpiar el mapa" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20 20 4"/></svg></button>
     <div id="arranque">
@@ -277,7 +277,7 @@
     <div id="ajuste-prob">
       <div id="escala"><span>Menos probable</span><i></i><span>Más</span></div>
       <label for="opacidad">Opacidad <output id="opacidad-valor">80 %</output></label>
-      <input id="opacidad" type="range" min="10" max="100" step="5" value="80">
+      <input id="opacidad" type="range" min="0" max="100" step="5" value="80">
       <div class="fila" id="detalle" role="group" aria-label="Detalle">
         <button type="button" data-detalle="fino" aria-pressed="true">Degradado fino</button>
         <button type="button" data-detalle="celdas" aria-pressed="false">Celdas con su POC</button>

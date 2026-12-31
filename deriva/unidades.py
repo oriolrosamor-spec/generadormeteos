@@ -49,6 +49,10 @@ def _helicoptero(nombre, base, lat, lon):
     return Unidad(nombre, "helicoptero", base, lat, lon, 145, 60, 4.5, 150, 15, revisar="velocidades, reserva de combustible")
 
 
+def _avion(nombre, base, lat, lon, **mas):
+    return Unidad(nombre, "avion", base, lat, lon, 210, 150, 7, 300, 30, **{"revisar": "todos los datos", **mas})
+
+
 FLOTA = (
     _helicoptero("Helimer Palma (AW139)", "Aeropuerto de Palma", 39.5517, 2.7388),
     _helicoptero("Helimer Valencia (AW139)", "Aeropuerto de Valencia", 39.4893, -0.4816),
@@ -62,6 +66,9 @@ FLOTA = (
     Unidad("Guardamar", "guardamar", "Sant Antoni de Portmany", 38.977, 1.293, 25, 15, 40, 6,
            revisar="nombre, velocidad de búsqueda, altura de ojos"),
     Unidad("María Zambrano", "remolcador", "Palma", 39.553, 2.632, 12, 10, 72, 9, revisar="todos los datos"),
+    _avion("SASEMAR 101 (CN-235)", "Aeropuerto de Valencia", 39.4893, -0.4816, operativa=False),
+    _avion("SASEMAR 102 (CN-235)", "Aeropuerto de Santiago", 42.8963, -8.4151, revisar="la base y todos los datos"),
+    _avion("SASEMAR 103 (CN-235)", "Aeropuerto de Gran Canaria", 27.9319, -15.3866, revisar="la base y todos los datos"),
 )
 
 

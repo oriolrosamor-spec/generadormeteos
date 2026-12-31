@@ -7,7 +7,7 @@ from datetime import timedelta
 from .despliegue import desplegar
 
 MAXIMO = 4
-AEREAS = 1           # las demás se quedan cubriendo su zona o de relevo; quien coordina puede sumarlas
+AEREAS = 1           # de cada tipo: un helicóptero y un avión; las demás se quedan cubriendo su zona o de relevo; quien coordina puede sumarlas
 MINIMO = 0.10        # lo que otra unidad tiene que subir la POS, en tanto por uno de la que ya hay
 A_TIEMPO_H = 3       # a más horas de la del horizonte, la zona ya no es esa
 
@@ -48,8 +48,8 @@ def elegir(encargos, horizontes, aviso, **comun):
         elegidas, pos, busquedas = [], 0.0, []
         while solas and len(elegidas) < MAXIMO:
             pruebas = sumar(solas, elegidas, probar)
-            if sum(encargos[j].unidad.aerea for j, _ in elegidas) >= AEREAS:
-                pruebas = {i: v for i, v in pruebas.items() if not encargos[i].unidad.aerea}
+            tipos = [encargos[j].unidad.tipo for j, _ in elegidas]
+            pruebas = {i: v for i, v in pruebas.items() if not (encargos[i].unidad.aerea and tipos.count(encargos[i].unidad.tipo) >= AEREAS)}
             if not pruebas:
                 break
             i = max(pruebas, key=lambda i: pruebas[i][0])

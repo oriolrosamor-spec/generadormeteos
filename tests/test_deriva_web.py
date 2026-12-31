@@ -63,7 +63,8 @@ class Servidor(unittest.TestCase):
 
     def test_desplegar(self):
         flota = self.web.get("/api/unidades").json()["flota"]
-        self.assertEqual(len(flota), 11)
+        self.assertEqual(len(flota), 14)
+        self.assertEqual([u["nombre"] for u in flota if not u["operativa"]], ["SASEMAR 101 (CN-235)"])
         d = self.web.post("/api/calcular", json={**CASO, "posicion": "39 10 N 2 20 E", "ajustes": {"particulas": 300, "horizontes_h": [6]}}).json()
         h = d["horizontes"][0]
         plan = {"zona": h["zonas"][0], "unidades": flota[:1] + flota[3:4], "instante": h["instante"], "aviso": CASO["hora"], "viento_kt": 20,
@@ -84,7 +85,7 @@ class Servidor(unittest.TestCase):
         self.assertEqual(self.web.post("/api/desplegar", json={**plan, "visibilidad_mn": 0}).status_code, 422)
         self.assertTrue(0 < r.json()["pos"] < r.json()["poc"] <= 1)
         self.assertIn("SRU Track Vertices", r.json()["srutxt"])
-        self.assertEqual(len(self.web.post("/api/llegadas", json={"zona": plan["zona"], "unidades": flota}).json()), 11)
+        self.assertEqual(len(self.web.post("/api/llegadas", json={"zona": plan["zona"], "unidades": flota}).json()), len(flota))
         r = self.web.post("/api/desplegar", json={**plan, "objetos": ["lancha"], "ola_m": 0})
         self.assertEqual(r.status_code, 422)
         self.assertIn("ancho de barrido", r.json()["error"])

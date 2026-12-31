@@ -126,7 +126,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #aclarar { position: absolute; z-index: 1002; left: 10px; top: 126px; width: 34px; min-height: 34px; padding: 5px; background: #fff; color: #16222b; border: 2px solid rgba(0,0,0,.25); }
 #aclarar svg, #limpio svg { display: block; }
 #limpio { position: absolute; z-index: 1002; left: 10px; top: 168px; width: 34px; min-height: 34px; padding: 5px; background: #fff; color: #16222b; border: 2px solid rgba(0,0,0,.25); }
-#boton3d[aria-pressed=true], #aclarar[aria-pressed=true], #limpio[aria-pressed=true] { background: #0f4a96; color: #fff; }
+#boton3d[aria-pressed=true], #limpio[aria-pressed=true] { background: #0f4a96; color: #fff; }
 #vistas { position: absolute; z-index: 1000; top: 10px; right: 10px; display: flex; box-shadow: 0 1px 5px #0005; border-radius: 6px; }
 #vistas button { background: #fff; color: #16222b; min-height: 36px; padding: 4px 12px; border-radius: 0; font-size: 14px; }
 #vistas button:first-child { border-radius: 6px 0 0 6px; } #vistas button:last-child { border-radius: 0 6px 6px 0; }
@@ -355,3 +355,4 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .tr-tres select { width: 100%; min-width: 0; } .tr-desvio { display: grid; grid-template-columns: 1fr 90px; align-items: center; gap: 8px; margin-top: 8px; font-size: 13.5px; }
 #travesia .sitios { gap: 4px; margin-bottom: 4px; } #travesia .sitios button { min-height: 32px; padding: 3px 8px; font-size: 13px; }
 #tr-destinos label { display: flex; align-items: center; gap: 6px; min-height: 30px; font-size: 14.5px; font-weight: 400; } #travesia #tr-destinos input { width: 18px; height: 18px; }
+#aclarar .lleno, #aclarar .medio { fill: currentColor; visibility: hidden; } #aclarar[data-tinte="0"] .lleno, #aclarar[data-tinte="1"] .medio { visibility: visible; }

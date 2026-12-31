@@ -93,7 +93,7 @@ COSTA_SUR = {"Mallorca": ("Far des Cap Blanc", "Portocolom"), "Menorca": ("Cap d
              "Formentera": ("Cap de Barbaria", "Punta de sa Ruda")}      # a donde se llega viniendo de Argelia
 
 
-_IBIZA = (("Sur de la Mola", ("Punta de sa Ruda",)), ("NE de la Mola", ("Far de Formentera", "Tagomago")))
+_IBIZA = (("Sur de la Mola", ("Punta de sa Ruda",)), ("Norte de Formentera", ("Caló de Sant Agustí", "s'Espalmador")))
 DESTINOS = {"Mallorca": (("Cabrera", ("Cabrera",)), ("Colònia de Sant Jordi", ("Colònia de Sant Jordi",)), ("SE de Mallorca", ("Cap de ses Salines", "Portocolom"))),
             "Ibiza": _IBIZA, "Formentera": _IBIZA}                       # a dónde suelen ir, según el CCS
 

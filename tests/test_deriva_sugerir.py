@@ -42,7 +42,8 @@ class Unidades(unittest.TestCase):
         self.assertTrue(1 <= len(sube) <= MAXIMO)
         self.assertEqual(sube, sorted(sube, reverse=True))
         self.assertAlmostEqual(sum(sube), r["pos"])
-        self.assertLessEqual(sum(FLOTA[i].aerea for i, _ in r["elegidas"]), AEREAS)
+        for tipo in ("helicoptero", "avion"):
+            self.assertLessEqual(sum(FLOTA[i].tipo == tipo for i, _ in r["elegidas"]), AEREAS)
         self.assertEqual(len(r["fuera"]) + len(sube), len(FLOTA))
 
     def test_si_no_llegan_al_primero_pasa_al_siguiente(self):

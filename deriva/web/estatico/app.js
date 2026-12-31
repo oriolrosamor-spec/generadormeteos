@@ -528,16 +528,20 @@ function degradado(r) {
   g.putImageData(im, 0, 0);
   return c.toDataURL();
 }
-const CLARO = 0.1;
-let deColor = opacidad;  // la que vuelve al quitar la transparencia
+/** La gota: mucho tinte, poco o nada, un paso por toque. */
+const TINTES = [[80, "mucho"], [35, "poco"], [0, "nada"]];
+function pintarGota() {
+  const v = opacidad * 100, ahora = v > 50 ? 0 : v > 0 ? 1 : 2, b = $("#aclarar"), texto = `Tinte del área de probabilidades: ${TINTES[ahora][1]}. Toca para ${TINTES[(ahora + 1) % 3][1]}`;
+  b.dataset.tinte = ahora; b.title = texto; b.setAttribute("aria-label", texto);
+}
 $("#aclarar").addEventListener("click", () => {
-  $("#opacidad").value = 100 * (opacidad > CLARO ? CLARO : deColor);
+  $("#opacidad").value = TINTES[(+$("#aclarar").dataset.tinte + 1) % 3][0];
   $("#opacidad").dispatchEvent(new Event("input"));
 });
+pintarGota();
 $("#opacidad").addEventListener("input", e => {
   opacidad = e.target.value / 100;
-  if (opacidad > CLARO) deColor = opacidad;
-  $("#aclarar").setAttribute("aria-pressed", opacidad <= CLARO);
+  pintarGota();
   $("#opacidad-valor").textContent = `${e.target.value} %`;
   if (detalle === "fino") imagen?.setOpacity(opaco()); else dibujar(resultado.horizontes[elegido]);
 });

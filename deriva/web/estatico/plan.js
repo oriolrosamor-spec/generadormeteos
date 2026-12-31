@@ -15,6 +15,13 @@ const listas = fetch("api/unidades").then(r => r.json()).then(d => {
   let mia = null;
   try { mia = JSON.parse(localStorage.getItem(CLAVE)); } catch { /* lista estropeada: la inicial */ }
   flota = Array.isArray(mia) ? mia : structuredClone(inicial);
+  // Las que GARBÍ trae nuevas se suman a la lista guardada una sola vez: si alguien las quita, no vuelven.
+  let vistas = null;
+  try { vistas = JSON.parse(localStorage.getItem(CLAVE + "-vistas")); } catch { /* como si no hubiera */ }
+  vistas ??= inicial.map(u => u.nombre).filter(n => !n.startsWith("SASEMAR 10"));
+  const nuevas = inicial.filter(u => !vistas.includes(u.nombre) && !flota.some(x => x.nombre === u.nombre));
+  if (nuevas.length) { flota.push(...structuredClone(nuevas)); guardar(); }
+  try { localStorage.setItem(CLAVE + "-vistas", JSON.stringify([...new Set([...vistas, ...inicial.map(u => u.nombre)])])); } catch { /* sin almacén */ }
   pintarFlota();
 }).catch(() => planError("No se ha podido leer la lista de unidades."));
 
