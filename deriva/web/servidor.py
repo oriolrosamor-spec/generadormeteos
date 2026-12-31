@@ -17,9 +17,10 @@ from ..caso import Ajustes, Caso, Serie
 from ..datos import preparar
 from ..geo import leer_posicion, texto_posicion
 from ..gpx import gpx
-from ..motor import ambiente, calcular, flechas
+from ..motor import calcular, corrientes, flechas
 from ..objetos import NOMBRES, tabla
 from ..semaforo import sugerir, valorar
+from .informes import ruta as ruta_informes
 from .plan import ruta
 
 ESTATICO = Path(__file__).parent / "estatico"
@@ -144,6 +145,10 @@ def _nacimiento(marcos):
                        for t, r in marcos]}
 
 
+def _corrientes(c):
+    return {**c, "tiempos": [t.isoformat() + "Z" for t in c["tiempos"]]}
+
+
 @app.post("/api/calcular")
 def calcular_caso(entrada: Entrada):
     caso, avisos, campos = preparar(entrada.caso(), entrada.combinar, entrada.experiencia)
@@ -168,13 +173,14 @@ def calcular_caso(entrada: Entrada):
     return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),
-            "ambiente": [[t.isoformat() + "Z", v, c] for t, v, c in ambiente(caso, r.horizontes)],
+            "campo": _corrientes(corrientes(caso, r.horizontes)), "pista": [[t.isoformat() + "Z", *x] for t, *x in sorted(r.pista)],
             "nacimiento": _nacimiento(r.nacimiento), "calidad": valorar(caso, campos, entrada.experiencia), "sugerencia": sugerir(caso, campos, entrada.experiencia),
             "caso": {"inicio": caso.t0.isoformat() + "Z", "ultima": caso.t1.isoformat() + "Z", "abatimientos": caso.ajustes.abatimientos, **r.fuentes_sru(),
                      "error_deriva": caso.ajustes.error_deriva, "fs": caso.ajustes.fs, "error_posicion": caso.ajustes.x_mn}}
 
 
 app.include_router(ruta)
+app.include_router(ruta_informes)
 
 
 @app.get("/")

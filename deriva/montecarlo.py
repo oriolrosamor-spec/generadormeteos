@@ -67,10 +67,11 @@ def _modelo(caso, rng, total):
     return LeewayConError(loglevel=logging.ERROR)
 
 
-def calcular(caso, nacer=None):
+def calcular(caso, nacer=None, pista=None):
     """Posiciones de las partículas: {horizonte: {objeto: (lat, lon, varada)}}.
 
     Si la hora es incierta o hay derrota, añade a `nacer` los marcos de `_nacer`.
+    En `pista` deja [(instante, lat, lon, dispersión en lat, en lon)] de toda la nube, cada hora.
     """
     a = caso.ajustes
     rng = np.random.default_rng(a.semilla)
@@ -115,7 +116,7 @@ def calcular(caso, nacer=None):
               export_variables=["lon", "lat", "status"])
     finally:
         np.random.set_state(estado)
-    return _extraer(o, caso, grupos, [] if nacer is None else nacer)
+    return _extraer(o, caso, grupos, [] if nacer is None else nacer, [] if pista is None else pista)
 
 
 def _salida_s(caso):
@@ -177,11 +178,17 @@ def _nacer(caso, s, lat, lon, marcos=36, lotes=14):
     return salida
 
 
-def _extraer(o, caso, grupos, nacer):
+def _extraer(o, caso, grupos, nacer, pista):
     r = o.result.transpose("trajectory", "time")
     t = (r.time.values.astype("datetime64[s]") - np.datetime64(caso.t0, "s")).astype(float) / 3600
     s = np.abs(t)
     lat, lon, estado = (_arrastrar(r[v].values.astype(float)) for v in ("lat", "lon", "status"))
+    signo = -1 if caso.ajustes.hacia_atras else 1
+    for j in range(len(s)):
+        ya = ~np.isnan(lat[:, j])
+        if ya.sum() > 1:
+            pista.append((caso.t0 + signo * timedelta(hours=float(s[j])), float(lat[ya, j].mean()), float(lon[ya, j].mean()),
+                          float(lat[ya, j].std()), float(lon[ya, j].std())))
     if caso.t1 > caso.t0:
         nacer += _nacer(caso, s, lat, lon)
     nombres = list(o.status_categories)

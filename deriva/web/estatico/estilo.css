@@ -117,7 +117,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 }
 @media print {
   body { display: block; height: auto; }
-  #caso, #acciones, #capas, #reloj, #plan > :not(#plan-resultado), #ajuste-prob, #resultado h3, .zona button, .leaflet-control-zoom, #vacio { display: none !important; }
+  #caso, #acciones, #capas, #diario, #reloj, #plan > :not(#plan-resultado), #ajuste-prob, #resultado h3, .zona button, .leaflet-control-zoom, #vacio { display: none !important; }
   main { height: 150mm; } #resultado { border: 0; overflow: visible; }
 }
 
@@ -140,8 +140,9 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .salida p.ojo { background: var(--aviso); border-radius: 6px; padding: 6px 8px; margin-top: 6px; }
 .salida table { width: 100%; font-size: 14.5px; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 4px 0; }
 .salida th { text-align: left; font-weight: 400; color: var(--tinta2); font-size: 13px; }
-#reloj { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--linea); }
-#reloj p { margin: 0; grid-column: 1 / 3; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+#reloj { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--linea); }
+#reloj select { width: auto; min-height: 34px; padding: 3px 6px; font-size: 14px; }
+#reloj p { margin: 0; grid-column: 1 / 4; font-size: 14.5px; font-variant-numeric: tabular-nums; }
 #reloj input { padding: 0; accent-color: var(--accion); }
 #leyenda { color: var(--tinta2); display: flex; align-items: center; gap: 6px; }
 #leyenda i { width: 22px; height: 13px; margin-left: 8px; }
@@ -164,3 +165,22 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .luz { color: #16222b; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
 .luz.buena { background: #a9e0b9; } .luz.regular { background: #ffdf7a; } .luz.mala { background: #ffb3ab; }
 .muestra.combinaciones { width: 14px; height: 14px; margin: 0 6px; border-radius: 50%; background: #0b7a75; }
+.flujo { width: 230px; text-align: center; font-weight: 600; font-size: 13px; color: #16222b; background: #ffffffd9; border-radius: 4px; padding: 3px 6px; }
+.flujo p { margin: 0; line-height: 1.35; }
+
+/* Registro de guardia */
+#diario { margin-bottom: 16px; }
+#diario-error { color: var(--mal); font-weight: 600; }
+#diario label { display: block; font-size: 14.5px; margin: 8px 0; }
+.apunte { border-top: 1px solid var(--linea); padding: 10px 0; }
+.apunte p { margin: 2px 0 6px; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.apunte details { border: 0; margin: 4px 0 0; padding: 0; }
+.apunte summary { font-weight: 400; font-size: 13.5px; color: var(--tinta2); padding: 2px 0; }
+.apunte textarea { font: inherit; color: inherit; width: 100%; min-height: 60px; border: 1px solid var(--linea); border-radius: 6px; background: var(--fondo); padding: 6px 10px; }
+.apunte label.linea { display: flex; gap: 8px; align-items: center; }
+.apunte label.linea input { width: 18px; min-height: 18px; height: 18px; }
+.apunte .partes button { flex: 1; min-height: 36px; padding: 4px; }
+.informe { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--linea); padding: 8px 0; font-size: 14.5px; }
+.informe small { margin: 0; min-height: 0; }
+.informe.nuevo { background: var(--aviso); padding: 8px; border-radius: 6px; }
+#registrar { margin-top: 8px; width: 100%; font-weight: 600; }

@@ -18,7 +18,7 @@ function Monte(lienzo) {
   }
 
   function trazar() {
-    const { r, lkp, zonas, sim, tiempo } = datos, n = r.filas, m = r.columnas, lado = Math.max(n, m);
+    const { r, lkp, zonas, sim, vectores } = datos, n = r.filas, m = r.columnas, lado = Math.max(n, m);
     const caja = lienzo.getBoundingClientRect(), dpr = devicePixelRatio || 1;
     lienzo.width = caja.width * dpr; lienzo.height = caja.height * dpr;
     const g = lienzo.getContext("2d"); g.scale(dpr, dpr); g.lineJoin = "round";
@@ -86,6 +86,28 @@ function Monte(lienzo) {
       g.beginPath(); g.arc(...alto, 6, 0, 7); g.fillStyle = "#dc3c3d"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
       rotulo("Última posición", alto[0], alto[1] - 12);
     }
+    if (sim?.rastro) for (const [c, ancho] of [["#fff", 5], ["#6a4ce2", 2.5]]) {
+      g.beginPath(); for (const p of sim.rastro) { const q = situar(...p); if (q.dentro) g.lineTo(...punto(q.x, q.y, q.z + 0.008)); }
+      g.strokeStyle = c; g.lineWidth = ancho; g.stroke();
+    }
+    // Viento (oscuro) y corriente (azul), a ras de superficie; los dos apuntan hacia donde empujan.
+    let cerca = null;
+    for (const w of vectores ?? []) {
+      const q = situar(w.lat, w.lon); if (!q.dentro) continue;
+      const tender = (w, largo, color, aparte) => {
+        const l = Math.hypot(...w); if (l < 0.05) return;
+        const [ex, ey] = [w[0] / l, w[1] / l], p = (a, b) => { const [x, y] = [q.x + ex * a - ey * b + aparte, q.y + ey * a + ex * b]; return punto(x, y, q.z + 0.006); };
+        const punta = () => { g.beginPath(); for (const c of [p(largo, 0), p(largo * .45, largo * .3), p(largo * .45, -largo * .3)]) g.lineTo(...c); g.closePath(); };
+        for (const [c, a] of [["#ffffffd0", 5.5], [color, 2.8]]) {
+          g.strokeStyle = g.fillStyle = c; g.lineWidth = a; g.lineCap = "round";
+          g.beginPath(); for (const f of [-1, -.5, 0, .5]) g.lineTo(...p(largo * f, 0)); g.stroke(); punta(); if (a > 5) { g.lineWidth = 3; g.stroke(); } else g.fill();
+        }
+      };
+      if (w.viento) tender(w.viento, 0.022 + Math.min(Math.hypot(...w.viento), 40) / 40 * 0.035, "#16222b", -0.02);
+      if (w.corriente) tender(w.corriente, 0.018 + Math.min(Math.hypot(...w.corriente), 2) / 2 * 0.045, "#0f5fc4", 0.03);
+      const pie = punto(q.x, q.y, q.z); if (!cerca || pie[1] > cerca.pie[1]) cerca = { pie };
+    }
+    if (cerca) vectores.texto.forEach((x, k) => rotulo(x, cerca.pie[0], cerca.pie[1] + 30 + 18 * k));
     if (sim?.van) unidades(g, sim, situar, punto, rotulo);
     const k = sim ? -1 : r.valores.indexOf(1000), cima = punto(px(k % m), py(Math.floor(k / m)), 1);
     if (!sim) rotulo(`${(r.maximo * 100).toLocaleString("es-ES", { maximumSignificantDigits: 2 })} % por mn²`, cima[0], cima[1] - 12);
@@ -97,20 +119,6 @@ function Monte(lienzo) {
     g.beginPath(); g.moveTo(o[0] - nx / l * 16, o[1] - ny / l * 16); g.lineTo(...punta); g.stroke();
     g.beginPath(); g.arc(...punta, 4, 0, 7); g.fill();
     g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("N", o[0] + nx / l * 38, o[1] + ny / l * 38); g.textBaseline = "alphabetic";
-    // Viento y corriente de este momento. Las dos flechas apuntan hacia donde empujan, giradas con la vista.
-    const fila = (y, titulo, sentido, dato, haciaDonde, dec, color) => {
-      g.font = "600 16px system-ui, sans-serif"; g.textAlign = "right"; g.fillStyle = tinta;
-      const x = caja.width - 66, nudos = dato?.[1].toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec });
-      g.fillText(dato ? `${titulo} ${sentido} ${String(Math.round(dato[0]) % 360).padStart(3, "0")}° · ${nudos} kt` : `${titulo}: sin datos a esta hora`, x, y + 6);
-      if (!dato || dato[1] < 0.05) return;
-      const a = haciaDonde * Math.PI / 180, dx = Math.sin(a) * ca - Math.cos(a) * sa, dy = -(Math.sin(a) * sa + Math.cos(a) * ca) * se, q = Math.hypot(dx, dy) || 1;
-      const [ex, ey] = [dx / q, dy / q], [fx, fy] = [caja.width - 34, y], p = (u, w) => [fx + ex * u - ey * w, fy + ey * u + ex * w];
-      g.strokeStyle = g.fillStyle = color; g.lineWidth = 4; g.lineCap = "round";
-      g.beginPath(); g.moveTo(...p(-17, 0)); g.lineTo(...p(8, 0)); g.stroke();
-      g.beginPath(); g.moveTo(...p(19, 0)); g.lineTo(...p(6, 8)); g.lineTo(...p(6, -8)); g.closePath(); g.fill();
-    };
-    fila(120, "Viento", "desde", tiempo?.viento, (tiempo?.viento?.[0] ?? 0) + 180, 0, "#8a97a1");
-    fila(164, "Corriente", "hacia", tiempo?.corriente, tiempo?.corriente?.[0] ?? 0, 1, "#2f8fe8");
     g.font = "13px system-ui, sans-serif"; g.textAlign = "left"; g.fillStyle = tinta;
     g.fillText(sim?.nota ?? (sim ? "Campana: POD de una pasada según la distancia a la traza. La montaña se hunde según POC nueva = (1 − POD) × POC."
       : "Arrastra para girar, rueda para acercar. La altura es relativa al máximo de este horizonte."), 12, caja.height - 14, caja.width - 24);
@@ -179,8 +187,8 @@ function Monte(lienzo) {
   });
   new ResizeObserver(repintar).observe(lienzo);
   return {
-    pintar(h, lkp, visibles, sim, tiempo) {
-      datos = { tiempo, r: sim?.r ?? h.relieve, sim, lkp, zonas: sim?.sinZonas ? [] : h.zonas.filter(z => z.capa !== "iamsar" && visibles.has(z.capa)) };
+    pintar(h, lkp, visibles, sim, vectores) {
+      datos = { vectores, r: sim?.r ?? h.relieve, sim, lkp, zonas: sim?.sinZonas ? [] : h.zonas.filter(z => z.capa !== "iamsar" && visibles.has(z.capa)) };
       repintar();
     },
   };

@@ -3,7 +3,9 @@ import importlib.util
 import sys
 import unittest
 import xml.etree.ElementTree as ET
+from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -69,6 +71,20 @@ class Servidor(unittest.TestCase):
         self.assertEqual(r.status_code, 422)
         self.assertIn("ancho de barrido", r.json()["error"])
 
+    def test_informes(self):
+        horas = {k: f"2026-12-30T{h}:00Z" for k, h in zip(("salida", "entrada", "fin", "regreso"), ("09", "10", "12", "13"))}
+        s = {"caso": "Prueba", "despliegue": "1", "unidad": "Helimer", "zona": "Prioritaria", "objetos": ["persona"], "plan": horas, "real": horas, "hecho": 0.8,
+             "busqueda_kt": 90, "barrido_mn": 0.1, "area_mn2": 15, "cobertura": 1, "poc": 0.5, "pod": 0.79, "ideal": True}
+        with mock.patch("deriva.web.informes._ahora", lambda: datetime(2026, 12, 31, 12)):
+            c = self.web.post("/api/cierres", json={"salidas": [s]}).json()
+            self.assertEqual([(x["tipo"], x["nombre"], x["cerrada"]) for x in c], [("dia", "Día completo", True), ("guardia", "Mañana", True)])
+            for ventana in (None, c[0]["clave"], c[1]["clave"]):
+                r = self.web.post("/api/informe", json={"salidas": [s], "ventana": ventana})
+                self.assertEqual((r.status_code, r.content[:4]), (200, b"%PDF"))
+            self.assertEqual(self.web.post("/api/informe", json={"salidas": [s], "ventana": "otra"}).status_code, 422)
+            r = self.web.post("/api/informe", json={"salidas": [{**s, "real": {**horas, "regreso": "2026-12-30T08:00Z"}}]})
+            self.assertIn("orden", r.json()["error"])
+
     def test_caso_completo(self):
         r = self.web.post("/api/calcular", json={**CASO, "ajustes": {"particulas": 500, "horizontes_h": [6, 24]}})
         self.assertEqual(r.status_code, 200, r.text)
@@ -77,10 +93,14 @@ class Servidor(unittest.TestCase):
         self.assertEqual(d["horizontes"][0]["instante"], "2026-12-30T14:00:00Z")
         self.assertEqual(len(d["horizontes"][0]["flechas"]), 49)
         self.assertAlmostEqual(d["horizontes"][0]["flechas"][0][2], 270)
-        self.assertEqual((d["ambiente"][0][0], d["ambiente"][-1][0]), ("2026-12-30T08:00:00Z", "2026-12-31T08:00:00Z"))
-        for _, viento, corriente in d["ambiente"]:
-            self.assertAlmostEqual(viento[0], 270)
-            self.assertAlmostEqual(corriente[1], 0.3)
+        campo, pista = d["campo"], d["pista"]
+        self.assertEqual((campo["tiempos"][0], campo["tiempos"][-1]), ("2026-12-30T08:00:00Z", "2026-12-31T08:00:00Z"))
+        self.assertEqual({len(v) for v in campo["valores"]}, {len(campo["lats"]) * len(campo["lons"])})
+        self.assertIn([20.0, 0.0, 0.3, 0.0], campo["valores"][0])
+        # Viento del oeste y corriente al este: la nube se va hacia el este y se abre.
+        self.assertEqual(pista[0][0], "2026-12-30T08:00:00Z")
+        self.assertGreater(pista[-1][2], pista[0][2] + 0.1)
+        self.assertGreater(pista[-1][3], pista[0][3])
         for h in d["horizontes"]:
             self.assertEqual([z["capa"] for z in h["zonas"]], ["prioritaria", "amplia", "iamsar"])
             raiz = ET.fromstring(h["gpx"])

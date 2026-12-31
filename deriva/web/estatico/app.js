@@ -300,13 +300,46 @@ function flecha(kt, hacia) {
   const l = Math.min(6 + kt * 12, 18);
   return svg(hacia, `M0 ${l}V${-l}M-5 ${-l + 6}L0 ${-l}L5 ${-l + 6}`, "#0f4a96");
 }
-function simbolos(h) {
+/** Viento y corriente en un punto y una hora, en nudos y hacia donde empujan. null fuera de lo calculado. */
+function flujoEn(lat, lon, t) {
+  const c = resultado.campo, ts = c.ms ??= c.tiempos.map(x => Date.parse(x)), n = c.lons.length;
+  if (t < ts[0] - 18e5 || t > ts.at(-1) + 18e5) return null;
+  const b = Math.max(1, ts.findIndex(x => x >= t)), k = ts.at(-1) < t ? ts.length - 1 : b, g = ts.length > 1 ? Math.max(0, Math.min(1, (t - ts[k - 1]) / (ts[k] - ts[k - 1]))) : 0;
+  const eje = (v, xs) => { const f = Math.max(0, Math.min(xs.length - 1.001, (v - xs[0]) / (xs.at(-1) - xs[0]) * (xs.length - 1))), i = Math.floor(f); return [i, f - i]; };
+  const [i, p] = eje(lat, c.lats), [j, q] = eje(lon, c.lons), suma = [0, 0, 0, 0], peso = [0, 0];
+  for (const [m, w0] of [[Math.max(0, k - 1), 1 - g], [k, g]]) for (const [a, w1] of [[i, 1 - p], [i + 1, p]]) for (const [d, w2] of [[j, 1 - q], [j + 1, q]]) {
+    const x = c.valores[Math.min(m, ts.length - 1)][a * n + d], w = w0 * w1 * w2;
+    suma[0] += w * x[0]; suma[1] += w * x[1]; peso[0] += w;
+    if (x[2] != null) { suma[2] += w * x[2]; suma[3] += w * x[3]; peso[1] += w; }
+  }
+  return { viento: [suma[0] / peso[0], suma[1] / peso[0]], corriente: peso[1] > 0.4 ? [suma[2] / peso[1], suma[3] / peso[1]] : null };
+}
+const aRumbo = ([u, v]) => (Math.atan2(u, v) * 180 / Math.PI + 360) % 360;
+const grados = v => String(Math.round(v) % 360).padStart(3, "0") + "°";
+const textoFlujo = f => [visibles.has("viento") && `Viento desde ${grados(aRumbo(f.viento) + 180)} · ${cifra(Math.hypot(...f.viento))} kt`,
+  visibles.has("corriente") && f.corriente && `Corriente hacia ${grados(aRumbo(f.corriente))} · ${cifra(Math.hypot(...f.corriente), 1)} kt`].filter(Boolean);
+const capaFlujo = L.layerGroup().addTo(mapa), capaDeriva = L.layerGroup().addTo(mapa);
+/** Con la simulación en marcha, los vectores son los de su hora, dentro de la zona; si no, los del horizonte. */
+function simbolos() {
+  capaFlujo.clearLayers();
   const poner = (la, lo, html, texto) => L.marker([la, lo], { icon: L.divIcon({ html, className: "", iconSize: [40, 40] }), keyboard: false })
-    .bindTooltip(texto).addTo(capa);
-  const g = v => String(Math.round(v) % 360).padStart(3, "0") + "°";
-  for (const [la, lo, vd, vk, cd, ck] of h.flechas) {
-    if (visibles.has("viento")) poner(la, lo, barba(vk, vd), `Viento desde ${g(vd)} · ${cifra(vk)} kt`);
-    if (visibles.has("corriente") && ck != null && ck >= 0.05) poner(la, lo, flecha(ck, cd), `Corriente hacia ${g(cd)} · ${cifra(ck, 1)} kt`);
+    .bindTooltip(texto).addTo(capaFlujo);
+  let puntos = resultado.horizontes[elegido].flechas;
+  const marco = plan ? plan.zona.vertices : capaDeriva.activa ? [[deriva.r.sur, deriva.r.oeste], [deriva.r.norte, deriva.r.este]] : null;
+  if (marco) {
+    const [las, los] = [0, 1].map(k => marco.map(v => v[k])), t = plan ? plan.t ?? plan.t0 : deriva.t, en = (a, f) => Math.min(...a) + (Math.max(...a) - Math.min(...a)) * f;
+    const centro = flujoEn(...(!plan && nubeEn(t) || [en(las, .5), en(los, .5)]).slice(0, 2), t);
+    puntos = !centro ? [] : [.05, .35, .65, .95].flatMap(a => [.05, .35, .65, .95].map(b => {
+      const [la, lo] = [en(las, a), en(los, b)], f = flujoEn(la, lo, t);
+      return [la, lo, (aRumbo(f.viento) + 180) % 360, Math.hypot(...f.viento), f.corriente && aRumbo(f.corriente), f.corriente && Math.hypot(...f.corriente)];
+    }));
+    const rotulo = nodo("div", null, "flujo"), textos = centro ? textoFlujo(centro) : ["Sin datos de viento y corriente a esta hora"];
+    rotulo.append(...textos.map(x => nodo("p", x)));
+    if (textos.length) L.marker([en(las, 1), en(los, .5)], { icon: L.divIcon({ html: rotulo, className: "", iconSize: [230, 44], iconAnchor: [115, 50] }), interactive: false }).addTo(capaFlujo);
+  }
+  for (const [la, lo, vd, vk, cd, ck] of puntos) {
+    if (visibles.has("viento")) poner(la, lo, barba(vk, vd), `Viento desde ${grados(vd)} · ${cifra(vk)} kt`);
+    if (visibles.has("corriente") && ck != null && ck >= 0.05) poner(la, lo, flecha(ck, cd), `Corriente hacia ${grados(cd)} · ${cifra(ck, 1)} kt`);
   }
 }
 
@@ -349,10 +382,16 @@ mapa.on("mousemove", e => {
 });
 const monte = Monte($("#monte"));
 function pintar3d() {
-  const h = resultado.horizontes[elegido], sim = escena3d(), t = plan && sim ? plan.t : sim ? deriva.t : Date.parse(h.instante);
-  // El dato más próximo; si la simulación va más allá de lo calculado, se dice.
-  const cerca = resultado.ambiente.reduce((a, b) => Math.abs(Date.parse(b[0]) - t) < Math.abs(Date.parse(a[0]) - t) ? b : a);
-  monte.pintar(h, resultado.lkp, visibles, sim, Math.abs(Date.parse(cerca[0]) - t) <= 36e5 ? { viento: cerca[1], corriente: cerca[2] } : {});
+  const h = resultado.horizontes[elegido], sim = escena3d(), t = plan && sim ? plan.t : sim ? deriva.t : Date.parse(h.instante), r = sim?.r ?? h.relieve;
+  // Vectores sobre la propia superficie, a la hora que se está viendo.
+  const vectores = [.14, .38, .62, .86].flatMap(a => [.14, .38, .62, .86].map(b => {
+    const [lat, lon] = [r.sur + (r.norte - r.sur) * a, r.oeste + (r.este - r.oeste) * b], f = flujoEn(lat, lon, t);
+    return f && { lat, lon, viento: visibles.has("viento") && f.viento, corriente: visibles.has("corriente") && f.corriente };
+  })).filter(Boolean);
+  // El rótulo da los valores del centro de la nube, que es donde empujan.
+  const c = flujoEn(...(nubeEn(t) ?? [(r.sur + r.norte) / 2, (r.oeste + r.este) / 2]).slice(0, 2), t);
+  vectores.texto = c ? textoFlujo(c) : [];
+  monte.pintar(h, resultado.lkp, visibles, sim, vectores);
 }
 function ver3d(si) {
   en3d = si;
@@ -364,7 +403,29 @@ function ver3d(si) {
 }
 $("#boton3d").addEventListener("click", () => ver3d(!en3d));
 
+/** La deriva en el mapa: la nube, el camino de su centro y los vectores de esa hora. Al final, la vista normal del horizonte. */
+function dibujarDeriva() {
+  const sim = escenaDeriva();
+  capaDeriva.clearLayers();
+  if (!sim) { if (capaDeriva.activa) { capaDeriva.activa = false; dibujar(resultado.horizontes[elegido]); } return; }
+  const { r } = sim, marco = [[r.sur, r.oeste], [r.norte, r.este]];
+  if (!capaDeriva.activa) {
+    capaDeriva.activa = true; capa.clearLayers();
+    imagen = L.imageOverlay(degradado(r), marco).addTo(capa);
+    if (!mapa.getBounds().contains(marco)) mapa.fitBounds(marco, { animate: false });
+  } else imagen.setUrl(degradado(r));
+  imagen.setOpacity(visibles.has("celdas") ? opacidad : 0);
+  if (sim.rastro) for (const [color, weight] of [["#fff", 5], ["#6a4ce2", 2.5]]) L.polyline(sim.rastro, { color, weight, interactive: false }).addTo(capaDeriva);
+  for (const u of sim.van ?? []) {
+    const e = nodo("div", null, "medio"); e.innerHTML = plantaUnidad(false, u.rumbo * 180 / Math.PI, 0); e.append(nodo("span", u.nombre));
+    L.marker([u.lat, u.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [64, 64] }), interactive: false }).addTo(capaDeriva);
+  }
+  simbolos();
+}
 function dibujar(h) {
+  // Cambiar una capa a media simulación no la saca de su hora.
+  if (capaDeriva.activa && !plan && !en3d && escenaDeriva()) return dibujarDeriva();
+  capaDeriva.activa = false; capaDeriva.clearLayers();
   capa.clearLayers();
   $("#lectura").hidden = true;
   if (en3d) pintar3d();
@@ -396,7 +457,7 @@ function dibujar(h) {
     L.circleMarker([c.lat, c.lon], { radius: 4 + 6 * Math.sqrt(c.peso), color: "#fff", weight: 2, fillColor: "#0b7a75", fillOpacity: 1 })
       .bindTooltip(`${c.nombre} · peso ${porcentaje(c.peso)}`).addTo(capa);
   }
-  simbolos(h);
+  simbolos();
   marcar(...resultado.lkp);
   if (resultado.hasta) L.polyline([resultado.lkp, resultado.hasta], { color: "#dc3c3d", weight: 3 }).bindTooltip("Derrota").addTo(capa);
 }

@@ -136,7 +136,7 @@ def _busqueda(b):
     if b.aviso:
         return comun
     return {**comun, "salida": _iso(b.salida), "entrada": _iso(b.entrada), "fin": _iso(b.fin), "regreso": _iso(b.regreso),
-            "millas": b.millas, "traza_mn": distancia(b.puntos), "barrido": b.barrido_mn, "factores": b.factores,
+            "busqueda_kt": u.busqueda_kt, "millas": b.millas, "traza_mn": distancia(b.puntos), "barrido": b.barrido_mn, "factores": b.factores,
             "separacion": b.separacion_mn, "cobertura": b.cobertura, "esfuerzo": b.esfuerzo_mn2, "area": b.zona.area_mn2,
             "poc": b.poc, "pod": b.pod, "pos": b.pos, "horizonte": horizonte_mn(u.altura_m), "ruta": b.ruta, "puntos": b.puntos,
             "vertices": b.zona.vertices, "comienzo": texto_posicion(*b.puntos[0]),

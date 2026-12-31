@@ -104,6 +104,7 @@
   <div id="reloj" hidden>
     <button type="button" id="marcha" aria-label="Reproducir">▶</button>
     <input id="tiempo" type="range" min="0" max="1000" value="0" aria-label="Hora de la simulación">
+    <select id="ritmo" aria-label="Velocidad de la simulación"><option value="0.5">× 0,5</option><option value="1" selected>× 1</option><option value="2">× 2</option><option value="4">× 4</option></select>
     <p id="estado"></p>
     <p id="leyenda"><i class="huella"></i>Huella <i class="visto"></i>Barrido <i class="falta"></i>Sin mirar <i class="deslumbra"></i>Sol de cara</p>
   </div>
@@ -155,6 +156,18 @@
       </div>
     </div>
   </div>
+  <details id="diario">
+    <summary>Registro de guardia e informes</summary>
+    <p id="diario-vacio">Despliega unidades y pulsa <b>Registrar salidas</b>. Desde aquí se marca lo que hace cada una y se bajan los informes.</p>
+    <div id="diario-salidas"></div>
+    <p id="diario-error" role="alert" hidden></p>
+    <div id="diario-informes" hidden>
+      <h3>Informes</h3>
+      <div id="diario-lista"></div>
+      <label>El día se cierra<select id="diario-corte"><option value="8">A las 08:00</option><option value="0">A medianoche</option></select></label>
+    </div>
+    <small>Se guarda solo en este navegador. Sin nombres, teléfonos ni datos médicos.</small>
+  </details>
   <p id="pie">Apoyo y formación, sin validar con casos reales. No sustituye a los procedimientos en vigor.</p>
 </aside>
 <script src="leaflet/leaflet.js"></script>
@@ -162,5 +175,6 @@
 <script src="monte.js"></script>
 <script src="app.js"></script>
 <script src="plan.js"></script>
+<script src="informes.js"></script>
 </body>
 </html>

@@ -39,6 +39,7 @@ class Resultado:
     horizontes: list
     avisos: list
     nacimiento: list = field(default_factory=list)  # [(instante, Relieve)] mientras se van soltando
+    pista: list = field(default_factory=list)       # [(instante, lat, lon, dispersión en lat, en lon)] de la nube
 
     def geojson(self):
         """Capas listas para el mapa. Las coordenadas van en orden longitud, latitud."""
@@ -119,27 +120,31 @@ def flechas(caso, horizonte, lado=7):
             for i in range(len(la))]
 
 
-def ambiente(caso, horizontes):
-    """[(instante, (desde, nudos), (hacia, nudos))] siguiendo al objeto: por la ruta y después por el centro de la zona."""
+def corrientes(caso, horizontes, lado=14):
+    """Viento y corriente en una malla que cubre todas las zonas, a lo largo del caso: para dibujarlos a cualquier hora.
+
+    {"lats", "lons", "tiempos", "valores": [por instante, [u y v del viento, u y v de la corriente] por punto]}, en nudos y hacia
+    donde empujan. En tierra la corriente es None.
+    """
+    from opendrift.readers.reader_global_landmask import get_mask
+    zonas = [z for h in horizontes for z in (h.amplia, *(r["zona"] for r in h.iamsar.values())) if z]
+    puntos = [(caso.lat, caso.lon), *(v for z in zonas for v in z.vertices)] + ([(caso.lat_hasta, caso.lon_hasta)] if caso.es_derrota else [])
+    ejes = [np.linspace(c.min() - 0.1 * np.ptp(c) - 0.02, c.max() + 0.1 * np.ptp(c) + 0.02, lado) for c in np.array(puntos).T]
+    la, lo = (m.ravel() for m in np.meshgrid(*ejes, indexing="ij"))
+    tierra, tiempos = get_mask().contains_many(lo, la), _tiempos(caso, horizontes)
+    viento, corriente, valores = flujo(caso.viento, tiempos, True), flujo(caso.corriente, tiempos), []
+    for i in range(len(tiempos)):
+        u, v, x, y = (np.broadcast_to(c, la.shape) for c in (*viento(i, la, lo), *corriente(i, la, lo)))
+        valores.append([[round(float(u[k]), 1), round(float(v[k]), 1), *((None, None) if tierra[k] else (round(float(x[k]), 2), round(float(y[k]), 2)))]
+                        for k in range(len(la))])
+    return {"lats": ejes[0].tolist(), "lons": ejes[1].tolist(), "tiempos": tiempos, "valores": valores}
+
+
+def _tiempos(caso, horizontes):
+    """Cada cuarto de hora; cada hora si el caso pasa de un día."""
     fin = caso.instante(horizontes[-1].horas)
-    puntos = {caso.t0: (caso.lat, caso.lon)}
-    if caso.t1 > caso.t0:
-        puntos[caso.t1] = (caso.lat_hasta, caso.lon_hasta) if caso.es_derrota else (caso.lat, caso.lon)
-    for h in horizontes:
-        zona = h.prioritaria or next(iter(h.iamsar.values()))["zona"]
-        puntos[h.instante] = (zona.lat, zona.lon)
-    orden = sorted(puntos)
-    seg = lambda t: (t - caso.t0).total_seconds()
-    total = abs(seg(fin)) / 60
-    paso = 15 if total <= 24 * 60 else 60
-    tiempos = sorted({caso.t0 + (fin - caso.t0) * min(m / total, 1) for m in [*np.arange(0, total, paso), total]})
-    lats, lons = (np.interp([seg(t) for t in tiempos], [seg(t) for t in orden], [puntos[t][k] for t in orden]) for k in (0, 1))
-    viento, corriente = flujo(caso.viento, tiempos, True), flujo(caso.corriente, tiempos)
-    salida = []
-    for i, (t, lat, lon) in enumerate(zip(tiempos, lats, lons)):
-        (u, v), (x, y) = viento(i, lat, lon), corriente(i, lat, lon)
-        salida.append((t, (rumbo(-u, -v), float(np.hypot(u, v))), (rumbo(x, y), float(np.hypot(x, y)))))
-    return salida
+    total = abs((fin - caso.t0).total_seconds()) / 60
+    return sorted({caso.t0 + (fin - caso.t0) * min(m / total, 1) for m in [*np.arange(0, total, 15 if total <= 24 * 60 else 60), total]})
 
 
 def _describir(z):
@@ -152,8 +157,8 @@ def calcular(caso):
     a = caso.ajustes
     avisos = _avisos(caso)
     horizontes = [Horizonte(h, caso.instante(h)) for h in a.horizontes_h]
-    nacer = []
-    nubes = montecarlo.calcular(caso, nacer) if "montecarlo" in a.metodos else {}
+    nacer, pista = [], []
+    nubes = montecarlo.calcular(caso, nacer, pista) if "montecarlo" in a.metodos else {}
     if nubes:
         combos, cual = combinaciones(caso), montecarlo.reparto(caso)
         for h in horizontes:
@@ -198,7 +203,7 @@ def calcular(caso):
     if flojos:
         avisos.append(f"El área IAMSAR contiene menos del 50 % de las partículas (desde {min(flojos):g} h): "
                       "con estos datos se queda pequeña; subir el error de deriva o usar la zona Monte Carlo")
-    return Resultado(caso, horizontes, avisos, [(m[0], r) for m, r in zip(nacer, cresta([m[1:] for m in nacer]))] if nacer else [])
+    return Resultado(caso, horizontes, avisos, [(m[0], r) for m, r in zip(nacer, cresta([m[1:] for m in nacer]))] if nacer else [], pista)
 
 
 def _avisos(caso):

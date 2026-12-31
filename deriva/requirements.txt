@@ -9,3 +9,5 @@ scipy
 # Pantalla (python -m deriva.web)
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
+# Informes en PDF
+reportlab>=4.2,<5

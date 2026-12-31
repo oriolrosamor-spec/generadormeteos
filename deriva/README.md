@@ -53,7 +53,7 @@ posición del caso.
   difieren los modelos, hacia delante o hacia atrás. Es un tope: supone que la diferencia empuja siempre igual.
 
 En el mapa, la probabilidad se ve como degradado fino (suavizado, solo para la vista) o en celdas con su
-POC, con opacidad regulable. El botón 3D la levanta como relieve: sin despliegue, la barra de tiempo anima la deriva
+POC, con opacidad regulable. El botón 3D la levanta como relieve: sin despliegue, la barra de tiempo anima la deriva, también en el mapa
 (interpolada entre horizontes; con «Salida cada» 15 minutos, cada paso está calculado); con él, las unidades la barren y se hunde según `(1 − POD)·POC`. La POD de cada punto sale
 de la ley del cubo inverso, `1 − exp(−k/x²)` con `k = W²/4π`, sumando pasadas y ajustada para que la media sea la del plan.
 Es una curva teórica, no medida para cada unidad.
@@ -98,16 +98,29 @@ Propios: `error_viento_kt`, `error_corriente_kt`, `error_medio_mn`, `prob_traslu
 - **Ancho de barrido**: para persona en el agua sale de los ejemplos del manual (0,1 mn aéreo, 0,3 mn de superficie).
   Para los demás objetos hay que escribirlo, del apéndice N del IAMSAR II. Es visual y de día.
 - **Reparto**: rectángulo central con la forma de la zona, en franjas según el esfuerzo de cada unidad. Evita el sol de cara.
-- **Simulación**: rojo lo que falta, verde lo barrido, alcance visual y sector con el sol de cara.
+- **Simulación**: rojo lo que falta, verde lo barrido, alcance visual y sector con el sol de cara. La zona y lo ya barrido
+  siguen a la nube de partículas (su centro y su dispersión en latitud y longitud), así que la POS de la simulación cuenta la
+  deriva durante la búsqueda. La POS del plan no: supone la zona quieta. La silueta se mueve suavizada; la traza no cambia.
+- **Viento y corriente**: vectores en el mapa y sobre el relieve, a la hora de la simulación. Con varias fuentes, su media.
 - **SRUtxt**: misma estructura que el informe SRU de SARMAP.
 
-No tiene en cuenta que el objeto sigue derivando mientras se busca, ni la separación vertical entre aeronaves.
+El reparto no adelanta las franjas para seguir la deriva, ni tiene en cuenta la separación vertical entre aeronaves.
+
+## Registro de guardia e informes
+
+`informe.py` hace tres PDF: por salida, por guardia (cortes a las 08, 15 y 22 h locales) y por día (cierre a las 08 o a medianoche).
+
+- Tras desplegar, **Registrar salidas**. Después, un toque por hito: sale, entra en zona, deja la zona, en base y parte cubierta.
+- Solo suma lo confirmado. Lo previsto va en su propia tabla y lo que tiene datos incompletos se dice y no se suma.
+- Lo hecho usa la misma teoría que el plan con las horas y la parte cubierta reales. Lo que cruza un relevo se reparte por tiempo.
+- La POS no se suma entre búsquedas distintas. Millas y esfuerzo son estimados: todavía no hay AIS.
+- El registro vive en el navegador. El motor compone el PDF y no guarda nada. Al llegar un corte se avisa; no se baja nada solo.
 
 ### Siguientes módulos
 
 1. Traza para el AW139 (shapefile).
 2. Trazas AIS: ruta pedida frente a la hecha, y barcos de paso que descuentan esfuerzo; POC actualizada tras cada búsqueda.
-3. SAR REPORT y estadísticas en PDF: al volver cada unidad, al final de cada guardia (08, 15 y 22 h locales) y del día.
+3. SAR REPORT.
 4. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
 
 Pendientes: corriente de arrastre calculada con el viento de
