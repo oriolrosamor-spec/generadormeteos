@@ -2,7 +2,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-import numpy as np
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
@@ -57,13 +56,14 @@ def supervivencia(p: Pregunta):
     if traje:
         avisos.append("Con traje de supervivencia o neopreno se aguanta más: la curva es para ropa normal" + (" y vale solo para los otros supuestos" if normal else " y no se aplica"))
     salida = []
-    for k, (h, a) in enumerate(zip(horas, aire), 1):
-        t = float(np.mean([v for v in valores[:k + 1] if v is not None]))  # lo que ha pasado hasta esa hora
+    t = S.media_hasta_el_limite([inicio, *(x[0] for x in puntos)], valores)
+    for h, a in zip(horas, aire):
         rango = tuple(max((_utc(h.instante) - x).total_seconds() / 3600, 0) for x in (ultima, inicio))
         x = S.limite(t) if normal else None
         c = S.casilla(a, h.viento_kt) if a is not None else None
         salida.append({"instante": _iso(_utc(h.instante)), "agua_c": t, "horas": rango, "limite_h": x and x[0], "fuera": x[1] if x else "", "limite": S.texto_limite(t) if normal else None,
-                       "pasado": S.pasado(t, rango) if x else None, "aire_c": a, "viento_kt": h.viento_kt,
+                       "pasado": S.pasado(t, rango) if x else None,
+                       "margen": S.margen(t, rango) if normal else None, "margen_texto": S.texto_margen(t, rango) if normal else None, "aire_c": a, "viento_kt": h.viento_kt,
                        "sensacion_c": None if a is None else S.sensacion(a, h.viento_kt), "peligro": c and S.PELIGROS[c[2]],
                        # Hasta cuándo, contando desde lo más tarde que pudo caer.
                        "hasta": _iso(ultima + timedelta(hours=x[0])) if x and not x[1] else None})

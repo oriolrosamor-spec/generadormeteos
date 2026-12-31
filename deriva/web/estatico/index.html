@@ -38,7 +38,7 @@
   <button type="button" id="volver-caso" class="principal" hidden>Volver al caso</button>
   <h2>Datos oceanográficos</h2>
   <div id="capas-mar"></div>
-  <small id="capas-mar-nota" hidden>Con un caso calculado, el mapa enseña el viento y la corriente de su hora.</small>
+  <small id="capas-mar-nota" hidden>Con un caso calculado, son el viento y la corriente de su hora. Se quitan y se ponen aquí.</small>
   <details id="estado-datos">
     <summary id="estado-resumen">Datos: comprobando…</summary>
     <div id="estado-lista"></div>
@@ -63,6 +63,13 @@
 
   <div id="eleccion" role="group" aria-label="Quién elige los parámetros">
     <button type="button" data-elige="ia" aria-pressed="true">PROPUESTA IA</button><button type="button" data-elige="manual" aria-pressed="false">CÁLCULO MANUAL</button>
+  </div>
+  <div class="campo" id="caja-hipotesis">
+    <label for="hipotesis">Hipótesis</label>
+    <textarea id="hipotesis" name="hipotesis" rows="4" maxlength="4000" aria-describedby="hipotesis-nota" placeholder="Hombre al agua visto por última vez a las 17:30, 5 millas al sur de Cabrera. No se sabe si llevaba chaleco."></textarea>
+    <small id="hipotesis-nota">Cuéntalo con tus palabras, sin nombres ni teléfonos. Las horas, en hora local salvo que pongas UTC.</small>
+    <button type="button" id="sugerir">Sugerencia</button>
+    <div id="sugerido" role="status" hidden></div>
   </div>
   <div class="campo">
     <label for="posicion">Última posición conocida (LKP)</label>
@@ -169,6 +176,7 @@
     <button type="button" id="boton3d" aria-pressed="false" hidden>3D</button>
     <button type="button" id="aclarar" aria-pressed="false" aria-label="Transparentar el área de probabilidades" title="Transparentar el área de probabilidades" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3c4 5 6.5 8 6.5 11.5a6.5 6.5 0 0 1-13 0C5.500 11 8 8 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 3c4 5 6.500 8 6.500 11.500A6.500 6.500 0 0 1 12 21z" fill="currentColor"/></svg></button>
     <p id="lectura" hidden></p>
+    <button type="button" id="limpio" aria-pressed="false" aria-label="Limpiar el mapa" title="Limpiar el mapa" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20 20 4"/></svg></button>
     <div id="arranque">
       <button type="button" data-modo="emergencia"><b><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 2 22.5 20.5h-21z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 8.5v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.3" fill="currentColor"/></svg>EMERGENCIA</b><span>Caso real</span></button>
       <button type="button" data-modo="simulacion"><b>SIMULACIÓN</b><span>Prácticas, no operativo</span></button>
@@ -275,6 +283,7 @@
 <script src="zona.js"></script>
 <script src="informes.js"></script>
 <script src="supervivencia.js"></script>
+<script src="hipotesis.js"></script>
 <script src="accion.js"></script>
 <script src="ais.js"></script>
 <script src="reporte.js"></script>

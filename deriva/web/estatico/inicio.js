@@ -25,10 +25,10 @@ function casilla(donde, texto, puesta, alCambiar, nota = "") {
 }
 for (const [k, c] of Object.entries(DEL_MAR)) {
   c.grupo = L.layerGroup().addTo(mapa);
-  c.fila = casilla("#capas-mar", c.texto, encendidas[k], si => { encendidas[k] = si; recordar(); verCapa(k); });
+  c.fila = casilla("#capas-mar", c.texto, encendidas[k], si => { if (resultado && DEL_CASO.includes(k)) return ponerVisible(k, si); encendidas[k] = si; recordar(); if (si && limpio) limpiarMapa(false); verCapa(k); });
 }
 const horaCorta = iso => utc(iso, { hour: "2-digit", minute: "2-digit" }) + " UTC";
-const seVe = k => encendidas[k] && !(resultado && DEL_CASO.includes(k));
+const seVe = k => encendidas[k] && !limpio && !(resultado && DEL_CASO.includes(k));
 async function verCapa(k) {
   const c = DEL_MAR[k];
   if (!seVe(k)) { c.grupo.clearLayers(); if (!encendidas[k]) c.fila.nota(""); return; }
@@ -80,9 +80,9 @@ function pintarLuces(fuentes) {
 }
 
 /* ---------- Carta y bases ---------- */
-const ponerCapa = (capa, k) => { encendidas[k] ? capa.addTo(mapa) : capa.remove(); };
+const ponerCapa = (capa, k) => { encendidas[k] && (!limpio || k === "ign") ? capa.addTo(mapa) : capa.remove(); };
 for (const [k, capa, texto, nota] of [["marino", marino, "OpenSeaMap", "Balizas y puertos, de referencia"], ["ign", ign, "Mapa base del IGN", ""]]) {
-  const fila = casilla("#capas-carta", texto, encendidas[k], si => { encendidas[k] = si; recordar(); ponerCapa(capa, k); avisa(); }, nota);
+  const fila = casilla("#capas-carta", texto, encendidas[k], si => { encendidas[k] = si; recordar(); if (si && limpio && k !== "ign") limpiarMapa(false); ponerCapa(capa, k); avisa(); }, nota);
   // De lejos, OpenSeaMap manda las imágenes vacías: parecería que no funciona.
   const avisa = () => { if (k === "marino") fila.nota(encendidas.marino && mapa.getZoom() < 12 ? "Acerca el mapa a un puerto para ver las balizas" : nota); };
   mapa.on("zoomend", avisa); ponerCapa(capa, k); avisa();
@@ -102,7 +102,16 @@ for (const [k, z] of Object.entries(LIMITES_SAR)) {
   ponerCapa(capa, k);
 }
 const capaBases = L.layerGroup(), sitios = {};
-casilla("#capas-medios", "Bases de las unidades", encendidas.bases, si => { encendidas.bases = si; recordar(); ponerCapa(capaBases, "bases"); }, "Pulsa un icono para ver qué unidad es");
+/** Con el caso delante, el mapa solo: ni viento, ni corriente, ni balizas, ni bases. Las casillas se quedan como estaban. */
+function limpiarMapa(si) {
+  limpio = si; $("#limpio").setAttribute("aria-pressed", si); $("#limpio").title = si ? "Volver a poner los símbolos" : "Limpiar el mapa"; $("#limpio").setAttribute("aria-label", $("#limpio").title);
+  for (const k in DEL_MAR) verCapa(k);
+  for (const [k, c] of Object.entries(QUITABLES)) ponerCapa(c, k);
+  if (resultado) { dibujar(resultado.horizontes[elegido]); if (plan) mover(); }
+}
+const QUITABLES = { marino, bases: capaBases };
+$("#limpio").onclick = () => limpiarMapa(!limpio);
+casilla("#capas-medios", "Bases de las unidades", encendidas.bases, si => { encendidas.bases = si; recordar(); if (si && limpio) limpiarMapa(false); ponerCapa(capaBases, "bases"); }, "Pulsa un icono para ver qué unidad es");
 ponerCapa(capaBases, "bases");
 let turnoBases = 0;
 listas.then(() => pintarBases());
@@ -206,8 +215,14 @@ function acomodar() {
 function menusCaso() {
   for (const b of document.querySelectorAll("[data-pide]")) b.disabled = b.dataset.pide === "plan" ? !plan?.srutxt : b.dataset.pide === "unidades" ? !plan?.van.length : !resultado;
 }
+/** Las dos listas de casillas, la de Capas y la del caso, dicen lo mismo. */
+function casillasCaso() {
+  for (const k of DEL_CASO) DEL_MAR[k].fila.control.checked = resultado ? visibles.has(k) : encendidas[k];
+  for (const i of document.querySelectorAll("#capas [data-capa]")) i.checked = visibles.has(i.dataset.capa);
+}
 function hayResultado() {
-  for (const k of DEL_CASO) { const c = DEL_MAR[k]; c.grupo.clearLayers(); c.fila.control.disabled = true; }
+  for (const k of DEL_CASO) DEL_MAR[k].grupo.clearLayers();
+  casillasCaso(); $("#limpio").hidden = false;
   $("#capas-mar-nota").hidden = false; menusCaso();
 }
 
@@ -227,7 +242,7 @@ function limpiar() {
   $("#plan-resultado").replaceChildren(); $("#pestanas").replaceChildren();
   $("#lleno").hidden = $("#viejo").hidden = $("#boton3d").hidden = $("#aclarar").hidden = true; $("#vacio").hidden = false;
   ver3d(false);
-  for (const k of DEL_CASO) DEL_MAR[k].fila.control.disabled = false;
+  casillasCaso(); $("#limpio").hidden = true; limpiarMapa(false); $("#sugerido").hidden = true;
   $("#capas-mar-nota").hidden = true; refrescar();
 }
 function ponerObjetos(lista) {

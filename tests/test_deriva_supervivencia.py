@@ -38,6 +38,13 @@ class Base(unittest.TestCase):
 
 
 class Cuentas(Base):
+    def test_lo_que_queda_baja(self):
+        queda = [S.margen(10, (h, h))[0] for h in (0, 6, 12, 24)]
+        self.assertEqual(queda, [12, 6, 0, -12])
+        self.assertEqual([S.texto_margen(10, x) for x in ((6, 6), (24, 24), (3, 5), (11, 14))],
+                         ["Quedan 6 h", "Superado hace 12 h", "Quedan entre 7 h y 9 h", "Quedan 1 h como mucho; puede estar ya superado"])
+        self.assertIsNone(S.margen(25, (6, 6)))                  # agua más templada que la curva: no da un límite
+
     def test_limite_y_fuera_de_la_curva(self):
         self.assertEqual([S.limite(t) for t in (-1, 10, 12.5, 25)], [(2, "fria"), (12, ""), (14.5, ""), (22, "calida")])
         self.assertIn("más de 22 h", S.texto_limite(25))

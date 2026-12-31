@@ -7,9 +7,11 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .. import hipotesis
 from ..geo import leer_posicion, texto_posicion
 from ..objetos import NOMBRES, tabla
 from ..vigilancia import estado
@@ -83,6 +85,16 @@ def objetos():
 def posicion(texto: str):
     lat, lon = leer_posicion(texto)
     return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon)}
+
+
+class Hipotesis(BaseModel):
+    texto: str = Field(min_length=1, max_length=4000)
+
+
+@app.post("/api/hipotesis")
+def leer_hipotesis(p: Hipotesis):
+    """Lo contado con palabras, en campos del formulario. Ni se guarda ni sale de este equipo."""
+    return hipotesis.leer(p.texto)
 
 
 @app.get("/api/estado")

@@ -9,6 +9,14 @@ const ESTILO = {
 const CAPAS = { celdas: "Mapa de probabilidad", prioritaria: "Zona prioritaria", amplia: "Zona amplia", iamsar: "Área IAMSAR y dátums",
   combinaciones: "Centro según cada combinación", viento: "Viento", corriente: "Corriente" };
 const visibles = new Set(Object.keys(CAPAS));
+let limpio = false;  // mapa sin símbolos: solo el caso
+const seVen = c => visibles.has(c) && !limpio;
+/** Quita o pone una capa del caso, se pulse donde se pulse. */
+function ponerVisible(c, si) {
+  si ? visibles.add(c) : visibles.delete(c);
+  if (si && limpio && DEL_CASO.includes(c)) limpiarMapa(false);
+  casillasCaso(); dibujar(resultado.horizontes[elegido]); if (plan) mover();
+}
 let modo = null, numeroCaso = 0, guardado = true;  // «emergencia» o «simulacion»; cada caso nuevo cambia de número
 let resultado = null, elegido = 0, marca = null, detalle = "fino", opacidad = 0.8, en3d = false;
 
@@ -263,7 +271,7 @@ function pintarCalidad() {
 const error = t => { $("#error").textContent = t || ""; $("#error").hidden = !t; };
 let calculando = false, version = 0;
 function cambio() { version++; error(); if (resultado) $("#viejo").hidden = false; }
-form.addEventListener("input", cambio);
+form.addEventListener("input", e => { if (e.target.id !== "hipotesis") cambio(); });  // lo escrito ahí no cuenta hasta pulsar Sugerencia
 
 form.addEventListener("submit", async e => {
   e.preventDefault();
@@ -331,8 +339,8 @@ function mostrar(encuadrar) {
   if (!h.relieve) ver3d(false);
   $("#capas").replaceChildren(...Object.entries(CAPAS).filter(([c]) => hay.has(c)).map(([c, t]) => {
     const l = nodo("label"), i = document.createElement("input");
-    i.type = "checkbox"; i.checked = visibles.has(c);
-    i.onchange = () => { i.checked ? visibles.add(c) : visibles.delete(c); dibujar(h); if (plan) mover(); };
+    i.type = "checkbox"; i.checked = visibles.has(c); i.dataset.capa = c;
+    i.onchange = () => ponerVisible(c, i.checked);
     l.append(i);
     if (c === "viento" || c === "corriente") {
       const m = nodo("span", null, "muestra simbolo"); m.innerHTML = c === "viento" ? barba(15, 90) : flecha(0.5, 90); l.append(m);
@@ -402,8 +410,8 @@ function flujoEn(lat, lon, t) {
 }
 const aRumbo = ([u, v]) => (Math.atan2(u, v) * 180 / Math.PI + 360) % 360;
 const grados = v => String(Math.round(v) % 360).padStart(3, "0") + "°";
-const textoFlujo = f => [visibles.has("viento") && `Viento desde ${grados(aRumbo(f.viento) + 180)} · ${cifra(Math.hypot(...f.viento))} kt`,
-  visibles.has("corriente") && f.corriente && `Corriente hacia ${grados(aRumbo(f.corriente))} · ${cifra(Math.hypot(...f.corriente), 1)} kt`].filter(Boolean);
+const textoFlujo = f => [seVen("viento") && `Viento desde ${grados(aRumbo(f.viento) + 180)} · ${cifra(Math.hypot(...f.viento))} kt`,
+  seVen("corriente") && f.corriente && `Corriente hacia ${grados(aRumbo(f.corriente))} · ${cifra(Math.hypot(...f.corriente), 1)} kt`].filter(Boolean);
 const capaFlujo = L.layerGroup().addTo(mapa), capaDeriva = L.layerGroup().addTo(mapa), capaCentro = L.layerGroup().addTo(mapa);
 const DATUM = { izquierda: "Dátum izquierdo", centro: "Dátum centro", derecha: "Dátum derecho" };
 /** Los tres dátums IAMSAR a una hora, con el camino hecho hasta ahí. Izquierda y derecha, mirando a sotavento. */
@@ -414,42 +422,35 @@ function datumsEn(t) {
     const ruta = d.ruta.slice(0, k < 0 ? undefined : k).map(x => x.slice(1));
     if (k === 0) ruta.push(d.ruta[0].slice(1));
     else if (k > 0) { const f = (t - ts[k - 1]) / (ts[k] - ts[k - 1]); ruta.push([1, 2].map(i => mitad(d.ruta[k - 1][i], d.ruta[k][i], f))); }
-    return { ruta, lat: ruta.at(-1)[0], lon: ruta.at(-1)[1], nombre: DATUM[d.lado] + (resultado.objetos.length > 1 ? ` · ${d.objeto}` : "") };
+    return { ruta, lat: ruta.at(-1)[0], lon: ruta.at(-1)[1], letra: d.lado[0].toUpperCase(), nombre: DATUM[d.lado] + (resultado.objetos.length > 1 ? ` · ${d.objeto}` : "") };
   });
 }
 const capaDatums = L.layerGroup().addTo(mapa);
-/** En el mapa: ruta, punto y, donde no tape nada, el nombre. Con unidades desplegadas, solo los puntos. */
-function ponerDatums(t, centro) {
-  capaDatums.clearLayers(); capaDatums.t = t; capaDatums.c = centro;
-  const ds = datumsEn(t); if (!ds.length) return;
-  if (!plan) for (const [color, weight] of [["#fff", 3], ["#6a4ce2", 1.5]]) for (const d of ds) L.polyline(d.ruta, { color, weight, interactive: false }).addTo(capaDatums);
-  if (!plan) nombrarDatums(ds, centro);
-  for (const d of ds) L.circleMarker([d.lat, d.lon], { radius: 5, color: "#fff", weight: 2, fillColor: "#6a4ce2", fillOpacity: 1 }).bindTooltip(nodo("span", d.nombre)).addTo(capaDatums);
-}
-const medir = (() => { const g = document.createElement("canvas").getContext("2d"); return x => { g.font = `600 13px ${getComputedStyle(document.body).fontFamily}`; return g.measureText(x).width; }; })();
-function nombrarDatums(ds, centro) {
-  const px = p => { const { x, y } = mapa.latLngToContainerPoint(p); return [x, y]; }, h = resultado.horizontes[elegido], suelta = capaDeriva.activa;
-  const orden = ds.map(d => ({ ...d, p: px([d.lat, d.lon]) })).sort((a, b) => a.p[1] - b.p[1]), medio = orden[Math.floor(ds.length / 2)].p;
-  const alto = 20, ancho = Math.ceil(Math.max(...ds.map(d => medir(d.nombre)))) + 2, o = mapa.getContainer().getBoundingClientRect(), { x: W, y: H } = mapa.getSize();
-  // Rótulos, flechas y botones, tal como están en pantalla; y las líneas, a trozos.
-  const cajas = [...document.querySelectorAll("#mapa .leaflet-marker-icon, #mapa .lkp, #mapa .leaflet-control, #vistas, #boton3d")].map(e => e.getBoundingClientRect()).filter(q => q.width).map(q => [q.left - o.left, q.top - o.top, q.right - o.left, q.bottom - o.top]);
-  const lineas = [...ds.map(d => d.ruta), ...(suelta ? [] : h.zonas.filter(z => visibles.has(z.capa)).map(z => [...z.vertices, z.vertices[0]])), ...(centro ? [[resultado.lkp, [centro.lat, centro.lon]]] : [])];
-  const puntos = [...lineas.flatMap(l => jalonar(l.map(px))), px(resultado.lkp), ...(visibles.has("combinaciones") ? h.combinaciones.map(c => px([c.lat, c.lon])) : [])];
-  const r = suelta ? deriva.vista : h.relieve, color = [];
-  if (r && visibles.has("celdas")) for (let i = 0; i < r.filas; i += 3) for (let j = 0; j < r.columnas; j += 3)
-    if (r.valores[i * r.columnas + j] > 40 * (r.tope ?? 1)) color.push(px([r.sur + (i + .5) / r.filas * (r.norte - r.sur), r.oeste + (j + .5) / r.columnas * (r.este - r.oeste)]));
-  const buscar = p => hueco(medio, ancho, alto * ds.length, cajas, p, [0, 0, W, H], capaDatums.sitio);
-  const s = capaDatums.sitio = buscar([...puntos, ...color]) ?? buscar(puntos); if (!s) return;
-  const derecha = s[0] > medio[0], x = derecha ? s[0] : s[0] + ancho;
-  orden.forEach((d, k) => {
-    const y = s[1] + alto * (k + .5), pata = [[d.lat, d.lon], mapa.containerPointToLatLng([x + (derecha ? -5 : 5), y])];
-    for (const [color, weight] of [["#fff", 2.4], ["#6a4ce2", 1]]) L.polyline(pata, { color, weight, interactive: false }).addTo(capaDatums);
-    const e = nodo("span", d.nombre, "datum");
-    L.marker(mapa.containerPointToLatLng([s[0], y]), { icon: L.divIcon({ html: e, className: "", iconSize: [ancho, alto], iconAnchor: [0, alto / 2] }), interactive: false, zIndexOffset: 1500 }).addTo(capaDatums);
-    e.style.textAlign = derecha ? "left" : "right";
+/** Dónde va la letra de cada punto [x, y] para que no se pisen: encima, a un lado, al otro o debajo. Nulo si no cabe: queda el punto. */
+function sitiosLetra(puntos, cajas = []) {
+  const ocupado = [...cajas, ...puntos.map(([x, y]) => [x - 4, y - 4, x + 4, y + 4])];
+  return puntos.map(([x, y], k) => {
+    const s = [[0, -16], [-15, 0], [15, 0], [0, 17], [-13, -13], [13, -13], [-13, 14], [13, 14]].find(([a, b]) => {
+      const c = [x + a - 8, y + b - 9, x + a + 8, y + b + 9];
+      return !ocupado.some((q, n) => n !== cajas.length + k && c[0] < q[2] && c[2] > q[0] && c[1] < q[3] && c[3] > q[1]);
+    });
+    if (s) ocupado.push([x + s[0] - 8, y + s[1] - 9, x + s[0] + 8, y + s[1] + 9]);
+    return s ?? null;
   });
 }
-mapa.on("moveend", () => { apartarFlechas(); if (resultado && capaDatums.getLayers().length) ponerDatums(capaDatums.t, capaDatums.c); });
+/** En el mapa, el punto y su letra: I, C y D. El nombre entero sale al pasar por encima. */
+function ponerDatums(t, centro) {
+  capaDatums.clearLayers(); capaDatums.t = t; capaDatums.c = centro;
+  const ds = datumsEn(t), px = p => { const { x, y } = mapa.latLngToContainerPoint(p); return [x, y]; }, c = centro && px([centro.lat, centro.lon]);
+  const sitios = sitiosLetra(ds.map(d => px([d.lat, d.lon])), c ? [[c[0] - 9, c[1] - 9, c[0] + 9, c[1] + 9], plan ? [c[0] - 200, c[1] - 18, c[0] - 9, c[1] + 18] : [c[0] + 9, c[1] - 18, c[0] + 200, c[1] + 18]] : []);
+  ds.forEach((d, k) => {
+    const e = nodo("div", null, "datum"), s = sitios[k];
+    if (s) { const l = nodo("b", d.letra); l.style.transform = `translate(${s[0]}px, ${s[1]}px)`; e.append(l); }
+    L.marker([d.lat, d.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [18, 18] }), alt: d.nombre, zIndexOffset: 1600 }).bindTooltip(nodo("span", d.nombre)).addTo(capaDatums);
+  });
+}
+mapa.on("zoomend", () => { if (resultado && capaDatums.getLayers().length) ponerDatums(capaDatums.t, capaDatums.c); });
+mapa.on("moveend", () => apartarFlechas());
 /** Las flechas que caen debajo de una letra no dicen nada y la ensucian. */
 function apartarFlechas() {
   const letras = [...document.querySelectorAll("#mapa .centro p, #mapa .flujo, #mapa .lkp")].map(e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
@@ -488,8 +489,8 @@ function simbolos() {
     if (textos.length) L.marker([en(las, 1), en(los, .5)], { icon: L.divIcon({ html: rotulo, className: "", iconSize: [230, 44], iconAnchor: [115, mapa.latLngToContainerPoint([en(las, 1), en(los, .5)]).y < 56 ? -6 : 50] }), zIndexOffset: 1400, interactive: false }).addTo(capaFlujo);
   }
   for (const [la, lo, vd, vk, cd, ck] of puntos) {
-    if (visibles.has("viento")) poner(la, lo, barba(vk, vd), `Viento desde ${grados(vd)} · ${cifra(vk)} kt`);
-    if (visibles.has("corriente") && ck != null && ck >= 0.05) poner(la, lo, flecha(ck, cd), `Corriente hacia ${grados(cd)} · ${cifra(ck, 1)} kt`);
+    if (seVen("viento")) poner(la, lo, barba(vk, vd), `Viento desde ${grados(vd)} · ${cifra(vk)} kt`);
+    if (seVen("corriente") && ck != null && ck >= 0.05) poner(la, lo, flecha(ck, cd), `Corriente hacia ${grados(cd)} · ${cifra(ck, 1)} kt`);
   }
   if (!plan && !capaDeriva.activa) ponerCentro(Date.parse(resultado.horizontes[elegido].instante));
 }
@@ -547,14 +548,14 @@ function pintar3d() {
   // Vectores sobre la propia superficie, a la hora que se está viendo.
   const vectores = [.14, .38, .62, .86].flatMap(a => [.14, .38, .62, .86].map(b => {
     const [lat, lon] = [r.sur + (r.norte - r.sur) * a, r.oeste + (r.este - r.oeste) * b], f = flujoEn(lat, lon, t);
-    return f && { lat, lon, viento: visibles.has("viento") && f.viento, corriente: visibles.has("corriente") && f.corriente };
+    return f && { lat, lon, viento: seVen("viento") && f.viento, corriente: seVen("corriente") && f.corriente };
   })).filter(Boolean);
   // El rótulo da los valores del centro de la nube, que es donde empujan.
   const c = flujoEn(...(nubeEn(t) ?? [(r.sur + r.norte) / 2, (r.oeste + r.este) / 2]).slice(0, 2), t);
   vectores.texto = c ? textoFlujo(c) : [];
   vectores.centro = centroEn(t, sim);
   vectores.datums = datumsEn(t);
-  if (c && vectores.centro) Object.assign(vectores.centro, { viento: visibles.has("viento") && c.viento, corriente: visibles.has("corriente") && c.corriente });
+  if (c && vectores.centro) Object.assign(vectores.centro, { viento: seVen("viento") && c.viento, corriente: seVen("corriente") && c.corriente });
   monte.pintar(h, resultado.lkp, visibles, sim, vectores);
 }
 let costaPedida = false;

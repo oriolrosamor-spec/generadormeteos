@@ -1,0 +1,299 @@
+"""Un caso contado con palabras -> los campos del formulario. Reglas escritas a mano, en este equipo: el texto no sale de aquí.
+
+Lo que no se entiende o admite dos lecturas no se rellena: se dice qué falta. Nada se calcula sin que la persona lo repase.
+Los nombres de la costa son del Nomenclátor del IGN (NGBE, CC-BY 4.0): `lugares.json`, hecho con `validacion/lugares.py`.
+"""
+import json
+import re
+import unicodedata
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import numpy as np
+
+from .geo import a_geo, componentes, leer_posicion, texto_posicion
+from .unidades import distancia
+
+LOCAL = ZoneInfo("Europe/Madrid")
+MISMO_SITIO_MN = 3
+
+
+def llano(t):
+    """Minúsculas y sin acentos, con la misma longitud que el original."""
+    return "".join(unicodedata.normalize("NFD", c)[0] for c in t.lower()).replace("’", "'").replace("´", "'")
+
+
+# ---------- Lugares ----------
+
+VACIAS = {"de", "des", "del", "dels", "d", "la", "las", "el", "els", "es", "sa", "ses", "s", "l", "en", "na", "n", "les", "los", "i", "y"}
+IGUALES = {"cabo": "cap", "puerto": "port", "isla": "illa", "faro": "far", "islote": "illot", "bahia": "badia", "mahon": "mao", "ciudadela": "ciutadella",
+           "ibiza": "eivissa", "blanco": "blanc", "conejera": "conillera", "salinas": "salines", "colonia": "colonia", "playa": "platja", "antonio": "antoni", "juan": "joan", "eulalia": "eularia", "andraitx": "andratx", "pollensa": "pollenca", "santany": "santanyi"}
+SUELTAS = {"cala", "platja", "raco", "torre", "sant", "santa", "cova", "caleta", "roca", "moll", "illot", "escull", "colonia", "son", "can", "platges"}
+GENERICAS = {"cap", "port", "illa", "punta", "far", "badia", "morro"}
+
+
+ISLAS = {("mallorca",): "Mallorca", ("menorca",): "Menorca", ("eivissa",): "Ibiza", ("formentera",): "Formentera"}  # «al sur de Mallorca» no es un punto
+
+
+def clave(nombre):
+    return tuple(IGUALES.get(p, p) for p in re.findall(r"[a-z0-9]+", llano(nombre)) if p not in VACIAS)
+
+
+@lru_cache(maxsize=1)
+def lugares():
+    """{clave: [(orden, nombre, lat, lon)]}. También por el nombre sin «cap», «port» o «illa», con menos preferencia."""
+    fichero, d = Path(__file__).with_name("lugares.json"), {}
+    for orden, nombre, lat, lon in json.loads(fichero.read_text(encoding="utf-8"))["lugares"] if fichero.exists() else []:
+        k = clave(nombre)
+        if k:
+            d.setdefault(k, []).append((orden, nombre, lat, lon))
+            if len(k) > 1 and k[0] in GENERICAS and k[1:] not in ISLAS:
+                d.setdefault(k[1:], []).append((orden + 0.5, nombre, lat, lon))
+    return d
+
+
+def buscar_lugar(texto):
+    """(nombre, lat, lon) del lugar con el que empieza el texto, una lista de nombres si hay varios lejos entre sí, el nombre solo si es una isla grande, o None."""
+    palabras = [IGUALES.get(p, p) for p in re.findall(r"[a-z0-9]+", llano(re.split(r"[.,;:()\n]", texto)[0])) if p not in VACIAS]
+    if (*palabras[:1],) in ISLAS or palabras[:1] == ["illa"] and (*palabras[1:2],) in ISLAS:
+        return ISLAS[(palabras[palabras[0] == "illa"],)]
+    for n in range(min(6, len(palabras)), 0, -1):
+        k = tuple(palabras[:n])
+        hay = lugares().get(k)
+        if hay and not (n == 1 and k[0] in GENERICAS | SUELTAS):  # «punta de X» sin la X no es ningún sitio
+            # Con «Sant Antoni» se piensa en Sant Antoni de Portmany: los pueblos e islas que empiezan igual también cuentan.
+            largos = [h for otra, hs in lugares().items() if len(otra) > n and otra[:n] == k for h in hs if h[0] <= 2]
+            mejor = min(h[0] for h in hay)
+            if mejor > 0:
+                hay = [*hay, *largos]
+            hay = sorted(h for h in hay if h[0] <= max(mejor, 2))
+            if max(distancia([hay[0][2:], h[2:]]) if h is not hay[0] else 0 for h in hay) > MISMO_SITIO_MN:
+                distintos = []
+                for h in hay:
+                    if all(distancia([h[2:], x[2:]]) > MISMO_SITIO_MN for x in distintos):
+                        distintos.append(h)
+                return [f"{h[1]} ({texto_posicion(*h[2:])})" for h in distintos[:6]]
+            return hay[0][1:]
+    return None
+
+
+# ---------- Posición ----------
+
+RUMBOS = {"norte": 0, "nornordeste": 22.5, "nordeste": 45, "noreste": 45, "estenordeste": 67.5, "este": 90, "levante": 90, "estesudeste": 112.5, "sudeste": 135, "sureste": 135,
+          "sudsudeste": 157.5, "sur": 180, "sudsudoeste": 202.5, "sudoeste": 225, "suroeste": 225, "oestesudoeste": 247.5, "oeste": 270, "poniente": 270,
+          "oestenoroeste": 292.5, "noroeste": 315, "nornoroeste": 337.5, "nne": 22.5, "ene": 67.5, "ese": 112.5, "sse": 157.5, "ssw": 202.5, "sso": 202.5, "wsw": 247.5, "oso": 247.5,
+          "wnw": 292.5, "ono": 292.5, "nnw": 337.5, "nno": 337.5, "ne": 45, "se": 135, "sw": 225, "so": 225, "nw": 315, "no": 315, "n": 0, "s": 180, "e": 90, "w": 270, "o": 270}
+NUM = r"(\d+(?:[.,]\d+)?)"
+CIFRAS = {"media": .5, "una": 1, "un": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "doce": 12, "quince": 15, "veinte": 20, "treinta": 30, "cuarenta": 40}
+CANTIDAD = rf"(?:{NUM[1:-1]}|{'|'.join(CIFRAS)})"
+UNIDAD = r"(millas?(?:\s+nauticas?)?|mn|nm|kilometros?|kms?|metros?|m)"
+_R = "|".join(sorted((r for r in RUMBOS if len(r) > 3 or r == "sur"), key=len, reverse=True))
+RUMBO = rf"(?:(?:al?|hacia el|rumbo|por el|demora(?:cion)?|en el)\s+({_R}|[nsewo]{{1,3}}\b|\d{{3}}\s*(?:°|º|grados)?)|({_R}))"
+A_MILLAS = [re.compile(rf"\b({CANTIDAD})\s*{UNIDAD}\s*,?\s*{RUMBO}\s+(?:del?|desde|respecto a)\s+(.+)"),
+            re.compile(rf"\b({CANTIDAD})\s*{UNIDAD}\s+(?:del?|desde)\s+(.+?)\s*,?\s*{RUMBO}(?![a-z])")]
+SUELTO = re.compile(r"\b(?:frente al?|cerca del?|delante del?|a la altura del?|proximidades del?|aguas del?|en la zona del?|en el?|por|entre)\s+(.+)")
+_G = r"\d{1,3}(?:[.,]\d+)?\s*[°º]?(?:\s*\d{1,2}(?:[.,]\d+)?\s*['′]?(?:\s*\d{1,2}(?:[.,]\d+)?\s*[\"″]?)?)?"
+COORDENADAS = (re.compile(rf"(?<![\d.,])({_G}\s*[NS])\b[\s,;/-]*(?:y\s+)?({_G}\s*[EWO])\b", re.I), re.compile(rf"\b([NS]\s*{_G})[\s,;/-]*(?:y\s+)?([EWO]\s*{_G})", re.I),
+               re.compile(r"(?<![\d.,])(-?\d{2}\.\d{2,})\s*[,;\s]\s*(-?\d{1,2}\.\d{2,})(?!\d|[.,]\d)"))
+
+
+def _cantidad(t):
+    return CIFRAS[t] if t in CIFRAS else float(t.replace(",", "."))
+
+
+def _posicion(texto, plano):
+    """(campos, nota, falta)."""
+    puesto = re.sub(r"(\d\s*['′\"″°º]?)\s*(norte|sur|este|oeste)\b", lambda m: m[1] + " " + {"norte": "N", "sur": "S", "este": "E", "oeste": "W"}[m[2]], plano)
+    halladas = []
+    for r in COORDENADAS:
+        for m in r.finditer(puesto):
+            try:
+                halladas.append(leer_posicion(f"{m[1]} {m[2]}".upper().replace(",", ".")))
+            except ValueError:
+                pass
+        if halladas:
+            break
+    if len(set(halladas)) > 1:
+        return None, None, "Hay más de una posición en el texto: escribe abajo la última conocida"
+    if halladas:
+        return {"posicion": texto_posicion(*halladas[0])}, "la que has escrito", None
+    raro = None
+    for i, r in enumerate(A_MILLAS):
+        for m in r.finditer(plano):
+            cuanto, medida = _cantidad(m[1]), m[2]
+            rumbo, sitio = (m[3] or m[4], m[5]) if i == 0 else (m[4] or m[5], m[3])
+            lugar = buscar_lugar(sitio)
+            if isinstance(lugar, list):
+                return None, None, "Hay varios sitios con ese nombre: " + "; ".join(lugar) + ". Ponla abajo o pulsa en el mapa"
+            if isinstance(lugar, str):
+                return None, None, f"Posición: {lugar} es muy grande para medir desde ella. Dilo desde un cabo, un puerto o un islote, o pulsa en el mapa"
+            if not lugar:
+                raro = raro or re.split(r"[.,;:()\n]", sitio)[0].strip()[:40]
+                continue
+            mn = cuanto / (1 if medida[0] == "m" and medida[:2] in ("mi", "mn") or medida == "nm" else 1.852 if medida[0] == "k" else 1852)
+            grados = RUMBOS[rumbo] if rumbo in RUMBOS else float(re.match(r"\d+", rumbo)[0]) % 360
+            nombre, lat, lon = lugar
+            p = tuple(float(v) for v in a_geo(*componentes(grados, mn), lat, lon))
+            return ({"posicion": texto_posicion(*p), "navegacion": "visual"},
+                    f"{mn:.1f} mn al {grados:03.0f}° de {nombre}, medidas desde el punto del IGN. Va con el error de una situación visual".replace(".", ",", 1), None)
+    if raro:
+        return None, None, f"Posición: no conozco «{raro}» en la costa balear. Escríbela o pulsa en el mapa"
+    for m in SUELTO.finditer(plano):
+        lugar = buscar_lugar(m[1])
+        if isinstance(lugar, tuple):
+            return {"cerca": [lugar[1], lugar[2]]}, None, f"Posición: ¿a qué distancia y rumbo de {lugar[0]}? Dilo así, «3 millas al sur de {lugar[0]}», o pulsa en el mapa"
+    return None, None, "Posición: escríbela o pulsa en el mapa"
+
+
+# ---------- Hora ----------
+
+MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+_H = r"(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?"
+_COLA = r"\s*(?:h(?:oras?)?\b)?\s*(utc|z\b|zulu|gmt)?\s*(?:de la (manana|tarde|noche|madrugada))?"
+ENTRE = re.compile(rf"\bentre las?\s+{_H}{_COLA}\s+y las?\s+{_H}{_COLA}")
+A_LAS = re.compile(rf"\b(?:a|sobre|desde|hacia) las?\s+{_H}{_COLA}")
+SUELTA = re.compile(r"(?<![\d.,:°º'])(\d{1,2})[:h](\d{2})\s*(?:h(?:oras?)?\b)?\s*(utc|z\b|zulu|gmt)?()")
+HACE = re.compile(rf"\bhace\s+(?:unos?\s+|unas\s+|como\s+)?({CANTIDAD})?\s*(horas?|h\b|minutos?|min\b|dias?)(\s+y\s+media)?")
+PISTA = re.compile(r"visto|vieron|vio |cayo|caido|caida|ultim|contacto|desapar|perdio|salto|volc|hundi|aparec|encontr")
+
+
+def _dia(plano, ahora):
+    hoy = ahora.astimezone(LOCAL).date()
+    if m := re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b", plano):
+        d, mes, ano = int(m[1]), int(m[2]), m[3]
+    elif m := re.search(rf"\b(\d{{1,2}}) de ({'|'.join(MESES)})(?: de (\d{{4}}))?", plano):
+        d, mes, ano = int(m[1]), MESES.index(m[2]) + 1, m[3]
+    else:
+        for palabra, n in (("anteayer", 2), ("antes de ayer", 2), ("ayer", 1), ("anoche", 1)):
+            if re.search(rf"\b{palabra}\b", plano):
+                return hoy - timedelta(days=n), True
+        return hoy, False
+    try:
+        dia = hoy.replace(year=(2000 + int(ano) if len(ano) == 2 else int(ano)) if ano else hoy.year, month=mes, day=d)
+    except ValueError:
+        return None, True
+    return (dia.replace(year=dia.year - 1) if not ano and dia > hoy + timedelta(days=1) else dia), True
+
+
+def _instante(h, m, zona, parte, dia, fijo, ahora):
+    h, m = int(h), int(m or 0)
+    if parte in ("tarde", "noche") and h < 12:
+        h += 12
+    if h == 24 or parte in ("noche", "madrugada") and h == 12:
+        h = 0
+    if h > 23 or m > 59:
+        return None
+    t = datetime(dia.year, dia.month, dia.day, h, m, tzinfo=timezone.utc if zona else LOCAL).astimezone(timezone.utc)
+    return t - timedelta(days=1) if t > ahora + timedelta(minutes=10) and not fijo else t
+
+
+def _hora(plano, ahora):
+    dia, fijo = _dia(plano, ahora)
+    if dia is None:
+        return None, None, "Hora: esa fecha no existe"
+    def campos(t, fin=None):
+        x = {"hora": t.strftime("%Y-%m-%dT%H:%M"), "hora_hasta": fin.strftime("%Y-%m-%dT%H:%M") if fin else ""}
+        d = lambda v: f"{v.astimezone(LOCAL):%d/%m %H:%M} local ({v:%H:%M} UTC)"
+        return x, d(t) + (f" a {d(fin)}" if fin else ""), None
+    futura = (None, None, "Hora: la que has escrito todavía no ha llegado")
+    if m := ENTRE.search(plano):
+        a, b = m.groups()[:4], m.groups()[4:]
+        zona, parte = b[2] or a[2], b[3]
+        t2 = _instante(*b[:2], zona, parte, dia, fijo, ahora)
+        t1 = _instante(*a[:2], zona, a[3] or parte, dia, fijo, ahora)
+        if t1 and t2:
+            t1 -= timedelta(days=1) if t1 > t2 else timedelta(0)
+            return campos(t1, t2) if t2 <= ahora + timedelta(minutes=10) else futura
+    vistas = []
+    for m in HACE.finditer(plano):
+        n = _cantidad(m[1]) if m[1] else 1 if m[2] == "hora" else None
+        if n is not None:
+            n += 0.5 if m[3] else 0
+            vistas.append((m.start(), ahora - timedelta(hours=n * (24 if m[2][0] == "d" else 1 / 60 if m[2][0] == "m" else 1))))
+    tapado = set()
+    for r in (A_LAS, SUELTA):
+        for m in r.finditer(plano):
+            if not tapado & set(range(m.start(1), m.end(1))) and (t := _instante(*m.groups(), dia, fijo, ahora)):
+                tapado |= set(range(*m.span()))
+                vistas.append((m.start(), t))
+    if not vistas:
+        return None, None, "Hora: ¿a qué hora fue la última noticia?"
+    if len({t for _, t in vistas}) > 1:       # la que lleva al lado «visto», «cayó», «último contacto»…
+        con = {t for i, t in vistas if PISTA.search(re.split(r"[.,;\n]", plano[:i])[-1][-60:])}
+        if len(con) != 1:
+            return None, None, "Hora: hay varias en el texto; pon abajo la de la última noticia"
+        vistas = [(0, con.pop())]
+    t = vistas[0][1]
+    return campos(t) if t <= ahora + timedelta(minutes=10) else futura
+
+
+# ---------- Objeto ----------
+
+PERSONA = r"persona|hombre|mujer|tripulante|nin[oa]s?\b|chic[oa]s?\b|joven|senor|naufrago|banista|nadador|buceador|submarinista|pasajer|marinero|patron\b|\bmob\b|cad[a]ver|cuerpo"
+EN_AGUA = r"\bal agua|en el agua|cayo|caido|caida|\bmob\b|salto|banista|nada(?:ndo|dor)|chaleco|naufrago|buce|submarinista|flotando|cad[a]ver|cuerpo|fallecid|ahogad"
+BARCOS = (("patera", r"patera|cayuco"), ("kayak", r"kayak|piragua|canoa"), ("windsurf", r"windsurf"), ("tabla de surf", r"paddle|\bsup\b|\btabla|surfista"),
+          ("balsa con lastre", r"\bbalsa"), ("velero desarbolado", r"velero desarbolado|desarbolad"), ("velero", r"velero|catamaran"), ("pesquero", r"pesquero|arrastrero|palangrero"),
+          ("lancha volcada", r"(?:lancha|bote|neumatica|zodiac)[^.;]{0,25}volcad"), ("lancha", r"lancha|\bbote|zodiac|neumatica|semirrigida|\bauxiliar"), ("embarcación deportiva", r"\byate|motora|embarcacion (?:deportiva|de recreo)"))
+
+
+def _objetos(plano):
+    persona, agua = re.search(PERSONA, plano), re.search(EN_AGUA, plano)
+    barcos = []
+    for nombre, r in BARCOS:
+        for m in re.finditer(r, plano):
+            antes = plano[max(0, m.start() - 28):m.start()]
+            # «cayó de un velero», «tripulante del pesquero»: el barco no es lo que se busca.
+            if re.search(r"\b(?:no (?:es|era)|no hay)\s+(?:un[ao]?\s+)?$", antes) or persona and agua and re.search(r"\b(?:del?|desde|bordo del?|por la borda del?)\s+(?:un[ao]?|la|el|su)?\s*$", antes):
+                continue
+            if not any(m.start() >= a and m.end() <= b for _, a, b in barcos):
+                barcos.append((nombre, *m.span()))
+    nombres = list(dict.fromkeys(b[0] for b in barcos))
+    if persona and (agua or not nombres):
+        if re.search(r"fallecid|cad[a]ver|\bcuerpo\b|sin vida|ahogad|muert[oa]\b", plano):
+            de = ["persona fallecida"]
+        elif re.search(r"neopreno|buceador|submarinista", plano):
+            de = ["persona con neopreno"]
+        elif re.search(r"traje de supervivencia", plano):
+            de = ["persona con traje de supervivencia"]
+        elif re.search(r"(?:no (?:se )?sab\w+|se desconoce|sin saber|duda)[^.;]{0,30}chaleco|chaleco[^.;]{0,20}(?:no se sabe|desconocid)|con o sin chaleco|quiza[s]?[^.;]{0,20}chaleco", plano):
+            de = ["persona", "persona con chaleco, consciente"]
+        elif re.search(r"chaleco", plano) and not re.search(r"(?:sin|no (?:llev|ten|port)\w*(?: puesto)?)\s+(?:el |un )?chaleco", plano):
+            de = ["persona con chaleco, consciente"]
+        else:
+            de = ["persona"]
+        nombres = de + nombres
+    return nombres
+
+
+# ---------- Todo junto ----------
+
+def leer(texto, ahora=None):
+    """{campos, entendido: [(qué, valor, por qué)], falta: [texto]}. Las horas de `campos`, en UTC."""
+    ahora = (ahora or datetime.now(timezone.utc)).replace(second=0, microsecond=0)
+    plano = llano(texto)
+    campos, entendido, falta = {}, [], []
+    p, nota, no = _posicion(texto, plano)
+    campos.update(p or {})
+    if no:
+        falta.append(no)
+    else:
+        entendido.append(("LKP", p["posicion"], nota))
+    h, nota, no = _hora(plano, ahora)
+    campos.update(h or {})
+    if no:
+        falta.append(no)
+    else:
+        entendido.append(("Hora", nota, "margen de caída" if h["hora_hasta"] else ""))
+    if o := _objetos(plano):
+        campos["objetos"] = o
+        entendido.append(("Objeto", " y ".join(x.capitalize() for x in o), "se calculan los dos supuestos" if len(o) == 2 else "se calculan todos" if len(o) > 2 else ""))
+    else:
+        falta.append("Objeto: ¿persona, balsa, kayak, embarcación…?")
+    atras = bool(re.search(r"de donde (?:vino|viene|venia|procede|salio|cayo|pudo)|hacia atras|backtrack|posible (?:zona|lugar) (?:de|del) (?:naufragio|caida|origen)|origen", plano))
+    campos["hacia_atras"] = atras
+    entendido.append(("Sentido", "Hacia atrás" if atras else "Hacia delante", "pides de dónde vino" if atras else ""))
+    if re.search(r"\b(?:viento|corriente|ola|olas|oleaje)\b", plano):
+        falta.append("El viento, la corriente y la ola del texto no se usan: los baja GARBÍ. Los tuyos, en CÁLCULO MANUAL")
+    return {"campos": campos, "entendido": entendido, "falta": falta}

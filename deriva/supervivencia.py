@@ -67,6 +67,32 @@ def pasado(agua_c, horas):
     return "si" if horas[0] > x[0] else "puede" if horas[1] > x[0] else "no"
 
 
+def media_hasta_el_limite(momentos, valores):
+    """La temperatura que cuenta: la media desde que cayó hasta el límite. Una sola para todo el caso, no una por hora."""
+    x = limite(valores[0])
+    hasta = momentos[0] + timedelta(hours=x[0]) if x else momentos[-1]
+    return float(np.mean([v for t, v in zip(momentos, valores) if v is not None and t <= hasta]))
+
+
+def margen(agua_c, horas):
+    """(como poco, como mucho) horas que quedan hasta el límite; negativas, las que hace que se pasó. None si la curva no da un límite."""
+    x = limite(agua_c)
+    return None if not x or x[1] else (x[0] - horas[1], x[0] - horas[0])
+
+
+def texto_margen(agua_c, horas):
+    m = margen(agua_c, horas)
+    if not m:
+        return None
+    a, b = m
+    h = lambda v: f"{abs(v):.0f} h"
+    if b <= 0:
+        return f"Superado hace {h(b)}" if b - a <= 0.5 else f"Superado hace entre {h(b)} y {h(a)}"
+    if a <= 0:
+        return f"Quedan {h(b)} como mucho; puede estar ya superado"
+    return f"Quedan {h(a)}" if b - a <= 0.5 else f"Quedan entre {h(a)} y {h(b)}"
+
+
 def sensacion(aire_c, viento_kt):
     """Sensación térmica (fórmula de 2001, la de los servicios meteorológicos); None con más de 10 °C o casi sin viento, donde no vale."""
     v = viento_kt * 1.852

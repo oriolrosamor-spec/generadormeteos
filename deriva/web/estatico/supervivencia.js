@@ -1,6 +1,6 @@
 "use strict";
 /* Supervivencia en el agua: se pide aparte, para no retrasar las zonas, y se guarda con el caso en `resultado.frio`. */
-let frioListo = Promise.resolve(), turnoFrio = 0;
+let frioListo = Promise.resolve(), turnoFrio = 0, curvaAbierta = false;
 
 function pedirFrio(agua = null) {
   const r = resultado, turno = ++turnoFrio, caja = $("#supervivencia");
@@ -10,6 +10,14 @@ function pedirFrio(agua = null) {
   frioListo = pedir("supervivencia", { objetos: r.objetos, lkp: r.lkp, inicio: r.caso.inicio, ultima: r.caso.ultima, horas, agua_c: agua })
     .catch(x => ({ aplica: true, agua_c: null, puntos: [], avisos: [x.message] }))
     .then(d => { if (turno === turnoFrio && resultado === r) { r.frio = d; pintarFrio(); } });
+}
+
+/** Lo que queda hasta el límite: la barra se vacía según pasan las horas. */
+function barraMargen(p) {
+  const [a, b] = p.margen, pct = v => Math.max(0, Math.min(100, v / p.limite_h * 100)), caja = nodo("div", null, "margen-frio" + (b <= 0 ? " fin" : a <= p.limite_h / 3 ? " poco" : ""));
+  caja.setAttribute("role", "img"); caja.setAttribute("aria-label", p.margen_texto);
+  const quiza = nodo("i"), seguro = nodo("b"); quiza.style.width = pct(b) + "%"; seguro.style.width = pct(a) + "%"; caja.append(quiza, seguro);
+  return caja;
 }
 
 /** La curva, con el caso a la hora elegida. */
@@ -37,10 +45,11 @@ function pintarFrio() {
   if (!p) titulo.textContent = "Supervivencia: falta la temperatura del agua";
   else {
     titulo.textContent = `Supervivencia: ${p.limite ? `${p.fuera === "calida" ? "más de " : p.fuera === "fria" ? "menos de " : "límite "}${cifra(p.limite_h ?? 0)} h` : "agua"} · ${cifra(p.agua_c, 1)} °C`;
+    if (p.margen_texto) titulo.textContent = `Supervivencia a las ${h.etiqueta}: ${p.margen_texto[0].toLowerCase()}${p.margen_texto.slice(1).split(";")[0]}`.replace(/(\d+) h/g, "$1\u00a0h");
     if (p.limite_h == null) titulo.textContent = `Supervivencia: agua a ${cifra(p.agua_c, 1)} °C`;
     const [a, b] = p.horas;
-    if (f.curva) partes.push(curvaFrio(f.curva, p));
-    partes.push(parrafo(`A las ${h.etiqueta} llevaría en el agua ${b - a > 0.5 ? `entre ${horas(a)} y ${horas(b)}` : `hasta ${horas(b)}`}.`));
+    if (p.margen) partes.push(barraMargen(p), parrafo(`${p.margen_texto}. Límite realista con el agua a ${cifra(p.agua_c, 1)} °C: ${cifra(p.limite_h)} h.`, "queda"));
+    else partes.push(parrafo(`A las ${h.etiqueta} llevaría en el agua ${b - a > 0.5 ? `entre ${horas(a)} y ${horas(b)}` : `hasta ${horas(b)}`}.`));
     if (p.hasta) partes.push(parrafo(`La curva llega hasta el ${utc(p.hasta, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} UTC, con ropa normal${b - a > 0.5 ? " y contando desde la última noticia" : ""}.`));
     if (p.pasado === "si" || p.pasado === "puede") partes.push(parrafo(p.pasado === "si" ? "A esa hora ya se pasa del límite de la curva." : "A esa hora puede haberse pasado del límite, según cuándo cayera.", "pasa"));
     if (p.fuera === "calida") partes.push(parrafo("El agua está más templada que la curva del manual: no da un límite."));
@@ -48,6 +57,7 @@ function pintarFrio() {
     if (p.aire_c != null) partes.push(parrafo(`Aire ${cifra(p.aire_c, 1)} °C y viento ${cifra(p.viento_kt)} kt${p.sensacion_c != null ? ` · sensación ${cifra(p.sensacion_c)} °C` : ""}${p.peligro ? `. Frío por viento: ${p.peligro.toLowerCase()}, seco y abrigado` : ""}`));
     if (p.limite_h != null) partes.push(parrafo("Es un tope: muchas personas aguantan menos y algunas más. No es un tiempo de búsqueda recomendado ni motivo por sí solo para dejar de buscar.", "nota-frio"));
   }
+  if (p && f.curva) { const d = nodo("details"), t = nodo("summary", "Ver la curva"); d.open = curvaAbierta; d.ontoggle = () => { curvaAbierta = d.open; }; d.append(t, curvaFrio(f.curva, p)); partes.push(d); }
   partes.push(...f.avisos.map(t => parrafo(t, "pasa")));
   const l = nodo("label", "Temperatura del agua, en °C"), x = nodo("input"); x.inputMode = "decimal"; x.id = "agua-c"; x.placeholder = "automática"; x.value = f.a_mano ? cifra(f.agua_c, 1) : ""; l.append(x);
   x.onchange = () => {

@@ -7,31 +7,6 @@ function tono(v) {
   return RAMPA[i].map((c, k) => Math.round(c + (RAMPA[i + 1][k] - c) * (f - i)));
 }
 
-/**
- * Sitio para un bloque de ancho × alto, lo más cerca posible de `ancla`, sin pisar `cajas` [x0, y0, x1, y1] ni `puntos` [x, y],
- * y sin que la línea que lo une al ancla cruce una caja. `antes` se conserva si sigue libre, para que no salte al animar. Nulo si no cabe.
- */
-function hueco(ancla, ancho, alto, cajas, puntos, marco, antes) {
-  const M = 7, vale = ([x, y]) => {
-    const [a, b, c, d] = [x - M, y - M, x + ancho + M, y + alto + M];
-    if (a < marco[0] || b < marco[1] || c > marco[2] || d > marco[3]) return false;
-    if (cajas.some(q => a < q[2] && c > q[0] && b < q[3] && d > q[1]) || puntos.some(p => p[0] > a && p[0] < c && p[1] > b && p[1] < d)) return false;
-    const fin = [x > ancla[0] ? x : x + ancho, y + alto / 2];
-    for (let f = 0.1; f < 1; f += 0.04) {
-      const p = [ancla[0] + (fin[0] - ancla[0]) * f, ancla[1] + (fin[1] - ancla[1]) * f];
-      if (cajas.some(q => p[0] > q[0] && p[0] < q[2] && p[1] > q[1] && p[1] < q[3])) return false;
-    }
-    return true;
-  };
-  if (antes && vale(antes)) return antes;
-  const sitios = [];
-  for (let x = marco[0] + M; x < marco[2] - ancho; x += 14) for (let y = marco[1] + M; y < marco[3] - alto; y += 14)
-    if (x > ancla[0] + 30 || x + ancho < ancla[0] - 30) sitios.push([x, y, Math.hypot(x + ancho / 2 - ancla[0], y + alto / 2 - ancla[1])]);
-  return sitios.sort((a, b) => a[2] - b[2]).find(vale) ?? null;
-}
-/** Puntos cada pocos píxeles a lo largo de una línea quebrada. */
-const jalonar = l => l.flatMap((b, k) => { const a = l[k - 1] ?? b, n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8) || 1; return Array.from({ length: n }, (_, s) => [a[0] + (b[0] - a[0]) * (s + 1) / n, a[1] + (b[1] - a[1]) * (s + 1) / n]); });
-
 /** Nombre, latitud, longitud y si es mar. */
 const LUGARES = [["Mallorca", 39.74, 2.98], ["Ibiza", 38.98, 1.42], ["Formentera", 38.69, 1.46], ["Menorca", 39.97, 4.08], ["Cabrera", 39.14, 2.95],
   ["València", 39.47, -0.42], ["Dénia", 38.8, 0.02], ["Alacant", 38.38, -0.52], ["Barcelona", 41.42, 2.1], ["Tarragona", 41.15, 1.22],
@@ -71,7 +46,7 @@ function curvas({ filas, columnas, valores }) {
 }
 
 function Monte(lienzo) {
-  let giro = -0.12, alza = 0.62, zoom = 0.7, datos = null, pendiente = false, costa = [], sitioDatums = null;
+  let giro = -0.12, alza = 0.62, zoom = 0.7, datos = null, pendiente = false, costa = [];
   // Hasta dónde se ve alrededor del caso, en lados de su recuadro, y cuánto encoge lo lejano.
   const LEJOS = 3, FUGA = 0.17;
   const MAR = [173, 211, 240], TIERRA = [226, 219, 200], ALTURA = 0.28;
@@ -101,7 +76,7 @@ function Monte(lienzo) {
 
     const plano = (lat, lon) => [px((lon - r.oeste) / (r.este - r.oeste) * m - 0.5), py((lat - r.sur) / (r.norte - r.sur) * n - 0.5)];
     // Lo que ningún nombre de dátum puede tapar.
-    const cajas = [[0, 0, 110, 190], [caja.width - 90, 0, caja.width, 110], [0, caja.height - 34, caja.width, caja.height]], ocupado = [], tope = r.tope ?? 1;
+    const cajas = [[0, 0, 110, 190], [caja.width - 90, 0, caja.width, 110], [0, caja.height - 34, caja.width, caja.height]], tope = r.tope ?? 1;
     alrededor(g, plano, punto, cajas);
 
     // De lejos a cerca, para que lo próximo tape lo que hay detrás.
@@ -147,7 +122,7 @@ function Monte(lienzo) {
         let antes = false;
         for (const [i, j, z] of l) {
           const x = px(j), y = py(i), se_ve = seVe(x, y, z), p = punto(x, y, z + 0.004);
-          if (se_ve) { camino[antes ? "lineTo" : "moveTo"](...p); sitios.push(p); ocupado.push(p); }
+          if (se_ve) { camino[antes ? "lineTo" : "moveTo"](...p); sitios.push(p); }
           antes = se_ve;
         }
       }
@@ -165,7 +140,7 @@ function Monte(lienzo) {
           const q = situar(a[0] + (b[0] - a[0]) * s / 60, a[1] + (b[1] - a[1]) * s / 60, v0);
           const p = punto(q.x, q.y, q.z + 0.006);
           if (q.dentro && !seVe(q.x, q.y, q.z)) q.dentro = false;
-          if (q.dentro) { camino[dentro ? "lineTo" : "moveTo"](...p); ocupado.push(p); if (s % 10 === 0) sitios.push(p); }
+          if (q.dentro) { camino[dentro ? "lineTo" : "moveTo"](...p); if (s % 10 === 0) sitios.push(p); }
           dentro = q.dentro;
         }
       });
@@ -200,18 +175,8 @@ function Monte(lienzo) {
       g.beginPath(); for (const p of sim.rastro) { const q = situar(...p); if (q.dentro) g.lineTo(...punto(q.x, q.y, q.z + 0.008)); }
       g.strokeStyle = c; g.lineWidth = ancho; g.stroke();
     }
-    // Los tres dátums: la ruta sobre la ladera y el nombre, al final, donde haya sitio.
+    // Los tres dátums: su letra se escribe al final, encima de todo.
     const ds = (vectores?.datums ?? []).map(d => ({ ...d, q: situar(d.lat, d.lon) })).filter(d => d.q.dentro).map(d => ({ ...d, p: punto(d.q.x, d.q.y, d.q.z + 0.008) }));
-    for (const d of ds) {
-      const camino = new Path2D(); let antes = false;
-      for (const x of d.ruta) {
-        const q = situar(...x), si = q.dentro && seVe(q.x, q.y, q.z);
-        if (si) camino[antes ? "lineTo" : "moveTo"](...punto(q.x, q.y, q.z + 0.008));
-        antes = si;
-      }
-      for (const [c, ancho] of [["#fff", 3], ["#6a4ce2", 1.5]]) { g.strokeStyle = c; g.lineWidth = ancho; g.stroke(camino); }
-    }
-    for (const d of ds) { g.beginPath(); g.arc(...d.p, 5, 0, 7); g.fillStyle = "#6a4ce2"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke(); }
     // Viento (oscuro) y corriente (azul), sobre el mar; los dos apuntan hacia donde empujan.
     let cerca = null;
     const enTierra = (la, lo) => r.tierra[Math.floor((la - r.sur) / (r.norte - r.sur) * n) * m + Math.floor((lo - r.oeste) / (r.este - r.oeste) * m)] === "1";
@@ -262,25 +227,12 @@ function Monte(lienzo) {
       g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText(c.texto, c.x, c.y + 5);
     }
 
-    if (ds.length) {
-      g.font = "600 14px system-ui, sans-serif";
-      const orden = ds.sort((a, b) => a.p[1] - b.p[1]), alto = 21, ancho = Math.max(...ds.map(d => g.measureText(d.nombre).width)), medio = orden[Math.floor(ds.length / 2)].p;
-      for (const d of ds) ocupado.push(...jalonar(d.ruta.map(x => situar(...x)).filter(q => q.dentro).map(q => punto(q.x, q.y, q.z))));
-      if (u.dentro) ocupado.push(...jalonar([punto(u.x, u.y, u.z), punto(u.x, u.y, u.z + 0.3)]));
-      if (q?.dentro) ocupado.push(...jalonar([punto(q.x, q.y, q.z), punto(q.x, q.y, q.z + 0.5)]));
-      const color = malla.flatMap((l, i) => i % 3 ? [] : l.filter((_, j) => j % 3 === 0 && v(i, j) > 0.04 * tope));
-      const buscar = p => hueco(medio, ancho, alto * ds.length, cajas, p, [0, 0, caja.width, caja.height], sitioDatums);
-      // Mejor fuera del color; si no cabe, al menos sin pisar líneas ni letras. Sin sitio, no se escriben.
-      const s = sitioDatums = buscar([...ocupado, ...color]) ?? buscar(ocupado);
-      if (s) {
-        const derecha = s[0] > medio[0], x = derecha ? s[0] : s[0] + ancho;
-        orden.forEach((d, k) => {
-          const y = s[1] + alto * (k + 0.5);
-          for (const [c, a] of [["#ffffffc0", 2.4], ["#6a4ce2", 1]]) { g.strokeStyle = c; g.lineWidth = a; g.beginPath(); g.moveTo(...d.p); g.lineTo(x + (derecha ? -5 : 5), y); g.stroke(); }
-          g.textAlign = derecha ? "left" : "right"; g.lineWidth = 3.5; g.strokeStyle = "#fff"; g.strokeText(d.nombre, x, y + 5); g.fillStyle = "#4b32b8"; g.fillText(d.nombre, x, y + 5);
-        });
-      }
-    }
+    g.font = "800 21px system-ui, sans-serif"; g.textAlign = "center";
+    const sitios = sitiosLetra(ds.map(d => d.p), cajas);
+    ds.forEach(({ p: [x, y], letra }, k) => {
+      g.beginPath(); g.arc(x, y, 3, 0, 7); g.lineWidth = 3; g.strokeStyle = "#fff"; g.stroke(); g.fillStyle = "#7a1fc2"; g.fill();
+      if (sitios[k]) { const [a, b] = sitios[k]; g.lineWidth = 4; g.strokeText(letra, x + a, y + b + 7); g.fillText(letra, x + a, y + b + 7); }
+    });
 
     // Norte
     const [nx, ny] = [-sa, -ca * se], l = Math.hypot(nx, ny) || 1, o = [caja.width - 46, 52];

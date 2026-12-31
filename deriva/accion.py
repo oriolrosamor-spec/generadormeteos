@@ -531,6 +531,8 @@ def datos_frio(f):
     """[(etiqueta, texto)], igual en el PDF y en el texto."""
     filas = [("Agua", f"{_n(f.agua_c)} °C ({f.fuente})" + (f". {f.boya}" if f.boya else "")), ("En el agua", f"{horas_agua(f)}, a las {local(f.hora):%d/%m} {_hl(f.hora)}"),
              ("Límite realista", frio_.texto_limite(f.agua_c) + ", con ropa normal" * bool(frio_.curva()))]
+    if m := frio_.texto_margen(f.agua_c, f.horas):
+        filas.append(("Margen a esa hora", m))
     if f.aire_c is not None and f.viento_kt is not None:
         s = frio_.sensacion(f.aire_c, f.viento_kt)
         filas += [("Aire y viento", f"{_n(f.aire_c)} °C y {_n(f.viento_kt, 0)} kt"),
