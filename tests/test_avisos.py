@@ -44,7 +44,13 @@ class Avisos(unittest.TestCase):
             return construir_boletin(cid, info, info["horarios_utc_invierno"], info["tarifas"][0])
 
     def avisos(self, b):
-        return next(f[1:3] for f in b[0] if f[0] == "WARN_BODY")
+        """(inglés, español) del aviso de temporal. La hoja de Gijón los lleva en dos filas G_AVISO
+        (el primero de cada idioma; los avisos especiales de costeras vienen después)."""
+        fila = next((f for f in b[0] if f[0] == "WARN_BODY"), None)
+        if fila:
+            return fila[1:3]
+        return (next(f[1] for f in b[0] if f[0] == "G_AVISO" and f[1]),
+                next(f[2] for f in b[0] if f[0] == "G_AVISO" and f[2]))
 
     def test_descarga_fallida_en_todos_los_ccs(self):
         for cid in ZONAS_CCS:
