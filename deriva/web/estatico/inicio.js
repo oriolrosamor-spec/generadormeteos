@@ -82,6 +82,7 @@ function pintarLuces(fuentes) {
 /* ---------- Carta y bases ---------- */
 const ponerCapa = (capa, k) => { encendidas[k] && (!limpio || k === "ign") ? capa.addTo(mapa) : capa.remove(); };
 /* De lejos, OpenSeaMap manda las imágenes vacías y parecería que no funciona: hasta acercarse, los faros los pone GARBÍ. */
+const FARO = `<svg viewBox="0 0 9 13" width="9" height="13" aria-hidden="true"><path d="M3 5h3l1 7.500H2z" fill="#fff" stroke="#1f2a6b" stroke-width=".9" stroke-linejoin="round"/><path d="M2.700 7.200h3.600l.3 2.300H2.400z" fill="#1f2a6b"/><path d="M3.100 2.600h2.800V5H3.100z" fill="#f5b800" stroke="#1f2a6b" stroke-width=".8"/><path d="M2.500 2.600L4.500.6l2 2z" fill="#1f2a6b"/></svg>`;
 const CERCA = 12, capaFaros = L.layerGroup();
 let llegan = 0, fallan = 0, losFaros = [];
 const lienzoCarta = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); lienzoCarta.canvas.width = lienzoCarta.canvas.height = 256;
@@ -99,13 +100,13 @@ function pintarFaros() {
   const si = mapa.hasLayer(marino) && mapa.getZoom() < CERCA;
   si ? capaFaros.addTo(mapa) : capaFaros.remove();
   if (si && !capaFaros.getLayers().length) for (const p of losFaros)
-    L.marker(p, { icon: L.divIcon({ html: "★", className: "faro", iconSize: [16, 16] }), alt: "Faro", keyboard: false, bubblingMouseEvents: true }).bindTooltip("Faro. Acerca el mapa para ver las balizas de OpenSeaMap").addTo(capaFaros);
+    L.marker(p, { icon: L.divIcon({ html: FARO, className: "faro", iconSize: [9, 13], iconAnchor: [4.5, 12] }), alt: "Faro", keyboard: false, bubblingMouseEvents: true }).bindTooltip("Faro. Acerca el mapa para ver las balizas de OpenSeaMap").addTo(capaFaros);
 }
 function cartaDice(nota) {
   if (!encendidas.marino) return nota;
   if (limpio) return "⚠ Escondido: el mapa está limpio. Pulsa el ojo tachado del mapa para volver a verlo";
   if (fallan > llegan) return "⚠ Este ordenador no consigue bajar OpenSeaMap: la red o el navegador bloquea tiles.openseamap.org";
-  return mapa.getZoom() < CERCA ? "Desde aquí, solo los faros (★). Acércate a la costa para ver balizas, luces y puertos" : hayMarcas() ? "Hay balizas, luces o puertos en esta vista" : "En esta vista OpenSeaMap no tiene nada marcado";
+  return mapa.getZoom() < CERCA ? "Desde aquí, solo los faros. Acércate a la costa para ver balizas, luces y puertos" : hayMarcas() ? "Hay balizas, luces o puertos en esta vista" : "En esta vista OpenSeaMap no tiene nada marcado";
 }
 for (const [k, capa, texto, nota] of [["marino", marino, "OpenSeaMap", "Balizas y puertos, de referencia"], ["ign", ign, "Mapa base del IGN", ""]]) {
   const fila = casilla("#capas-carta", texto, encendidas[k], si => { encendidas[k] = si; recordar(); if (si && limpio && k !== "ign") limpiarMapa(false); ponerCapa(capa, k); avisa(); }, nota);
