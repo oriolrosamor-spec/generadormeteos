@@ -226,6 +226,7 @@ class MonteCarlo(unittest.TestCase):
     def test_derrota_nace_por_la_ruta(self):
         r = calcular(caso(horas=(1,), fin=(LAT + 0.5, LON), hora_hasta=HORA + timedelta(hours=5),
                           viento=Serie.constante(0, 0), corriente=Serie.constante(0, 0)))
+        self.assertIn("Derrota a 6,0 kt, velocidad constante. No se supone dónde se paró", r.texto())
         masa = [z.densidad.sum() * z.lado_mn ** 2 for _, z in r.nacimiento]
         self.assertTrue(all(b >= a - 0.01 for a, b in zip(masa, masa[1:])))
         self.assertAlmostEqual(masa[-1], 1, delta=0.03)

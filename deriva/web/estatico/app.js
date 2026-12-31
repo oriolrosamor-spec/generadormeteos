@@ -266,7 +266,8 @@ function mostrar(encuadrar) {
     p.append(nodo("b", kt < 0.05 ? "nulo" : `${sentido} ${String(Math.round(dir) % 360).padStart(3, "0")}° · ${cifra(kt, dec)} kt`));
     return p;
   };
-  $("#ambiente").replaceChildren(dato("Viento", "desde", h.viento, 0), dato("Corriente", "hacia", h.corriente, 1));
+  $("#ambiente").replaceChildren(dato("Viento", "desde", h.viento, 0), dato("Corriente", "hacia", h.corriente, 1),
+    ...(resultado.derrota ? [nodo("p", resultado.derrota, "supuesto")] : []));
   $("#de-donde").replaceChildren(...["Viento", "Corriente"].map(n => nodo("p", `${n}: ${resultado.fuentes[n]}`)));
   $("#zonas").replaceChildren(...h.zonas.map(tarjeta));
   const textos = [...resultado.avisos];
@@ -277,6 +278,7 @@ function mostrar(encuadrar) {
   const hay = new Set([...(h.combinaciones.length ? ["combinaciones"] : []), "viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
   $("#ajuste-prob").hidden = !hay.has("celdas");
   $("#boton3d").hidden = !h.relieve;
+  $("#aclarar").hidden = en3d;
   if (!h.relieve) ver3d(false);
   $("#capas").replaceChildren(...Object.entries(CAPAS).filter(([c]) => hay.has(c)).map(([c, t]) => {
     const l = nodo("label"), i = document.createElement("input");
@@ -463,8 +465,16 @@ function degradado(r) {
   g.putImageData(im, 0, 0);
   return c.toDataURL();
 }
+const CLARO = 0.1;
+let deColor = opacidad;  // la que vuelve al quitar la transparencia
+$("#aclarar").addEventListener("click", () => {
+  $("#opacidad").value = 100 * (opacidad > CLARO ? CLARO : deColor);
+  $("#opacidad").dispatchEvent(new Event("input"));
+});
 $("#opacidad").addEventListener("input", e => {
   opacidad = e.target.value / 100;
+  if (opacidad > CLARO) deColor = opacidad;
+  $("#aclarar").setAttribute("aria-pressed", opacidad <= CLARO);
   $("#opacidad-valor").textContent = `${e.target.value} %`;
   if (detalle === "fino") imagen?.setOpacity(opaco()); else dibujar(resultado.horizontes[elegido]);
 });
@@ -503,6 +513,7 @@ function ver3d(si) {
   en3d = si;
   $("#monte").hidden = !si; $("#zoom3d").hidden = !si; $("#vistas").hidden = si;
   $("#boton3d").setAttribute("aria-pressed", si);
+  $("#aclarar").hidden = si;
   $("#lectura").hidden = true;
   if (si) pintar3d(); else if (plan) mover();
   if (si && !costaPedida) { costaPedida = true; fetch("api/costa").then(x => x.json()).then(monte.ponerCosta).catch(() => { costaPedida = false; }); }
@@ -584,7 +595,7 @@ function dibujar(h) {
   }
   simbolos();
   marcar(...resultado.lkp);
-  if (resultado.hasta) L.polyline([resultado.lkp, resultado.hasta], { color: "#dc3c3d", weight: 3 }).bindTooltip("Derrota").addTo(capa);
+  if (resultado.hasta) L.polyline([resultado.lkp, resultado.hasta], { color: "#dc3c3d", weight: 3 }).bindTooltip(nodo("span", resultado.derrota || "Derrota")).addTo(capa);
 }
 
 function bajarFichero(partes, tipo, nombre) {

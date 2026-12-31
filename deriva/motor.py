@@ -78,11 +78,22 @@ class Resultado:
     def fuentes_sru(self):
         return {k.lower(): v for k, v in self.fuentes().items()}
 
+    def derrota(self):
+        """Lo que se supone en una derrota, para que la línea no se lea como una parada conocida. None si no la hay."""
+        c = self.caso
+        if not c.es_derrota:
+            return None
+        horas = (c.t1 - c.t0).total_seconds() / 3600
+        nudos = f" a {distancia([(c.lat, c.lon), (c.lat_hasta, c.lon_hasta)]) / horas:.1f} kt".replace(".", ",") if horas else ""
+        return f"Derrota{nudos}, velocidad constante. No se supone dónde se paró: cualquier punto vale igual, y desde ahí deriva"
+
     def texto(self):
         a = self.caso.ajustes
         signo = "-" if a.hacia_atras else "+"
         lineas = [f"Última posición: {texto_posicion(self.caso.lat, self.caso.lon)} · {self.caso.t0:%d/%m/%Y %H:%M} UTC",
                   f"Objeto: {', '.join(self.caso.objetos)}"]
+        if self.caso.es_derrota:
+            lineas.append(f"Hasta: {texto_posicion(self.caso.lat_hasta, self.caso.lon_hasta)} · {self.caso.t1:%d/%m/%Y %H:%M} UTC\n{self.derrota()}")
         lineas += [f"{nombre}: {fuente}" for nombre, fuente in self.fuentes().items()]
         for h in self.horizontes:
             lineas.append(f"\n{signo}{h.horas:g} h · {h.instante:%d/%m %H:%M} UTC"

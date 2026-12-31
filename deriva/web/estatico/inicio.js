@@ -220,7 +220,7 @@ function limpiar() {
   $("#plan-fatiga").value = "1"; $("#plan").open = false; abiertos.clear(); planError();
   for (const u of flota) { u.va = false; delete u.tocada; delete u.eta; } pintarFlota();
   $("#plan-resultado").replaceChildren(); $("#pestanas").replaceChildren();
-  $("#lleno").hidden = $("#viejo").hidden = $("#boton3d").hidden = true; $("#vacio").hidden = false;
+  $("#lleno").hidden = $("#viejo").hidden = $("#boton3d").hidden = $("#aclarar").hidden = true; $("#vacio").hidden = false;
   ver3d(false);
   for (const k of DEL_CASO) DEL_MAR[k].fila.control.disabled = false;
   $("#capas-mar-nota").hidden = true; refrescar();

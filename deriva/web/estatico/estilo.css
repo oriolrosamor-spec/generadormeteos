@@ -122,7 +122,9 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #monte { z-index: 1001; background: var(--fondo); cursor: grab; touch-action: none; }
 #monte:active { cursor: grabbing; }
 #boton3d { position: absolute; z-index: 1002; left: 10px; top: 84px; width: 34px; min-height: 34px; padding: 0; font-weight: 700; font-size: 14px; background: #fff; color: #16222b; border: 2px solid rgba(0,0,0,.25); }
-#boton3d[aria-pressed=true] { background: #0f4a96; color: #fff; }
+#aclarar { position: absolute; z-index: 1002; left: 10px; top: 126px; width: 34px; min-height: 34px; padding: 5px; background: #fff; color: #16222b; border: 2px solid rgba(0,0,0,.25); }
+#aclarar svg { display: block; }
+#boton3d[aria-pressed=true], #aclarar[aria-pressed=true] { background: #0f4a96; color: #fff; }
 #vistas { position: absolute; z-index: 1000; top: 10px; right: 10px; display: flex; box-shadow: 0 1px 5px #0005; border-radius: 6px; }
 #vistas button { background: #fff; color: #16222b; min-height: 36px; padding: 4px 12px; border-radius: 0; font-size: 14px; }
 #vistas button:first-child { border-radius: 6px 0 0 6px; } #vistas button:last-child { border-radius: 0 6px 6px 0; }
@@ -153,6 +155,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .limite { display: block; text-align: center; white-space: nowrap; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .08em; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .lkp { background: none; border: 0; box-shadow: none; padding: 0; font-weight: 700; font-size: 13px; color: #16222b; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .lkp::before { display: none; }
+#ambiente .supuesto { font-size: 14px; color: var(--tinta2); }
 .nivel { display: block; text-align: center; font-size: 12px; line-height: 16px; font-weight: 600; color: #16222b; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
 .centro.izquierda { text-align: right; }
 #de-donde p { margin: 4px 0; font-size: 14.5px; }
@@ -193,7 +196,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 }
 @media print {
   body, body.sin-derecha { display: block; height: auto; }
-  #barra, .panel, #caso, #vistas, #zoom3d, #boton3d, #acciones, #capas, #diario, #reloj, #plan > :not(#plan-resultado), #ajuste-prob, #resultado h3, .zona button, .accion, .hojas, .leaflet-control-zoom, #vacio { display: none !important; }
+  #barra, .panel, #caso, #vistas, #zoom3d, #boton3d, #aclarar, #acciones, #capas, #diario, #reloj, #plan > :not(#plan-resultado), #ajuste-prob, #resultado h3, .zona button, .accion, .hojas, .leaflet-control-zoom, #vacio { display: none !important; }
   main { height: 150mm; } #resultado { border: 0; overflow: visible; }
 }
 
