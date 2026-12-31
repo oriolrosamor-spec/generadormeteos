@@ -5,26 +5,45 @@ rotulados (WIND / WEATHER / VISIBILITY / SEA STATE / SWELL FROM, y VIENTO / ESTA
 TIEMPO / VISIBILIDAD / ESTADO DE LA MAR / MAR TENDIDA DEL), con los rangos con guion
 («5-6»), las alturas en MTS, sin comas ni punto final, como en la hoja de papel.
 
-El texto de AEMET llega como un párrafo por zona: aquí se reparte en los cinco campos."""
+El texto de AEMET llega como un párrafo por zona: aquí se reparte en los cinco campos.
+
+El aspecto (rejilla, bandas de color, tipografía) es el del boletín de Palma; el logo es
+assets/logo_sm.png. Si falta el logo, la hoja se genera igual sin él."""
 import html
 import io
 import re
+from pathlib import Path
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Table, TableStyle
 from docx import Document
-from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_COLOR_INDEX
-from docx.shared import Cm, Pt
+from docx.enum.table import WD_ROW_HEIGHT_RULE, WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Pt, RGBColor
 
 from services.motor_palma import AVISOS_CAIDOS_ES, limpiar_texto
 from services.traductor import traducir_en
 
 # La hoja de papel no lleva comas ni punto final. Poner a False para conservarlos.
 SIN_PUNTUACION = True
+
+# Colores y tipografía del boletín de Palma (los mismos de motor_palma.py y boletin_nacional.py).
+COLOR_CABECERA = "F4B084"     # naranja: cabeceras
+COLOR_SUBCABECERA = "FCE4D6"  # naranja claro: títulos de predicción
+COLOR_GRIS = "EDEDED"         # gris: frase de entrada de cada idioma
+COLOR_AVISO = "FFF2CC"        # amarillo: avisos, huecos por rellenar y nota
+FUENTE_PDF, FUENTE_PDF_NEGRITA = "Helvetica", "Helvetica-Bold"
+FUENTE_DOCX = "Calibri"
+LOGO = Path(__file__).resolve().parent.parent / "assets" / "logo_sm.png"
+
+# Marca (cuarto elemento de la fila) que usan los generadores para elegir el color.
+T_PRED, T_AVISO = 0, 1               # G_TIT: título de predicción / título de aviso
+L_NORMAL, L_INTRO, L_CIERRE = 0, 1, 2  # G_LINEA: texto normal / frase de entrada / frase de cierre
 
 CAMPOS = [
     ("viento", "WIND:", "VIENTO:"),
@@ -204,36 +223,36 @@ def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_u
     filas = [("G_CAB", {"fecha": fecha, "ciudad": ciudad}, llamada, 0), ("G_REGLA", "", "", 0)]
     # --- Inglés ---
     filas += [
-        ("G_LINEA", f"ALL SHIPS THIS IS MRCC {ciudad} FOR WEATHER INFORMATION BROADCAST", "", 0),
+        ("G_LINEA", f"ALL SHIPS THIS IS MRCC {ciudad} FOR WEATHER INFORMATION BROADCAST", "", L_INTRO),
         ("G_VACIA", "", "", 0),
-        ("G_TIT", "GALE WARNING:", "", 0),
+        ("G_TIT", "GALE WARNING:", "", T_AVISO),
         ("G_AVISO", "\n".join(av_en) if av_en else "NO GALE WARNINGS IN FORCE (WARNINGS: NIL).", "", 0),
         ("G_VACIA", "", "", 0),
     ]
     for n in nombres_costa:
-        filas += [("G_TIT", f"SPECIAL WARNING FOR {n} COASTAL WATERS:", "", 0), ("G_VACIA", "", "", 0), ("G_VACIA", "", "", 0)]
+        filas += [("G_TIT", f"SPECIAL WARNING FOR {n} COASTAL WATERS:", "", T_AVISO), ("G_VACIA", "", "", 0), ("G_VACIA", "", "", 0)]
     if quiere_am:
         filas += bloque(0, secciones_am, t_am, nd_am, nombres_am)
     filas += bloque(0, secciones_cos, t_cos, nd_cos, nombres_costa)
-    filas += [("G_LINEA", cierre_en, "", 0), ("G_REGLA", "", "", 0)]
+    filas += [("G_LINEA", cierre_en, "", L_CIERRE), ("G_REGLA", "", "", 0)]
     # --- Español ---
     filas += [
-        ("G_LINEA", f"LLAMADA GENERAL / AQUÍ SALVAMENTO MARÍTIMO {ciudad} / BOLETÍN DE INFORMACIÓN METEOROLÓGICA.", "", 0),
+        ("G_LINEA", f"LLAMADA GENERAL / AQUÍ SALVAMENTO MARÍTIMO {ciudad} / BOLETÍN DE INFORMACIÓN METEOROLÓGICA.", "", L_INTRO),
         ("G_VACIA", "", "", 0),
-        ("G_TIT", "AVISO DE TEMPORAL:", "", 0),
+        ("G_TIT", "AVISO DE TEMPORAL:", "", T_AVISO),
         ("G_AVISO", "", "\n".join(av_es) if av_es else "NO HAY AVISOS DE TEMPORAL EN VIGOR (AVISOS: NIL).", 0),
         ("G_VACIA", "", "", 0),
     ]
     for n in nombres_costa:
-        filas += [("G_TIT", f"FENÓMENOS ADVERSOS PARA LAS AGUAS COSTERAS DE {n}:", "", 0), ("G_VACIA", "", "", 0), ("G_VACIA", "", "", 0)]
+        filas += [("G_TIT", f"FENÓMENOS ADVERSOS PARA LAS AGUAS COSTERAS DE {n}:", "", T_AVISO), ("G_VACIA", "", "", 0), ("G_VACIA", "", "", 0)]
     if quiere_am:
         filas += bloque(1, secciones_am, t_am, nd_am, nombres_am)
     filas += bloque(1, secciones_cos, t_cos, nd_cos, nombres_costa)
     filas += [
-        ("G_TIT", "TENDENCIA DE LOS AVISOS PARA LAS SIGUIENTES 24 HORAS", "", 0),
+        ("G_TIT", "TENDENCIA DE LOS AVISOS PARA LAS SIGUIENTES 24 HORAS", "", T_AVISO),
         ("G_VACIA", "", "", 0),
         ("G_VACIA", "", "", 0),
-        ("G_LINEA", cierre_es, "", 0),
+        ("G_LINEA", cierre_es, "", L_CIERRE),
         ("G_VACIA", "", "", 0),
         ("G_NOTA", f"(NOTA: La emisión VHF de la información meteorológica será a: {' y '.join(h + ' UTC' for h in sorted(horarios_activos))})", "", 0),
     ]
@@ -258,110 +277,167 @@ def _lineas(filas):
     return [f for f in filas if f[0] != "G_PAR"]
 
 
+def _filas_palma(filas_data):
+    """Traduce las filas de la hoja de Gijón a filas con el aspecto del boletín de Palma.
+
+    Devuelve tuplas de cuatro tipos, que comparten el PDF y el Word:
+      ("cab", {"fecha", "ciudad"})           cabecera naranja de tres celdas
+      ("span", texto, fondo, negrita)        fila de ancho completo (fondo = hex o None)
+      ("campo", rótulo, valor)               rótulo en negrita y valor
+      ("hueco",)                             caja amarilla en blanco para rellenar a mano
+    El contenido y el orden son los de Gijón; las líneas separadoras y los espacios
+    en blanco no se imprimen: las bandas de color separan los bloques.
+    """
+    filas = _lineas(filas_data)
+    salida = []
+    for i, (tipo, a, b, marca) in enumerate(filas):
+        if tipo == "G_CAB":
+            salida += [("cab", a), ("span", b, None, False)]
+        elif tipo == "G_TIT":
+            salida.append(("span", a, COLOR_CABECERA if marca == T_AVISO else COLOR_SUBCABECERA, True))
+            vacias = 0
+            for sig in filas[i + 1:]:
+                if sig[0] != "G_VACIA":
+                    break
+                vacias += 1
+            if vacias >= 2:  # el papel deja sitio para escribir: aquí, una caja amarilla
+                salida.append(("hueco",))
+        elif tipo == "G_AVISO":
+            salida.append(("span", a or b, COLOR_AVISO, False))
+        elif tipo == "G_CAMPO":
+            salida.append(("campo", a, b))
+        elif tipo == "G_NOTA":
+            salida.append(("span", a, COLOR_AVISO, True))
+        elif tipo == "G_LINEA":
+            if marca == L_INTRO:
+                salida.append(("span", a, COLOR_GRIS, True))
+            else:
+                salida.append(("span", a, None, marca == L_CIERRE))
+    return salida
+
+
 def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=30, bottomMargin=30)
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=28, rightMargin=28, topMargin=28, bottomMargin=28)
     base = getSampleStyleSheet()["Normal"]
-    st = ParagraphStyle("g", parent=base, fontName="Helvetica", fontSize=9.5, leading=12.5, alignment=TA_LEFT)
-    st_tit = ParagraphStyle("gt", parent=st, fontName="Helvetica-Bold")
-    st_cab = ParagraphStyle("gc", parent=st, fontSize=8.2, leading=10.4)
-    st_peq = ParagraphStyle("gp", parent=st, fontSize=6.6, leading=8.2, textColor=colors.HexColor("#555555"))
-    st_nota = ParagraphStyle("gn", parent=st, fontName="Helvetica-Bold", backColor=colors.yellow, borderPadding=2)
-    esc = lambda s: html.escape(s).replace("\n", "<br/>")
+    st_norm = ParagraphStyle("g_norm", parent=base, fontName=FUENTE_PDF, fontSize=8.6, leading=10.8, textColor=colors.black)
+    st_bold = ParagraphStyle("g_bold", parent=st_norm, fontName=FUENTE_PDF_NEGRITA)
+    st_head = ParagraphStyle("g_head", parent=st_bold, fontSize=9.6, leading=12)
+    st_head_c = ParagraphStyle("g_head_c", parent=st_head, alignment=TA_CENTER)
+    esc = lambda t: html.escape(t).replace("\n", "<br/>")
+    hexc = lambda h: colors.HexColor("#" + h)
 
-    elementos = []
-    for tipo, a, b, _ in _lineas(filas_data):
-        if tipo == "G_CAB":
-            izq = Paragraph(f"FECHA: {a['fecha']}", st)
-            centro = Paragraph(esc(b), st_cab)
-            der = [Paragraph(f"C.R.C.S. {esc(a['ciudad'])}", st_peq),
-                   Paragraph("Sociedad de Salvamento y Seguridad Marítima", st_peq),
-                   Spacer(1, 4), Paragraph(f"<b>{a['fecha']}</b>", st), Spacer(1, 6), Paragraph("SALIDA Nº", st_peq)]
-            t = Table([[izq, centro, der]], colWidths=[100, 290, 133])
-            t.setStyle(TableStyle([("BOX", (0, 0), (0, 0), 0.8, colors.black), ("BOX", (1, 0), (1, 0), 0.8, colors.black),
-                                   ("BOX", (2, 0), (2, 0), 0.8, colors.black), ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                                   ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
-            elementos += [t, Spacer(1, 14)]
-        elif tipo == "G_REGLA":
-            elementos += [Spacer(1, 4), HRFlowable(width="100%", thickness=0.6, color=colors.black), Spacer(1, 6)]
-        elif tipo == "G_VACIA":
-            elementos.append(Spacer(1, 7))
-        elif tipo == "G_TIT":
-            elementos.append(Paragraph(f"<u>{esc(a)}</u>", st_tit))
-        elif tipo == "G_AVISO":
-            elementos.append(Paragraph(esc(a or b), st_tit))
-        elif tipo == "G_CAMPO":
-            elementos.append(Paragraph(f"{esc(a)} {esc(b)}".rstrip(), st))
-        elif tipo == "G_NOTA":
-            elementos.append(Paragraph(esc(a), st_nota))
-        else:
-            elementos.append(Paragraph(esc(a), st))
-    doc.build(elementos)
+    filas_pdf, alturas = [], []
+    estilo = [
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]
+    for r, fila in enumerate(_filas_palma(filas_data)):
+        alturas.append(None)
+        if fila[0] == "cab":
+            c = fila[1]
+            logo = Image(str(LOGO), width=36, height=36, mask="auto") if LOGO.exists() else ""
+            filas_pdf.append([
+                logo,
+                Paragraph(f"C.R.C.S. {esc(c['ciudad'])}<br/>SOCIEDAD DE SALVAMENTO Y SEGURIDAD MARÍTIMA", st_head_c),
+                Paragraph(f"FECHA: {c['fecha']}<br/>SALIDA Nº", st_head),
+            ])
+            estilo += [("BACKGROUND", (0, r), (-1, r), hexc(COLOR_CABECERA)), ("ALIGN", (0, r), (0, r), "CENTER")]
+        elif fila[0] == "span":
+            _, texto, fondo, negrita = fila
+            filas_pdf.append([Paragraph(esc(texto), st_head if fondo == COLOR_CABECERA else (st_bold if negrita else st_norm)), "", ""])
+            estilo.append(("SPAN", (0, r), (-1, r)))
+            if fondo:
+                estilo.append(("BACKGROUND", (0, r), (-1, r), hexc(fondo)))
+        elif fila[0] == "campo":
+            filas_pdf.append([Paragraph(esc(fila[1]), st_bold), Paragraph(esc(fila[2]), st_norm), ""])
+            estilo.append(("SPAN", (1, r), (2, r)))
+        else:  # hueco
+            filas_pdf.append(["", "", ""])
+            alturas[-1] = 26
+            estilo += [("SPAN", (0, r), (-1, r)), ("BACKGROUND", (0, r), (-1, r), hexc(COLOR_AVISO))]
+    tabla = Table(filas_pdf, colWidths=[112, 274, 153], rowHeights=alturas)
+    tabla.setStyle(TableStyle(estilo))
+    doc.build([tabla])
     return buffer.getvalue(), f"BOLETIN_CCS_GIJON_{f_str}_{m_num}.pdf"
 
 
-def _parrafo(doc, texto="", negrita=False, subrayado=False, tam=10.0, amarillo=False, despues=0):
-    p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(0)
-    p.paragraph_format.space_after = Pt(despues)
-    p.paragraph_format.line_spacing = 1.0
-    if texto:
-        r = p.add_run(texto)
-        r.font.name = "Arial"
-        r.font.size = Pt(tam)
-        r.bold = negrita
-        r.underline = subrayado
-        if amarillo:
-            r.font.highlight_color = WD_COLOR_INDEX.YELLOW
-    return p
-
-
-def _celda(celda, lineas, tam=8.5, negrita=False):
+def _docx_celda(celda, texto="", negrita=False, tam=9.0, fondo=None, centrado=False, logo=False):
+    """Celda de la tabla con la tipografía de Palma (Calibri), márgenes y color de fondo."""
     celda.text = ""
     p = celda.paragraphs[0]
-    for i, linea in enumerate(lineas):
-        if i:
-            p = celda.add_paragraph()
-        p.paragraph_format.space_after = Pt(0)
-        r = p.add_run(linea)
-        r.font.name = "Arial"
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(0)
+    p.paragraph_format.line_spacing = 1.05
+    if centrado or logo:
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if logo:
+        if LOGO.exists():
+            p.add_run().add_picture(str(LOGO), width=Cm(1.35))
+    elif texto:
+        r = p.add_run(texto)
+        r.font.name = FUENTE_DOCX
         r.font.size = Pt(tam)
         r.bold = negrita
+        r.font.color.rgb = RGBColor(0, 0, 0)
+    tcPr = celda._tc.get_or_add_tcPr()
+    mar = OxmlElement("w:tcMar")
+    for lado, val in (("top", 50), ("bottom", 50), ("left", 100), ("right", 100)):
+        nodo = OxmlElement(f"w:{lado}")
+        nodo.set(qn("w:w"), str(val))
+        nodo.set(qn("w:type"), "dxa")
+        mar.append(nodo)
+    tcPr.append(mar)
+    if fondo:
+        shd = OxmlElement("w:shd")
+        shd.set(qn("w:val"), "clear")
+        shd.set(qn("w:color"), "auto")
+        shd.set(qn("w:fill"), fondo)
+        tcPr.append(shd)
+    va = OxmlElement("w:vAlign")
+    va.set(qn("w:val"), "center")
+    tcPr.append(va)
 
 
 def generar_docx_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
     doc = Document()
     for sec in doc.sections:
-        sec.top_margin = sec.bottom_margin = Cm(1.1)
+        sec.page_width, sec.page_height = Cm(21.0), Cm(29.7)  # A4 (la plantilla trae Letter)
+        sec.top_margin = sec.bottom_margin = Cm(1.0)
         sec.left_margin = sec.right_margin = Cm(1.4)
-    for tipo, a, b, _ in _lineas(filas_data):
-        if tipo == "G_CAB":
-            t = doc.add_table(rows=1, cols=3)
-            t.style = "Table Grid"
-            t.alignment = WD_TABLE_ALIGNMENT.CENTER
-            t.autofit = False  # sin esto Word y LibreOffice reparten tres columnas iguales
-            for col, c, w in zip(t.columns, t.rows[0].cells, (Cm(3.3), Cm(10.4), Cm(4.4))):
-                col.width = w
-                c.width = w
-            _celda(t.rows[0].cells[0], [f"FECHA: {a['fecha']}"], tam=10)
-            _celda(t.rows[0].cells[1], b.split("\n"))
-            _celda(t.rows[0].cells[2], [f"C.R.C.S. {a['ciudad']}", "Sociedad de Salvamento y Seguridad Marítima",
-                                        a["fecha"], "", "SALIDA Nº"], tam=7.5)
-            _parrafo(doc, despues=6)
-        elif tipo == "G_REGLA":
-            _parrafo(doc, "_" * 128, tam=6.5, despues=4)
-        elif tipo == "G_VACIA":
-            _parrafo(doc, tam=4, despues=1)
-        elif tipo == "G_TIT":
-            _parrafo(doc, a, negrita=True, subrayado=True)
-        elif tipo == "G_AVISO":
-            _parrafo(doc, a or b, negrita=True)
-        elif tipo == "G_CAMPO":
-            _parrafo(doc, f"{a} {b}".rstrip())
-        elif tipo == "G_NOTA":
-            _parrafo(doc, a, negrita=True, amarillo=True)
-        else:
-            _parrafo(doc, a)
+    filas = _filas_palma(filas_data)
+    tabla = doc.add_table(rows=len(filas), cols=3)
+    tabla.style = "Table Grid"
+    tabla.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tabla.autofit = False  # sin esto Word y LibreOffice reparten tres columnas iguales
+    anchos = (Cm(3.4), Cm(9.4), Cm(5.4))
+    for col, w in zip(tabla.columns, anchos):
+        col.width = w
+    for r, fila in enumerate(filas):
+        row = tabla.rows[r]
+        for c, w in zip(row.cells, anchos):
+            c.width = w
+        if fila[0] == "cab":
+            c = fila[1]
+            _docx_celda(row.cells[0], fondo=COLOR_CABECERA, logo=True)
+            _docx_celda(row.cells[1], f"C.R.C.S. {c['ciudad']}\nSOCIEDAD DE SALVAMENTO Y SEGURIDAD MARÍTIMA",
+                        negrita=True, tam=10, fondo=COLOR_CABECERA, centrado=True)
+            _docx_celda(row.cells[2], f"FECHA: {c['fecha']}\nSALIDA Nº", negrita=True, tam=10, fondo=COLOR_CABECERA)
+        elif fila[0] == "span":
+            _, texto, fondo, negrita = fila
+            _docx_celda(row.cells[0].merge(row.cells[2]), texto, negrita=negrita,
+                        tam=10 if fondo == COLOR_CABECERA else 9, fondo=fondo)
+        elif fila[0] == "campo":
+            _docx_celda(row.cells[0], fila[1], negrita=True)
+            _docx_celda(row.cells[1].merge(row.cells[2]), fila[2])
+        else:  # hueco
+            _docx_celda(row.cells[0].merge(row.cells[2]), fondo=COLOR_AVISO)
+            row.height = Cm(0.9)
+            row.height_rule = WD_ROW_HEIGHT_RULE.AT_LEAST
     buffer = io.BytesIO()
     doc.save(buffer)
     return buffer.getvalue(), f"BOLETIN_CCS_GIJON_{f_str}_{m_num}.docx"

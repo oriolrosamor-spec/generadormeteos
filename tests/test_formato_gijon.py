@@ -2,6 +2,7 @@
 import io
 import sys
 import unittest
+import zipfile
 from pathlib import Path
 
 from docx import Document
@@ -10,7 +11,8 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI.parent))
 
 from services import boletin_nacional
-from services.formato_gijon import construir_hoja_gijon, partir_campos
+from services.formato_gijon import (COLOR_AVISO, COLOR_CABECERA, COLOR_GRIS, COLOR_SUBCABECERA,
+                                    _filas_palma, construir_hoja_gijon, partir_campos)
 from services.motor_palma import AVISOS_CAIDOS_EN, AVISOS_CAIDOS_ES
 
 # Predicción costera de Asturias del 30/12/2026 (hoja de papel de Gijón), reconstruida
@@ -135,6 +137,11 @@ class HojaGijon(unittest.TestCase):
         self.assertIn("CANTÁBRICO: SE ESPERAN VIENTOS DEL NW 7 A 9", textos)
 
 
+def lineas_docx(doc):
+    """Una línea por fila de la tabla (las celdas combinadas cuentan una sola vez)."""
+    return [" ".join(dict.fromkeys(c.text for c in fila.cells if c.text)) for fila in doc.tables[0].rows]
+
+
 class Documentos(unittest.TestCase):
     def test_docx_y_pdf(self):
         boletin = hoja()
@@ -143,13 +150,44 @@ class Documentos(unittest.TestCase):
         self.assertEqual(nombre_docx, "BOLETIN_CCS_GIJON_261230_METEO1.docx")
         self.assertEqual(nombre_pdf, "BOLETIN_CCS_GIJON_261230_METEO1.pdf")
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
-        doc = Document(io.BytesIO(docx_bytes))
-        texto = "\n".join(p.text for p in doc.paragraphs)
-        self.assertIn("ESTADO DEL TIEMPO: AGUACEROS", texto)
-        self.assertIn("WIND: W'LY 5-6", texto)
-        celdas = " ".join(c.text for t in doc.tables for row in t.rows for c in row.cells)
-        self.assertIn("FECHA: 30/12/2026", celdas)
-        self.assertIn("SWITCH TO CHANNEL 10", celdas)
+        lin = lineas_docx(Document(io.BytesIO(docx_bytes)))
+        self.assertIn("ESTADO DEL TIEMPO: AGUACEROS", lin)
+        self.assertTrue(any(l.startswith("WIND: W'LY 5-6") for l in lin))
+        self.assertTrue(any("FECHA: 30/12/2026" in l for l in lin))
+        self.assertTrue(any("SWITCH TO CHANNEL 10" in l for l in lin))
+
+    def test_colores_y_tipografia_de_palma(self):
+        docx_bytes, _ = boletin_nacional.generar_docx_oficial_bytes("CCS_GIJON", hoja())
+        with zipfile.ZipFile(io.BytesIO(docx_bytes)) as z:
+            xml = z.read("word/document.xml").decode("utf-8")
+            medios = [n for n in z.namelist() if n.startswith("word/media/")]
+        for color in (COLOR_CABECERA, COLOR_SUBCABECERA, COLOR_GRIS, COLOR_AVISO):
+            self.assertIn(f'w:fill="{color}"', xml)
+        self.assertIn('w:ascii="Calibri"', xml)
+        self.assertTrue(medios, "falta el logo en el Word")
+
+    def test_filas_con_aspecto_palma(self):
+        filas = _filas_palma(hoja()[0])
+        fondos = {f[1]: f[2] for f in filas if f[0] == "span"}
+        self.assertEqual(fondos["GALE WARNING:"], COLOR_CABECERA)
+        self.assertEqual(fondos["NO GALE WARNINGS IN FORCE (WARNINGS: NIL)."], COLOR_AVISO)
+        self.assertEqual(fondos["WEATHER FORECAST FOR ASTURIAS COASTAL WATERS VALID UNTIL TOMORROW AT 19:00 HOURS UTC"], COLOR_SUBCABECERA)
+        self.assertEqual(fondos["ALL SHIPS THIS IS MRCC GIJÓN FOR WEATHER INFORMATION BROADCAST"], COLOR_GRIS)
+        # los avisos especiales y la tendencia llevan una caja amarilla para rellenar
+        self.assertEqual(sum(1 for f in filas if f[0] == "hueco"), 3)
+        # el orden de Gijón se mantiene: inglés antes que español
+        textos = [f[1] for f in filas if f[0] == "span"]
+        self.assertLess(textos.index("GALE WARNING:"), textos.index("AVISO DE TEMPORAL:"))
+
+    def test_sin_logo_no_falla(self):
+        import services.formato_gijon as fg
+        original = fg.LOGO
+        try:
+            fg.LOGO = Path("/no/existe/logo.png")
+            self.assertTrue(fg.generar_pdf_gijon_bytes(*hoja())[0].startswith(b"%PDF"))
+            self.assertTrue(fg.generar_docx_gijon_bytes(*hoja())[0].startswith(b"PK"))
+        finally:
+            fg.LOGO = original
 
     def test_avisos_caidos(self):
         self.assertFalse(boletin_nacional.avisos_no_disponibles(hoja()))
