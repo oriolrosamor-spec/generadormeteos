@@ -234,7 +234,7 @@ function dondeEn(tr, t) {
   const a = tr[Math.max(k - 1, 0)], b = tr[k], f = b[0] > a[0] ? Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0]))) : 0;
   return [mitad(a[1], b[1], f), mitad(a[2], b[2], f)];
 }
-/** Posición y rumbo para dibujar: la media de un segundo largo de película, para que gire en vez de saltar. */
+/** Posición exacta, la misma con la que se pinta lo barrido, y rumbo suavizado: gira en vez de saltar, sin ir por detrás. */
 function suave(u, t) {
   const tr = u.traza, n = 16;
   if (!u.rumbos) {
@@ -249,12 +249,12 @@ function suave(u, t) {
     });
     const primero = u.rumbos.find(x => x != null) ?? 0; u.rumbos = u.rumbos.map(x => x ?? primero);
   }
-  let la = 0, lo = 0, rumbo = 0;
+  let rumbo = 0;
   for (let i = 0; i < n; i++) {
-    const q = t + ((i + .5) / n * 2 - 1) * plan.suavizado, p = dondeEn(tr, q); let k = tr.findIndex(x => x[0] > q); if (k < 0) k = tr.length - 1;
-    la += p[0] / n; lo += p[1] / n; rumbo += u.rumbos[Math.max(k - 1, 0)] / n;
+    const q = t + ((i + .5) / n * 2 - 1) * plan.suavizado; let k = tr.findIndex(x => x[0] > q); if (k < 0) k = tr.length - 1;
+    rumbo += u.rumbos[Math.max(k - 1, 0)] / n;
   }
-  return { aqui: [la, lo], rumbo };
+  return { aqui: dondeEn(tr, t), rumbo };
 }
 /** Lo que dura la película: unos 2,5 s por tramo, para seguirla con la vista. */
 const duracion = () => {
@@ -286,11 +286,11 @@ function mover() {
   moverImagen(t);
   capaMovil.clearLayers();
   for (const u of plan.van) {
-    const tr = u.traza, exacto = dondeEn(tr, t), { aqui, rumbo } = suave(u, t);
+    const tr = u.traza, { aqui, rumbo } = suave(u, t);
     const verde = [];
     for (let j = 1; j < tr.length; j++) {
       if (tr[j][3] !== "busca" || tr[j - 1][3] !== "busca" || tr[j - 1][0] >= t) continue;
-      const p = [tr[j - 1][1], tr[j - 1][2]], q = tr[j][0] <= t ? [tr[j][1], tr[j][2]] : exacto, r = hacia(p, q), w = u.barrido / 2, d = Math.PI / 2, [ta, tb] = [tr[j - 1][0], Math.min(tr[j][0], t)];
+      const p = [tr[j - 1][1], tr[j - 1][2]], q = tr[j][0] <= t ? [tr[j][1], tr[j][2]] : aqui, r = hacia(p, q), w = u.barrido / 2, d = Math.PI / 2, [ta, tb] = [tr[j - 1][0], Math.min(tr[j][0], t)];
       // El agua ya mirada también se va con la deriva.
       verde.push([[llevar(desde(p, r - d, w), ta, t), llevar(desde(q, r - d, w), tb, t), llevar(desde(q, r + d, w), tb, t), llevar(desde(p, r + d, w), ta, t)]]);
     }
