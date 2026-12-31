@@ -12,6 +12,7 @@ assets/logo_sm.png. Si falta el logo, la hoja se genera igual sin él."""
 import html
 import io
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 from reportlab.lib import colors
@@ -153,16 +154,35 @@ def _gap_horas(cab_utc: str, horarios: list[str]) -> int | None:
 _HORAS = {6: ("SIX", "SEIS"), 8: ("EIGHT", "OCHO"), 12: ("TWELVE", "DOCE")}
 
 
+def _validez(hora, fin=None, ahora=None):
+    """Texto de validez de una predicción: (inglés, español), o ("", "") si no hay hora.
+
+    hora: "HH:MM" UTC. fin: datetime con el fin exacto de la predicción (de AEMET); con él se
+    dice «hoy», «mañana» o la fecha según el día de ahora. Sin fin se da por «mañana»."""
+    if not hora:
+        return "", ""
+    dia_en, dia_es = "TOMORROW", "DE MAÑANA"
+    if fin is not None:
+        dias = (fin.date() - (ahora or datetime.now(timezone.utc)).date()).days
+        if dias == 0:
+            dia_en, dia_es = "TODAY", "DE HOY"
+        elif dias != 1:
+            dia_en, dia_es = f"{fin:%d/%m}", f"DEL {fin:%d/%m}"
+    return f" VALID UNTIL {dia_en} AT {hora} HOURS UTC", f" VÁLIDA HASTA LAS {hora} HORAS UTC {dia_es}"
+
+
 def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_utc, prox_en, prox_es,
-                         av_en, av_es, zonas_am, am, bloques_cos, cos):
-    """Filas de la hoja de Gijón, en el orden del papel. Mismo contrato que construir_boletin."""
+                         av_en, av_es, zonas_am, am, bloques_cos, cos, fin_altamar=None, ahora_utc=None):
+    """Filas de la hoja de Gijón, en el orden del papel. Mismo contrato que construir_boletin.
+
+    fin_altamar: datetime con el fin de la predicción de alta mar según el XML de AEMET.
+    Si falta, se usa validez_altamar_utc de la configuración y, sin ella, el título va sin hora."""
     ciudad = ccs_info["nombre"].upper().replace("CCS ", "").strip()
     canal = re.sub(r"\D", "", ccs_info["vhf"]) or "10"
     fecha = f"{f_str[4:6]}/{f_str[2:4]}/20{f_str[0:2]}"
-    val_costa = ccs_info.get("validez_costeros_utc")
-    val_am = ccs_info.get("validez_altamar_utc")
-    en_val = lambda h: f" VALID UNTIL TOMORROW AT {h} HOURS UTC" if h else ""
-    es_val = lambda h: f" VÁLIDA HASTA LAS {h} HORAS UTC DE MAÑANA" if h else ""
+    v_cos = _validez(ccs_info.get("validez_costeros_utc"), None, ahora_utc)
+    v_am = _validez(fin_altamar.strftime("%H:%M") if fin_altamar else ccs_info.get("validez_altamar_utc"),
+                    fin_altamar, ahora_utc)
 
     gap = _gap_horas(cab_utc, horarios_activos)
     if gap in _HORAS:
@@ -215,8 +235,8 @@ def construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_u
             filas.append(("G_VACIA", "", "", 0))
         return filas
 
-    t_am = lambda n: (f"WEATHER FORECAST FOR {n}{en_val(val_am)}", f"PREDICCIÓN METEOROLÓGICA PARA EL {n}{es_val(val_am)}")
-    t_cos = lambda n: (f"WEATHER FORECAST FOR {n} COASTAL WATERS{en_val(val_costa)}", f"PREDICCIÓN PARA AGUAS COSTERAS DE {n}{es_val(val_costa)}")
+    t_am = lambda n: (f"WEATHER FORECAST FOR {n}{v_am[0]}", f"PREDICCIÓN METEOROLÓGICA PARA EL {n}{v_am[1]}")
+    t_cos = lambda n: (f"WEATHER FORECAST FOR {n} COASTAL WATERS{v_cos[0]}", f"PREDICCIÓN PARA AGUAS COSTERAS DE {n}{v_cos[1]}")
     nd_am = ("HIGH SEA FORECAST NOT AVAILABLE – CHECK WITH AEMET.", "PREDICCIÓN DE ALTA MAR NO DISPONIBLE – CONSULTAR AEMET.")
     nd_cos = ("COASTAL WATERS FORECAST NOT AVAILABLE – CHECK WITH AEMET.", "PREDICCIÓN COSTERA NO DISPONIBLE – CONSULTAR AEMET.")
 
@@ -318,7 +338,7 @@ def _filas_palma(filas_data):
 
 def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=28, rightMargin=28, topMargin=28, bottomMargin=28)
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=28, rightMargin=28, topMargin=22, bottomMargin=22)
     base = getSampleStyleSheet()["Normal"]
     st_norm = ParagraphStyle("g_norm", parent=base, fontName=FUENTE_PDF, fontSize=8.6, leading=10.8, textColor=colors.black)
     st_bold = ParagraphStyle("g_bold", parent=st_norm, fontName=FUENTE_PDF_NEGRITA)
@@ -333,14 +353,14 @@ def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 5),
         ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.8),
     ]
     for r, fila in enumerate(_filas_palma(filas_data)):
         alturas.append(None)
         if fila[0] == "cab":
             c = fila[1]
-            logo = Image(str(LOGO), width=36, height=36, mask="auto") if LOGO.exists() else ""
+            logo = Image(str(LOGO), width=34, height=34, mask="auto") if LOGO.exists() else ""
             filas_pdf.append([
                 logo,
                 Paragraph(f"CCS {esc(c['ciudad'])}<br/>SOCIEDAD DE SALVAMENTO Y SEGURIDAD MARÍTIMA", st_head_c),
@@ -358,7 +378,7 @@ def generar_pdf_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
             estilo.append(("SPAN", (1, r), (2, r)))
         else:  # hueco
             filas_pdf.append(["", "", ""])
-            alturas[-1] = 26
+            alturas[-1] = 20
             estilo += [("SPAN", (0, r), (-1, r)), ("BACKGROUND", (0, r), (-1, r), hexc(COLOR_AVISO))]
     tabla = Table(filas_pdf, colWidths=[112, 274, 153], rowHeights=alturas)
     tabla.setStyle(TableStyle(estilo))
@@ -377,7 +397,7 @@ def _docx_celda(celda, texto="", negrita=False, tam=9.0, fondo=None, centrado=Fa
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     if logo:
         if LOGO.exists():
-            p.add_run().add_picture(str(LOGO), width=Cm(1.35))
+            p.add_run().add_picture(str(LOGO), width=Cm(1.25))
     elif texto:
         r = p.add_run(texto)
         r.font.name = FUENTE_DOCX
@@ -386,7 +406,7 @@ def _docx_celda(celda, texto="", negrita=False, tam=9.0, fondo=None, centrado=Fa
         r.font.color.rgb = RGBColor(0, 0, 0)
     tcPr = celda._tc.get_or_add_tcPr()
     mar = OxmlElement("w:tcMar")
-    for lado, val in (("top", 50), ("bottom", 50), ("left", 100), ("right", 100)):
+    for lado, val in (("top", 28), ("bottom", 28), ("left", 100), ("right", 100)):
         nodo = OxmlElement(f"w:{lado}")
         nodo.set(qn("w:w"), str(val))
         nodo.set(qn("w:type"), "dxa")
@@ -407,7 +427,7 @@ def generar_docx_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
     doc = Document()
     for sec in doc.sections:
         sec.page_width, sec.page_height = Cm(21.0), Cm(29.7)  # A4 (la plantilla trae Letter)
-        sec.top_margin = sec.bottom_margin = Cm(1.0)
+        sec.top_margin = sec.bottom_margin = Cm(0.8)
         sec.left_margin = sec.right_margin = Cm(1.4)
     filas = _filas_palma(filas_data)
     tabla = doc.add_table(rows=len(filas), cols=3)
@@ -436,7 +456,7 @@ def generar_docx_gijon_bytes(filas_data, f_str, m_num) -> tuple[bytes, str]:
             _docx_celda(row.cells[1].merge(row.cells[2]), fila[2])
         else:  # hueco
             _docx_celda(row.cells[0].merge(row.cells[2]), fondo=COLOR_AVISO)
-            row.height = Cm(0.9)
+            row.height = Cm(0.7)
             row.height_rule = WD_ROW_HEIGHT_RULE.AT_LEAST
     buffer = io.BytesIO()
     doc.save(buffer)

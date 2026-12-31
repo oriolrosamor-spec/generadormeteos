@@ -21,6 +21,20 @@ def fetch_parsed_xml(filename: str):
     raw = descargar_bytes(f"{BASE_URL}{filename}", intentos=2)
     return parsear_avisos(raw) if filename.startswith("WO") else parsear_xml(raw)
 
+def fin_prediccion(filename: str):
+    """Hasta cuándo vale la predicción de un XML marítimo de AEMET, o None si no se puede leer.
+
+    Sale de <prediccion><fin> (y, si falta, de <origen><fin>), por ejemplo
+    2027-01-01T08:00:00. En alta mar AEMET lo da en UTC. No inventa nada: si el XML no
+    está o no trae la etiqueta, devuelve None.
+    """
+    try:
+        root = fetch_parsed_xml(filename)
+        texto = root.findtext("prediccion/fin") or root.findtext("origen/fin")
+        return datetime.fromisoformat(texto.strip()) if texto and texto.strip() else None
+    except Exception:
+        return None
+
 def _coincide(nombre: str, filtros: list[str]) -> bool:
     if not filtros:
         return True
