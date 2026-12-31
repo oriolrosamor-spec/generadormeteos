@@ -145,9 +145,13 @@ class Servidor(unittest.TestCase):
         d = r.json()
         self.assertEqual([h["etiqueta"] for h in d["horizontes"]], ["+6 h", "+24 h"])
         self.assertEqual(d["horizontes"][0]["instante"], "2026-12-30T14:00:00Z")
-        self.assertEqual(len(d["horizontes"][0]["flechas"]), 49)
-        self.assertAlmostEqual(d["horizontes"][0]["flechas"][0][2], 270)
-        campo, pista = d["campo"], d["pista"]
+        campo, lejos, pista = d["campo"], d["lejos"], d["pista"]
+        # Alrededor, mar con el viento y la corriente del caso y tierra vacía, con las horas de cada horizonte.
+        self.assertEqual({len(v) for v in lejos["valores"]}, {len(lejos["lats"]) * len(lejos["lons"])})
+        self.assertLess(set(h["instante"] for h in d["horizontes"]), set(lejos["tiempos"]))
+        self.assertIn(None, lejos["valores"][0])
+        self.assertIn([20.0, 0.0, 0.3, 0.0], lejos["valores"][-1])
+        self.assertGreater(lejos["lats"][-1] - lejos["lats"][0], campo["lats"][-1] - campo["lats"][0])
         self.assertEqual((campo["tiempos"][0], campo["tiempos"][-1]), ("2026-12-30T08:00:00Z", "2026-12-31T08:00:00Z"))
         self.assertEqual({len(v) for v in campo["valores"]}, {len(campo["lats"]) * len(campo["lons"])})
         self.assertIn([20.0, 0.0, 0.3, 0.0], campo["valores"][0])

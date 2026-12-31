@@ -395,22 +395,28 @@ function flecha(kt, hacia) {
   return svg(hacia, `M0 ${l}V${-l}M-5 ${-l + 6}L0 ${-l}L5 ${-l + 6}`, "#0f4a96");
 }
 /** Viento y corriente en un punto y una hora, en nudos y hacia donde empujan. null fuera de lo calculado. */
-function flujoEn(lat, lon, t) {
-  const c = resultado.campo, ts = c.ms ??= c.tiempos.map(x => Date.parse(x)), n = c.lons.length;
+function flujoEn(lat, lon, t, c = resultado.campo) {
+  const ts = c.ms ??= c.tiempos.map(x => Date.parse(x)), n = c.lons.length;
   if (t < ts[0] - 18e5 || t > ts.at(-1) + 18e5) return null;
   const b = Math.max(1, ts.findIndex(x => x >= t)), k = ts.at(-1) < t ? ts.length - 1 : b, g = ts.length > 1 ? Math.max(0, Math.min(1, (t - ts[k - 1]) / (ts[k] - ts[k - 1]))) : 0;
   const eje = (v, xs) => { const f = Math.max(0, Math.min(xs.length - 1.001, (v - xs[0]) / (xs.at(-1) - xs[0]) * (xs.length - 1))), i = Math.floor(f); return [i, f - i]; };
   const [i, p] = eje(lat, c.lats), [j, q] = eje(lon, c.lons), suma = [0, 0, 0, 0], peso = [0, 0];
   for (const [m, w0] of [[Math.max(0, k - 1), 1 - g], [k, g]]) for (const [a, w1] of [[i, 1 - p], [i + 1, p]]) for (const [d, w2] of [[j, 1 - q], [j + 1, q]]) {
-    const x = c.valores[Math.min(m, ts.length - 1)][a * n + d], w = w0 * w1 * w2;
-    suma[0] += w * x[0]; suma[1] += w * x[1]; peso[0] += w;
-    if (x[2] != null) { suma[2] += w * x[2]; suma[3] += w * x[3]; peso[1] += w; }
+    const x = c.valores[Math.min(m, ts.length - 1)][a * n + d], w = w0 * w1 * w2; if (!x) continue;
+    for (const z of [0, 1]) if (x[2 * z] != null) { suma[2 * z] += w * x[2 * z]; suma[2 * z + 1] += w * x[2 * z + 1]; peso[z] += w; }
   }
-  return { viento: [suma[0] / peso[0], suma[1] / peso[0]], corriente: peso[1] > 0.4 ? [suma[2] / peso[1], suma[3] / peso[1]] : null };
+  const [viento, corriente] = [0, 1].map(z => peso[z] > 0.4 ? [suma[2 * z] / peso[z], suma[2 * z + 1] / peso[z]] : null);
+  return viento || corriente ? { viento, corriente } : null;
+}
+/** Lo mismo en cualquier sitio del mar con datos: en la zona, lo calculado; fuera, la malla de alrededor (los casos antiguos no la llevan). */
+function flujoMar(lat, lon, t) {
+  const en = c => c && lat >= c.lats[0] && lat <= c.lats.at(-1) && lon >= c.lons[0] && lon <= c.lons.at(-1);
+  if (en(resultado.campo)) { const f = flujoEn(lat, lon, t); return f?.corriente ? f : null; }   // ahí, sin corriente es tierra
+  return en(resultado.lejos) ? flujoEn(lat, lon, t, resultado.lejos) : null;
 }
 const aRumbo = ([u, v]) => (Math.atan2(u, v) * 180 / Math.PI + 360) % 360;
 const grados = v => String(Math.round(v) % 360).padStart(3, "0") + "°";
-const textoFlujo = f => [seVen("viento") && `Viento desde ${grados(aRumbo(f.viento) + 180)} · ${cifra(Math.hypot(...f.viento))} kt`,
+const textoFlujo = f => [seVen("viento") && f.viento && `Viento desde ${grados(aRumbo(f.viento) + 180)} · ${cifra(Math.hypot(...f.viento))} kt`,
   seVen("corriente") && f.corriente && `Corriente hacia ${grados(aRumbo(f.corriente))} · ${cifra(Math.hypot(...f.corriente), 1)} kt`].filter(Boolean);
 const capaFlujo = L.layerGroup().addTo(mapa), capaDeriva = L.layerGroup().addTo(mapa), capaCentro = L.layerGroup().addTo(mapa);
 const DATUM = { izquierda: "Dátum izquierdo", centro: "Dátum centro", derecha: "Dátum derecho" };
@@ -450,7 +456,7 @@ function ponerDatums(t, centro) {
   });
 }
 mapa.on("zoomend", () => { if (resultado && capaDatums.getLayers().length) ponerDatums(capaDatums.t, capaDatums.c); });
-mapa.on("moveend", () => apartarFlechas());
+mapa.on("moveend", () => { if (resultado?.horizontes[elegido] && !en3d) simbolos(); });
 /** Las flechas que caen debajo de una letra no dicen nada y la ensucian. */
 function apartarFlechas() {
   const letras = [...document.querySelectorAll("#mapa .centro p, #mapa .flujo, #mapa .lkp")].map(e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
@@ -475,23 +481,26 @@ function simbolos() {
   capaFlujo.clearLayers();
   const poner = (la, lo, html, texto) => L.marker([la, lo], { icon: L.divIcon({ html, className: "", iconSize: [40, 40] }), keyboard: false })
     .bindTooltip(texto).addTo(capaFlujo);
-  let puntos = resultado.horizontes[elegido].flechas;
   const marco = plan ? plan.zona.vertices : capaDeriva.activa ? [[deriva.r.sur, deriva.r.oeste], [deriva.r.norte, deriva.r.este]] : null;
+  const t = plan ? plan.t ?? plan.t0 : capaDeriva.activa ? deriva.t : Date.parse(resultado.horizontes[elegido].instante);
   if (marco) {
-    const [las, los] = [0, 1].map(k => marco.map(v => v[k])), t = plan ? plan.t ?? plan.t0 : deriva.t, en = (a, f) => Math.min(...a) + (Math.max(...a) - Math.min(...a)) * f;
+    const [las, los] = [0, 1].map(k => marco.map(v => v[k])), en = (a, f) => Math.min(...a) + (Math.max(...a) - Math.min(...a)) * f;
     const centro = flujoEn(...(!plan && nubeEn(t) || [en(las, .5), en(los, .5)]).slice(0, 2), t);
-    puntos = !centro ? [] : [.05, .35, .65, .95].flatMap(a => [.05, .35, .65, .95].map(b => {
-      const [la, lo] = [en(las, a), en(los, b)], f = flujoEn(la, lo, t);
-      return [la, lo, (aRumbo(f.viento) + 180) % 360, Math.hypot(...f.viento), f.corriente && aRumbo(f.corriente), f.corriente && Math.hypot(...f.corriente)];
-    }));
     const rotulo = nodo("div", null, "flujo"), textos = centro ? textoFlujo(centro) : ["Sin datos de viento y corriente a esta hora"];
     rotulo.append(...textos.map(x => nodo("p", x)));
     if (textos.length) L.marker([en(las, 1), en(los, .5)], { icon: L.divIcon({ html: rotulo, className: "", iconSize: [230, 44], iconAnchor: [115, mapa.latLngToContainerPoint([en(las, 1), en(los, .5)]).y < 56 ? -6 : 50] }), zIndexOffset: 1400, interactive: false }).addTo(capaFlujo);
   }
-  for (const [la, lo, vd, vk, cd, ck] of puntos) {
-    if (seVen("viento")) poner(la, lo, barba(vk, vd), `Viento desde ${grados(vd)} · ${cifra(vk)} kt`);
-    if (seVen("corriente") && ck != null && ck >= 0.05) poner(la, lo, flecha(ck, cd), `Corriente hacia ${grados(cd)} · ${cifra(ck, 1)} kt`);
+  // Todo el mar a la vista, con la misma separación en pantalla a cualquier zoom; más sueltos con unidades o con la simulación en marcha.
+  const b = mapa.getBounds(), grado = mapa.getSize().x / (b.getEast() - b.getWest()), minimo = (marco ? 100 : 66) / grado;
+  const doble = 2 ** Math.ceil(Math.log2(minimo)), paso = doble * .75 >= minimo ? doble * .75 : doble;
+  const ejes = [[b.getSouth(), b.getNorth()], [b.getWest(), b.getEast()]].map(([x, y]) => Array.from({ length: Math.max(0, Math.floor(y / paso) - Math.ceil(x / paso) + 1) }, (_, k) => (Math.ceil(x / paso) + k) * paso));
+  for (const la of ejes[0]) for (const lo of ejes[1]) {
+    const f = flujoMar(la, lo, t); if (!f) continue;
+    const [vk, ck] = [f.viento, f.corriente].map(x => x && Math.hypot(...x));
+    if (seVen("viento") && f.viento) { const d = (aRumbo(f.viento) + 180) % 360; poner(la, lo, barba(vk, d), `Viento desde ${grados(d)} · ${cifra(vk)} kt`); }
+    if (seVen("corriente") && ck >= 0.05) { const d = aRumbo(f.corriente); poner(la, lo, flecha(ck, d), `Corriente hacia ${grados(d)} · ${cifra(ck, 1)} kt`); }
   }
+  apartarFlechas();
   if (!plan && !capaDeriva.activa) ponerCentro(Date.parse(resultado.horizontes[elegido].instante));
 }
 
@@ -545,11 +554,8 @@ mapa.on("mousemove", e => {
 const monte = Monte($("#monte"));
 function pintar3d() {
   const h = resultado.horizontes[elegido], sim = escena3d(), t = plan && sim ? plan.t : sim ? deriva.t : Date.parse(h.instante), r = sim?.r ?? h.relieve;
-  // Vectores sobre la propia superficie, a la hora que se está viendo.
-  const vectores = [.14, .38, .62, .86].flatMap(a => [.14, .38, .62, .86].map(b => {
-    const [lat, lon] = [r.sur + (r.norte - r.sur) * a, r.oeste + (r.este - r.oeste) * b], f = flujoEn(lat, lon, t);
-    return f && { lat, lon, viento: seVen("viento") && f.viento, corriente: seVen("corriente") && f.corriente };
-  })).filter(Boolean);
+  // La vista elige los puntos según el zoom; aquí, lo que hay en cada uno a la hora que se está viendo.
+  const vectores = { en: (lat, lon) => { const f = flujoMar(lat, lon, t); return f && { viento: seVen("viento") && f.viento, corriente: seVen("corriente") && f.corriente }; } };
   // El rótulo da los valores del centro de la nube, que es donde empujan.
   const c = flujoEn(...(nubeEn(t) ?? [(r.sur + r.norte) / 2, (r.oeste + r.este) / 2]).slice(0, 2), t);
   vectores.texto = c ? textoFlujo(c) : [];

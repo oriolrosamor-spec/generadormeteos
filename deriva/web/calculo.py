@@ -11,7 +11,7 @@ from ..caso import Ajustes, Caso, Serie, con_horizontes
 from ..datos import preparar
 from ..geo import leer_posicion, texto_posicion
 from ..gpx import gpx
-from ..motor import calcular, corrientes, flechas
+from ..motor import alrededor, calcular, corrientes
 from ..parametros import recomendar
 from ..semaforo import sugerir, valorar
 
@@ -123,7 +123,7 @@ def resolver(entrada, pasadas=(), mas=()):
         horizontes.append({
             "etiqueta": _etiqueta(signo, h.horas), "instante": h.instante.isoformat() + "Z", "varadas": h.varadas,
             "viento": h.viento, "corriente": h.corriente, "zonas": zonas,
-            "flechas": flechas(caso, h), "separacion": h.separacion_mn,
+            "separacion": h.separacion_mn,
             "combinaciones": [{"nombre": n, "peso": p, "lat": la, "lon": lo} for n, p, la, lo in h.combinaciones], "gpx": gpx(h, signo),
             "relieve": _relieve(h.relieve), "horas": h.horas, "en_costa": [[round(la, 4), round(lo, 4)] for la, lo in h.en_costa],
             "mar": h.mar and {"prioritaria": _zona("Prioritaria", "prioritaria", h.mar[0]), "amplia": _zona("Amplia", "amplia", h.mar[1]), "relieve": _relieve(h.mar[2])},
@@ -134,7 +134,7 @@ def resolver(entrada, pasadas=(), mas=()):
             "objetos": list(caso.objetos),
             "datums": [{"objeto": objeto, "lado": k, "ruta": [[t.isoformat() + "Z", round(la, 5), round(lo, 5)] for t, la, lo in v]}
                        for objeto, m in r.horizontes[-1].iamsar.items() for k, v in m["tres"].items()],
-            "campo": _corrientes(corrientes(caso, r.horizontes)), "pista": [[t.isoformat() + "Z", *x] for t, *x in sorted(r.pista)],
+            "campo": _corrientes(corrientes(caso, r.horizontes)), "lejos": _corrientes(alrededor(caso, r.horizontes)), "pista": [[t.isoformat() + "Z", *x] for t, *x in sorted(r.pista)],
             "nacimiento": _nacimiento(r.nacimiento), "calidad": valorar(caso, campos, entrada.experiencia), "sugerencia": sugerir(caso, campos, entrada.experiencia),
             "caso": {"inicio": caso.t0.isoformat() + "Z", "ultima": caso.t1.isoformat() + "Z", "abatimientos": caso.ajustes.abatimientos, **r.fuentes_sru(),
                      "error_deriva": caso.ajustes.error_deriva, "fs": caso.ajustes.fs, "error_posicion": caso.ajustes.x_mn}}

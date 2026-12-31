@@ -180,9 +180,9 @@ function Monte(lienzo) {
     // Viento (oscuro) y corriente (azul), sobre el mar; los dos apuntan hacia donde empujan.
     let cerca = null;
     const enTierra = (la, lo) => r.tierra[Math.floor((la - r.sur) / (r.norte - r.sur) * n) * m + Math.floor((lo - r.oeste) / (r.este - r.oeste) * m)] === "1";
-    const soplo = (w, q, talla = 1) => {
+    const soplo = (w, q, talla = 1, centro = false) => {
       const tender = (w, largo, color, aparte) => {
-        const l = Math.hypot(...w), sale = talla > 1 ? largo : 0; if (l < 0.05) return;
+        const l = Math.hypot(...w), sale = centro ? largo : 0; if (l < 0.05) return;
         const [ex, ey] = [w[0] / l, w[1] / l], p = (a, b) => { const [x, y] = [q.x + ex * (a + sale) - ey * b + aparte, q.y + ey * (a + sale) + ex * b]; return punto(x, y, q.z + 0.006); };
         const punta = () => { g.beginPath(); for (const c of [p(largo, 0), p(largo * .45, largo * .3), p(largo * .45, -largo * .3)]) g.lineTo(...c); g.closePath(); };
         for (const [c, a] of [["#ffffffd0", 5.5], [color, 2.8]]) {
@@ -190,17 +190,27 @@ function Monte(lienzo) {
           g.beginPath(); for (const f of [-1, -.5, 0, .5]) g.lineTo(...p(largo * f, 0)); g.stroke(); punta(); if (a > 5) { g.lineWidth = 3; g.stroke(); } else g.fill();
         }
       };
-      if (w.viento) tender(w.viento, (0.022 + Math.min(Math.hypot(...w.viento), 40) / 40 * 0.035) * talla, "#16222b", talla > 1 ? 0 : -0.02);
-      if (w.corriente) tender(w.corriente, (0.018 + Math.min(Math.hypot(...w.corriente), 2) / 2 * 0.045) * talla, "#0f5fc4", talla > 1 ? 0 : 0.03);
+      if (w.viento) tender(w.viento, (0.022 + Math.min(Math.hypot(...w.viento), 40) / 40 * 0.035) * talla, "#16222b", centro ? 0 : -0.02 * talla);
+      if (w.corriente) tender(w.corriente, (0.018 + Math.min(Math.hypot(...w.corriente), 2) / 2 * 0.045) * talla, "#0f5fc4", centro ? 0 : 0.03 * talla);
     };
-    for (const w of vectores ?? []) {
-      const q = situar(w.lat, w.lon);
-      // En la ladera parecerían trepar: ahí hablan las del centro.
-      if (!q.dentro || q.z > 0.02 || enTierra(w.lat, w.lon)) continue;
-      const pie = punto(q.x, q.y, q.z), bandera = u.dentro && punto(u.x, u.y, u.z);
+    // Una cada tantos píxeles y del mismo tamaño en pantalla, por mucho que se aleje; solo donde el agua está casi llana.
+    let paso = 0.2; while (paso * escala < 120) paso *= 1.5;
+    const talla = Math.max(1, 0.7 / zoom), hasta = Math.ceil(LEJOS / paso), puestos = [], bandera = u.dentro && punto(u.x, u.y, u.z);
+    for (let a = -hasta; a <= hasta; a++) for (let b = -hasta; b <= hasta; b++) {
+      const x = b * paso, y = a * paso; if (Math.hypot(x, y) > LEJOS * 0.95) continue;
+      const lat = r.sur + (y * lado + n / 2) / n * (r.norte - r.sur), lon = r.oeste + (x * lado + m / 2) / m * (r.este - r.oeste);
+      const q = situar(lat, lon), z = q.dentro ? q.z : 0, pie = punto(x, y, z);
+      if (z > 0.02 || pie[0] < 40 || pie[0] > caja.width - 40 || pie[1] < 30 || pie[1] > caja.height - 50 || q.dentro && enTierra(lat, lon) || !seVe(x, y, z)) continue;   // en la ladera parecerían trepar: ahí hablan las del centro
       if (bandera && pie[0] > bandera[0] - 75 && pie[0] < bandera[0] + 30 && Math.abs(pie[1] - bandera[1] + 40) < 40) continue;   // no pisa «LKP»
-      soplo(w, q); cajas.push([pie[0] - 32, pie[1] - 20, pie[0] + 32, pie[1] + 20]);
-      if (!cerca || pie[1] > cerca.pie[1]) cerca = { pie };
+      if (cajas.some(c => pie[0] + 30 > c[0] && pie[0] - 30 < c[2] && pie[1] + 16 > c[1] && pie[1] - 16 < c[3])) continue;
+      if (carteles.some(c => !c.tinta && Math.abs(c.x - pie[0]) < 110 && Math.abs(c.y - pie[1]) < 26)) continue;
+      const w = vectores?.en(lat, lon); if (w && (w.viento || w.corriente)) puestos.push({ w, q: { x, y, z }, pie });
+    }
+    // Lo que valen, debajo de la más cercana a quien mira.
+    for (const p of puestos) if (p.pie[1] < caja.height - 100 && (!cerca || p.pie[1] > cerca.pie[1])) cerca = p;
+    for (const p of puestos) {
+      if (cerca && p !== cerca && Math.abs(p.pie[0] - cerca.pie[0]) < 130 && p.pie[1] > cerca.pie[1] - 5 && p.pie[1] < cerca.pie[1] + 70) continue;
+      soplo(p.w, p.q, talla); cajas.push([p.pie[0] - 32, p.pie[1] - 20, p.pie[0] + 32, p.pie[1] + 20]);
     }
     if (cerca) vectores.texto.forEach((x, k) => rotulo(x, cerca.pie[0], cerca.pie[1] + 30 + 18 * k));
     // Centro de la probabilidad: palo discontinuo, punto verde y, en lo alto, lo que empuja ahí.
@@ -209,7 +219,7 @@ function Monte(lienzo) {
       const alto = q.z + 0.5, pie = punto(q.x, q.y, q.z), cima = punto(q.x, q.y, alto);
       for (const [color, ancho] of [["#fff", 6], ["#0b7a3e", 3]]) { g.setLineDash([8, 7]); g.lineCap = "butt"; g.strokeStyle = color; g.lineWidth = ancho; g.beginPath(); g.moveTo(...pie); g.lineTo(...cima); g.stroke(); }
       g.setLineDash([]);
-      soplo(c, { ...q, z: alto }, 1.7); cajas.push([cima[0] - 45, cima[1] - 40, cima[0] + 45, cima[1] + 40]);
+      soplo(c, { ...q, z: alto }, 1.7, true); cajas.push([cima[0] - 45, cima[1] - 40, cima[0] + 45, cima[1] + 40]);
       for (const [p, radio] of [[pie, 4], [cima, 7]]) { g.beginPath(); g.arc(...p, radio, 0, 7); g.fillStyle = "#0b7a3e"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke(); }
       c.textos.forEach((x, k) => rotulo(x, cima[0] + 46, cima[1] - 8 + 18 * k, "left"));
     }

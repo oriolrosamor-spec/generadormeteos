@@ -120,23 +120,6 @@ class Resultado:
         return "\n".join(lineas + [f"AVISO: {x}" for x in self.avisos])
 
 
-def flechas(caso, horizonte, lado=7):
-    """[(lat, lon, viento desde, nudos, corriente hacia, nudos)] en una malla sobre la zona.
-    En tierra la corriente es None."""
-    from opendrift.readers.reader_global_landmask import get_mask
-    zonas = [z for z in (horizonte.amplia, *(r["zona"] for r in horizonte.iamsar.values())) if z]
-    lats, lons = np.array([v for z in zonas for v in z.vertices]).T
-    # Los centros de las celdas de un recuadro algo mayor que la zona.
-    ejes = [c.min() + (c.max() - c.min()) * (np.linspace(-0.1, 1.1, 2 * lado + 1)[1::2]) for c in (lats, lons)]
-    la, lo = (m.ravel() for m in np.meshgrid(*ejes, indexing="ij"))
-    wu, wv = (np.broadcast_to(c, la.shape) for c in flujo(caso.viento, [horizonte.instante], True)(0, la, lo))
-    cu, cv = (np.broadcast_to(c, la.shape) for c in flujo(caso.corriente, [horizonte.instante])(0, la, lo))
-    tierra = get_mask().contains_many(lo, la)
-    return [(float(la[i]), float(lo[i]), rumbo(-wu[i], -wv[i]), float(np.hypot(wu[i], wv[i])),
-             *((None, None) if tierra[i] else (rumbo(cu[i], cv[i]), float(np.hypot(cu[i], cv[i])))))
-            for i in range(len(la))]
-
-
 def corrientes(caso, horizontes, lado=14):
     """Viento y corriente en una malla que cubre todas las zonas, a lo largo del caso: para dibujarlos a cualquier hora.
 
@@ -154,6 +137,29 @@ def corrientes(caso, horizontes, lado=14):
         u, v, x, y = (np.broadcast_to(c, la.shape) for c in (*viento(i, la, lo), *corriente(i, la, lo)))
         valores.append([[round(float(u[k]), 1), round(float(v[k]), 1), *((None, None) if tierra[k] else (round(float(x[k]), 2), round(float(y[k]), 2)))]
                         for k in range(len(la))])
+    return {"lats": ejes[0].tolist(), "lons": ejes[1].tolist(), "tiempos": tiempos, "valores": valores}
+
+
+def alrededor(caso, horizontes, malla=0.125, cada_h=3):
+    """Lo mismo que `corrientes` en el mar de alrededor, hasta donde llegan los datos: para verlo al alejar el mapa.
+
+    En tierra y donde no hay ningún dato el punto es None; si solo falta uno de los dos, van a None sus dos números.
+    """
+    from opendrift.readers.reader_global_landmask import get_mask
+    ejes = [np.arange(np.floor(x) - 2, np.floor(x) + 3 + malla / 2, malla) for x in (caso.lat, caso.lon)]   # lo que baja `datos`
+    la, lo = (m.ravel() for m in np.meshgrid(*ejes, indexing="ij"))
+    mar = ~np.asarray(get_mask().contains_many(lo, la))
+    fin = caso.instante(horizontes[-1].horas)
+    horas = abs((fin - caso.t0).total_seconds()) / 3600
+    tiempos = sorted({*(h.instante for h in horizontes), *(caso.t0 + (fin - caso.t0) * min(h / horas, 1) for h in [*np.arange(0, horas, cada_h), horas])})
+    partes = []
+    for f, desde, cifras in ((caso.viento, True, 1), (caso.corriente, False, 2)):
+        hay = mar & f.dentro(la, lo) if hasattr(f, "dentro") else mar
+        en, uv = flujo(f, tiempos, desde), np.full((len(tiempos), len(la), 2), np.nan)
+        for i in range(len(tiempos)):
+            uv[i, hay] = np.stack([np.broadcast_to(c, hay.sum()) for c in en(i, la[hay], lo[hay])], -1)
+        partes.append(np.round(uv, cifras))
+    valores = [[None if np.isnan(p).all() else [None if np.isnan(x) else float(x) for x in p] for p in t] for t in np.concatenate(partes, -1)]
     return {"lats": ejes[0].tolist(), "lons": ejes[1].tolist(), "tiempos": tiempos, "valores": valores}
 
 
