@@ -172,6 +172,16 @@ def _arrastrar(m):
     return np.take_along_axis(m, ultimo, axis=1)
 
 
+def en_la_costa(lat, lon, mn=0.25):
+    """Cuáles tienen tierra a menos de `mn`. Hacia atrás nada se queda varado: se queda pegado a la costa."""
+    from opendrift.readers.reader_global_landmask import get_mask
+    cerca = np.zeros(len(lat), bool)
+    for x, y in (mn * np.array([np.sin(r), np.cos(r)]) for r in np.arange(8) * np.pi / 4):
+        la, lo = a_geo(x, y, lat, lon)
+        cerca |= np.asarray(get_mask().contains_many(lo, la))
+    return cerca
+
+
 def _nacer(caso, s, lat, lon, marcos=36, lotes=14):
     """[(instante, lat, lon, lote)] desde la primera hora posible: en cada marco, solo las partículas ya soltadas."""
     nace = np.argmax(~np.isnan(lat), axis=1)

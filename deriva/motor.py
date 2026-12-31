@@ -197,7 +197,7 @@ def calcular(caso, pasadas=()):
             h.amplia = rectangulo_de_particulas(lat, lon, a.poc_amplia)
             h.celdas = mapa_probabilidad(lat, lon)
             h.relieve = relieve(lat, lon)
-            h.varadas = float(varada.mean())
+            h.varadas = float((montecarlo.en_la_costa(lat, lon) if a.hacia_atras and a.costa else varada).mean())
             if len(combos) > 1:
                 h.combinaciones = [(nombre, peso, float(np.median(lat[de == k])), float(np.median(lon[de == k])))
                                    for k, (nombre, peso, _) in enumerate(combos) if (de == k).any()]
@@ -219,7 +219,12 @@ def calcular(caso, pasadas=()):
         h.viento = rumbo(-u, -v) if u or v else 0.0, float(np.hypot(u, v))
         u, v = flujo(caso.corriente, [h.instante])(0, zona.lat, zona.lon)
         h.corriente = rumbo(u, v) if u or v else 0.0, float(np.hypot(u, v))
-    if horizontes[-1].varadas > 0.05:
+    if a.hacia_atras and nubes:
+        if (h := max(horizontes, key=lambda h: h.varadas)).varadas > 0.05:
+            avisos.append(f"Hace {h.horas:g} h, el {h.varadas:.0%} estaba pegado a la costa: pudo salir de ahí mismo, y no de mar abierto")
+        avisos.append("Hacia atrás, usa la zona y no el centro: con boyas reales el centro falla unas 5 mn a 24 h y 9 mn a 48 h; "
+                      "la zona amplia acierta 9 de cada 10 hasta 5 días, pero cada vez es más grande")
+    elif horizontes[-1].varadas > 0.05:
         avisos.append(f"A las {horizontes[-1].horas:g} h, el {horizontes[-1].varadas:.0%} de las partículas está en la costa: "
                       "incluir búsqueda por tierra")
         if any(h.iamsar for h in horizontes):

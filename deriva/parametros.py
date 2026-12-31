@@ -40,7 +40,8 @@ def _del_caso(caso, texto, ahora):
     a, r = caso.ajustes, {}
     hace = (ahora - caso.t1) / HORA
     if a.hacia_atras or not RECIENTE_H < hace <= ANTIGUO_H:
-        r["horizontes_h"] = DE_SERIE.horizontes_h, "Los habituales; pasadas 48 h no está comprobado con boyas"
+        r["horizontes_h"] = DE_SERIE.horizontes_h, ("Los habituales; hacia atrás está comprobado con boyas hasta 5 días" if a.hacia_atras
+                                                    else "Los habituales; pasadas 48 h no está comprobado con boyas")
     else:
         r["horizontes_h"] = tuple(float(ceil(hace) + h) for h in HORIZONTES_AHORA), "Ahora mismo y, desde ahora, +6, +12, +24 y +48 h"
     r["metodos"] = ((("montecarlo",), "El área IAMSAR no se aplica a una derrota") if caso.es_derrota
@@ -48,7 +49,8 @@ def _del_caso(caso, texto, ahora):
     # Repetidos cuatro veces un caso normal y una derrota: 1,5 % de variación con 5.000 y 1,3 % con 10.000, que tarda casi el doble.
     r["particulas"] = DE_SERIE.particulas, "Al repetir, la superficie solo cambia un 1,5 %"
     r["paso_min"] = DE_SERIE.paso_min, "Suficiente para la malla más fina, de 2 km"
-    r["costa_deslizante"] = False, "El valor de partida: no hay medidas que digan otra cosa"
+    r["costa_deslizante"] = ((True, "Hacia atrás no pudo venir de tierra: bordea la costa") if a.hacia_atras
+                             else (False, "El valor de partida: no hay medidas que digan otra cosa"))
     navegacion, redondeo = ERROR_NAVEGACION[a.navegacion], redondeo_mn(texto)
     r["error_posicion_mn"] = ((redondeo, "Por el redondeo de la posición escrita") if redondeo > navegacion
                               else (navegacion, "El del medio de navegación"))
@@ -73,9 +75,9 @@ UNIDAD = {"paso_min": " min", "error_posicion_mn": " mn", "error_corriente_kt": 
 PRINCIPALES = ("horizontes_h", "metodos", "particulas", "error_posicion_mn", "error_corriente_kt", "error_viento_kt")
 
 
-def _texto(clave, v):
+def _texto(clave, v, signo="+"):
     if clave == "horizontes_h":
-        return " · ".join("+" + _es(h) for h in v) + " h"
+        return " · ".join(signo + _es(h) for h in v) + " h"
     if clave == "metodos":
         return METODOS.get(tuple(v), " y ".join(v))
     if clave == "costa_deslizante":
@@ -151,7 +153,8 @@ def recomendar(caso, texto, manual, combinar="auto", experiencia=None, ahora=Non
         usado = "corriente"
     caso, avisos, campos = preparar(caso, usado, experiencia, campos)
     fichas.append(_objeto(caso))
+    signo = "-" if caso.ajustes.hacia_atras else "+"
     for k, (v, motivo) in ideal.items():
         puesto = getattr(caso.ajustes, k)
-        fichas.append(_ficha(k, NOMBRE[k], _texto(k, puesto), _texto(k, v), motivo, k in manual, puesto == v, _malo(k, puesto, caso.ajustes) if puesto != v else None, k in PRINCIPALES))
+        fichas.append(_ficha(k, NOMBRE[k], _texto(k, puesto, signo), _texto(k, v, signo), motivo, k in manual, puesto == v, _malo(k, puesto, caso.ajustes) if puesto != v else None, k in PRINCIPALES))
     return caso, avisos, campos, fichas

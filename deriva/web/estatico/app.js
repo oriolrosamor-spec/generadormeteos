@@ -320,7 +320,7 @@ function mostrar(encuadrar) {
   $("#zonas").replaceChildren(...h.zonas.map(tarjeta));
   const textos = [...resultado.avisos];
   if (h.combinaciones.length) textos.push(`${h.combinaciones.length} combinaciones: sus centros se separan hasta ${cifra(h.separacion, 1)} mn a las ${h.etiqueta}.`);
-  if (h.varadas >= 0.005 && elegido < resultado.horizontes.length - 1) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad está ya en la costa a las ${h.etiqueta}.`);
+  if (h.varadas >= 0.005 && elegido < resultado.horizontes.length - 1) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad ${h.etiqueta.startsWith("-") ? "estaba pegada a la costa" : "está ya en la costa"} a las ${h.etiqueta}.`);
   $("#avisos").replaceChildren(...(textos.length ? [pliegueAvisos("avisos", textos)] : []));
   pintarCalidad(); pintarParametros(); pintarFrio();
   const hay = new Set([...(h.combinaciones.length ? ["combinaciones"] : []), "viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);

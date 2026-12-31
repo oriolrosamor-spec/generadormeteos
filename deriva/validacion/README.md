@@ -295,6 +295,27 @@ viento previsto, 0,20 a 0,44; fallo en la boya en las 6 h anteriores, 0,26 a 0,3
 
 El fallo en la boya está medido en la propia boya: cuanto más lejos quede del caso, menos dice.
 
+## Hacia atrás
+
+Se parte de donde acabó la boya y se pregunta dónde estaba (`k6_atras_mezcla.py`): 63 derivas de 10 boyas en 23 fechas de abril a junio de 2026, con SOCIB,
+MEDSEA y SMOC combinados, como en la app.
+
+| Hace | Fallo del centro | Si se supone que no se movió | Zona amplia: acierto y superficie | Prioritaria | IAMSAR |
+|---|---|---|---|---|---|
+| 6 h | 1,3 mn | 2,3 mn | 100 %, 58 mn² | 83 % | 95 % |
+| 12 h | 2,5 mn | 3,4 mn | 98 %, 194 mn² | 81 % | 94 % |
+| 24 h | 4,6 mn | 6,6 mn | 97 %, 574 mn² | 81 % | 94 % |
+| 48 h | 8,7 mn | 11,1 mn | 95 %, 1418 mn² | 71 % | 94 % |
+| 72 h | 13,6 mn | 18,3 mn | 95 %, 2462 mn² | 55 % | 97 % |
+| 120 h | 19,4 mn | 28,4 mn | 91 %, 4841 mn² | 56 % | 100 % |
+
+- Falla lo mismo que hacia delante con esas boyas: 4,9 mn a +24 h y 8,1 mn a +48 h.
+- El centro gana a suponer que no se movió en 7 de cada 10, pero a 24, 48 y 72 h el margen del 95 % de esa ventaja aún incluye el cero.
+- Con SOCIB solo y más derivas (`k3_atras.py`, 343 de 41 boyas, 2018, 2023 y 2026), el centro no gana: 5,7 frente a 5,3 mn a 24 h. La zona amplia
+  acierta el 91 % a 24 h, el 86 % a 48 h y el 83 % a 120 h.
+- MEDSEA y SMOC van con su serie final. Hacia atrás es lo normal si el caso es de hace días; si es de hoy, serán algo peores.
+- Junto a la costa, la nube puede quedarse pegada a tierra. No es un fallo: dice que pudo salir de ahí. La app avisa.
+
 ## Límites
 
 - La corriente es la previsión de SOCIB de ese día, pero el viento es ERA5, un reanálisis: mejor que el que habría de guardia.
@@ -310,7 +331,7 @@ El fallo en la boya está medido en la propia boya: cuanto más lejos quede del 
 Para comparar modelos: `forz.py`, `hycom.py`, `contraste.py`. Figuras: `figura1.py`, `figura2y3.py a`, `figura2y3.py b`, `figura4.py`.
 Radar: `r1_boyas_antiguas.py`, `r2_bajar.py`, `r3_ensayo.py`, `r4_motor.py`, `figura5.py`.
 Viento en las boyas fijas: `w1_archivo.py`, `w3_calibra.py`, `w4_memoria.py`, `w5_semaforo.py`, `w6_prueba.py`, `w7_objetos.py`.
-Hacia atrás: `k1_dias.py`, `k2_viento.py`, `k3_atras.py`, `k4_tabla.py`, `k5_radar.py` (después de los del radar), `figura8.py`.
+Hacia atrás: `k1_dias.py`, `k2_viento.py`, `k3_atras.py`, `k4_tabla.py`, `k5_radar.py` (después de los del radar), `figura8.py`; con la mezcla, `k6_atras_mezcla.py` (`bajar`, `0 2` y `tabla`).
 Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
 Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`, `figura7.py`.
 Disponibilidad: `d1_puntualidad.py`, `d2_cobertura.py`, `d3_informe.py`; todo en gráficas, `d4_visual.py`.

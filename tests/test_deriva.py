@@ -212,6 +212,13 @@ class MonteCarlo(unittest.TestCase):
                          objeto="boya de deriva", **SIN_ERROR), 24)
         self.assertAlmostEqual(np.median(x), -24, delta=0.15)
 
+    def test_atras_dice_cuando_viene_de_la_costa(self):
+        # La corriente se aleja de tierra: al revés, se topa con ella.
+        r = calcular(Caso(39.70, 3.50, HORA, "boya de deriva", None, Serie.constante(90, 1), ajustes=Ajustes(horizontes_h=(6,), hacia_atras=True)))
+        self.assertGreater(r.horizontes[0].varadas, 0.3)
+        self.assertTrue(any("pegado a la costa" in x for x in r.avisos))
+        self.assertTrue(any("usa la zona y no el centro" in x for x in r.avisos))
+
     def test_atras_con_serie_que_cambia(self):
         # La primera mitad del retroceso ve la corriente este; la segunda, la norte.
         serie = Serie([(HORA - timedelta(hours=24), 0, 1), (HORA - timedelta(hours=12, minutes=1), 0, 1),
