@@ -84,6 +84,16 @@ const ponerCapa = (capa, k) => { encendidas[k] && (!limpio || k === "ign") ? cap
 /* De lejos, OpenSeaMap manda las imágenes vacías y parecería que no funciona: hasta acercarse, los faros los pone GARBÍ. */
 const CERCA = 12, capaFaros = L.layerGroup();
 let llegan = 0, fallan = 0, losFaros = [];
+const lienzoCarta = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); lienzoCarta.canvas.width = lienzoCarta.canvas.height = 256;
+/** Si la imagen trae algo pintado; las de donde no hay nada marcado llegan transparentes. */
+function conDibujo(img) {
+  try { lienzoCarta.clearRect(0, 0, 256, 256); lienzoCarta.drawImage(img, 0, 0, 256, 256); return lienzoCarta.getImageData(0, 0, 256, 256).data.some((v, i) => i % 4 === 3 && v); } catch { return true; }
+}
+/** Si alguna de las que se ven ahora trae algo. */
+function hayMarcas() {
+  const m = mapa.getContainer().getBoundingClientRect();
+  return Object.values(marino._tiles).some(({ el, current }) => { if (!current || !el.conDibujo) return false; const r = el.getBoundingClientRect(); return r.right > m.left && r.left < m.right && r.bottom > m.top && r.top < m.bottom; });
+}
 fetch("api/faros").then(r => r.json()).then(d => { losFaros = d; pintarFaros(); }).catch(() => { /* sin faros de lejos */ });
 function pintarFaros() {
   const si = mapa.hasLayer(marino) && mapa.getZoom() < CERCA;
@@ -93,8 +103,9 @@ function pintarFaros() {
 }
 function cartaDice(nota) {
   if (!encendidas.marino) return nota;
+  if (limpio) return "⚠ Escondido: el mapa está limpio. Pulsa el ojo tachado del mapa para volver a verlo";
   if (fallan > llegan) return "⚠ Este ordenador no consigue bajar OpenSeaMap: la red o el navegador bloquea tiles.openseamap.org";
-  return mapa.getZoom() < CERCA ? "Desde aquí, solo los faros (★). Acércate a la costa para ver balizas, luces y puertos" : nota;
+  return mapa.getZoom() < CERCA ? "Desde aquí, solo los faros (★). Acércate a la costa para ver balizas, luces y puertos" : hayMarcas() ? "Hay balizas, luces o puertos en esta vista" : "En esta vista OpenSeaMap no tiene nada marcado";
 }
 for (const [k, capa, texto, nota] of [["marino", marino, "OpenSeaMap", "Balizas y puertos, de referencia"], ["ign", ign, "Mapa base del IGN", ""]]) {
   const fila = casilla("#capas-carta", texto, encendidas[k], si => { encendidas[k] = si; recordar(); if (si && limpio && k !== "ign") limpiarMapa(false); ponerCapa(capa, k); avisa(); }, nota);
@@ -103,9 +114,9 @@ for (const [k, capa, texto, nota] of [["marino", marino, "OpenSeaMap", "Balizas 
     const b = nodo("button", "Ver las balizas de Palma"); b.type = "button";
     b.onclick = () => { if (!fila.control.checked || limpio) { fila.control.checked = true; fila.control.onchange(); } mapa.setView([39.553, 2.632], 14); };
     $("#capas-carta").append(b);
-    marino.on("loading", () => { llegan = fallan = 0; }).on("tileload", () => { llegan++; }).on("tileerror", () => { fallan++; }).on("load", avisa).on("add remove", avisa).redraw();   // las primeras se pidieron antes de escuchar
+    marino.on("loading", () => { llegan = fallan = 0; }).on("tileload", e => { llegan++; e.tile.conDibujo = conDibujo(e.tile); }).on("tileerror", () => { fallan++; }).on("load", avisa).on("add remove", avisa).redraw();   // las primeras se pidieron antes de escuchar
   }
-  mapa.on("zoomend", avisa); ponerCapa(capa, k); avisa();
+  mapa.on("zoomend moveend", avisa); ponerCapa(capa, k); avisa();
 }
 /* Límites SAR: vértices de los mapas del Manual SAR de Salvamento Marítimo, vol. II (2025), págs. 376 a 449. Son líneas y no áreas:
    el mapa no las cierra por tierra. Las dos comparten la frontera; la argelina va a trazos para que se vean ambas. */

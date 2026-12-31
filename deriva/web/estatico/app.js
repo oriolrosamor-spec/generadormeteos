@@ -35,7 +35,7 @@ const ign = L.tileLayer("https://www.ign.es/wmts/ign-base?layer=IGNBaseTodo&styl
   "&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}",
   { maxZoom: 17, attribution: "© Instituto Geográfico Nacional" }).addTo(mapa);
 const marino = L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",
-  { maxZoom: 17, zIndex: 2, attribution: "© OpenSeaMap, de referencia" }).addTo(mapa);
+  { maxZoom: 17, zIndex: 2, crossOrigin: true, attribution: "© OpenSeaMap, de referencia" }).addTo(mapa);
 const escala = L.control.scale({ imperial: false, maxWidth: 120 });
 escala._updateMetric = function (metros) {
   const mn = metros / 1852, n = mn >= 1 ? this._getRoundNum(mn) : this._getRoundNum(mn * 10) / 10;
