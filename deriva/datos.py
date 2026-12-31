@@ -598,7 +598,8 @@ def _contrastar(a, b, caso):
         return []
     cifra = f"{diferencia:.1f}".replace(".", ",")
     return [f"{a.nombre} y {b.nombre} difieren {cifra} kt de media en la corriente: "
-            "combinar fuentes, contrastar con una observación o subir el error de la corriente"]
+            "combinar fuentes, contrastar con una observación o subir el error de la corriente "
+            "(para el área IAMSAR, el mínimo del error de deriva)"]
 
 
 RADAR = "el radar HF de Ibiza (SOCIB)"

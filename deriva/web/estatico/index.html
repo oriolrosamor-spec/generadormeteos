@@ -86,10 +86,12 @@
       <label>Fórmula del error<select name="a_formula_error" data-tipo="t"><option value="">Manual SAR</option><option value="sarmap">SARMAP (suma)</option></select></label>
       <label>Búsqueda número<select name="a_num_busqueda" data-tipo="n"><option value="">1 (fs 1,1)</option><option value="2">2 (fs 1,6)</option><option value="3">3 (fs 2,0)</option><option value="4">4 (fs 2,3)</option><option value="5">5 o más (fs 2,5)</option></select></label>
       <label>Error de deriva, en %<input name="a_error_deriva" data-tipo="pct" inputmode="decimal" placeholder="12,5"></label>
-      <p>Con la fórmula del Manual SAR, el error nunca baja del error de la corriente multiplicado por las horas.</p>
+      <label>Mínimo del error de deriva, en kt por hora<input name="a_minimo_deriva_kt" data-tipo="n" inputmode="decimal" placeholder="0,3"></label>
+      <p>Ese mínimo solo cuenta en el área IAMSAR con la fórmula del Manual SAR. Los tres errores que siguen a la unidad de búsqueda son de Monte Carlo.</p>
       <label>Error de la unidad de búsqueda, en mn<input name="a_error_medio_mn" data-tipo="n" inputmode="decimal" placeholder="0,1"></label>
       <label>Error del viento, en kt<input name="a_error_viento_kt" data-tipo="n" inputmode="decimal" placeholder="3"></label>
-      <label>Error de la corriente, en kt<input name="a_error_corriente_kt" data-tipo="n" inputmode="decimal" placeholder="0,3"></label>
+      <label>Error de la corriente, en kt<input name="a_error_corriente_kt" data-tipo="n" inputmode="decimal" placeholder="0,4"></label>
+      <label>Memoria de ese error, en horas (0: siempre igual)<input name="a_memoria_corriente_h" data-tipo="n" inputmode="decimal" placeholder="8"></label>
     </div>
   </details>
 </form>

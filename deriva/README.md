@@ -74,7 +74,7 @@ el punto de la ruta en que pudo ocurrir.
 - **Monte Carlo** (OpenDrift, modelo Leeway): mapa de probabilidad, zona prioritaria (50 %) y amplia (90 %).
   Tiene en cuenta la costa.
 - **IAMSAR**: dátums a ambos lados del viento y E = √(De² + X² + Y²), como el Manual SAR. De es 1/8 de la deriva o
-  0,3 nudos por hora (`error_corriente_kt`), lo mayor: con 1/8 a secas, el área dejaba fuera el 95 % de las [boyas reales](validacion/README.md).
+  0,3 nudos por hora (`minimo_deriva_kt`), lo mayor: con 1/8 a secas, el área dejaba fuera el 95 % de las [boyas reales](validacion/README.md).
   Con `formula_error="sarmap"`, E = De + X, sin ese mínimo, como el programa. No tiene en cuenta la costa.
 
 ## Ajustes de SARMAP
@@ -94,7 +94,7 @@ el punto de la ruta en que pudo ocurrir.
 | Slippery shorelines | `costa_deslizante` |
 | Safety factor, Drift error | `num_busqueda` o `factor_seguridad`, `error_deriva` |
 
-Propios: `error_viento_kt`, `error_corriente_kt`, `error_medio_mn`, `prob_trasluchada_h`,
+Propios: `error_viento_kt`, `error_corriente_kt`, `memoria_corriente_h`, `minimo_deriva_kt`, `error_medio_mn`, `prob_trasluchada_h`,
 `poc_prioritaria`, `poc_amplia`, `semilla`.
 
 ### Unidades y despliegue
@@ -147,7 +147,8 @@ Pendiente: casos de hasta 10 días con animación cada
 
 ## Valores por revisar
 
-Son supuestos, no cifras de un manual: `error_viento_kt` (3 kt), `error_corriente_kt` (0,3 kt) y
+`error_corriente_kt` (0,4 kt), `memoria_corriente_h` (8 h) y `minimo_deriva_kt` (0,3 kt) salen de comparar con boyas de
+Baleares, hasta +48 h: ver [validación](validacion/README.md). Son supuestos, no cifras de un manual, `error_viento_kt` (3 kt) y
 `error_estima` (15 %). Los errores de `navegacion` hay que contrastarlos con el cuadro N-1 del IAMSAR.
 
 El abatimiento sale de la tabla de OpenDrift. Para «persona» da menos que el ejemplo del Manual SAR

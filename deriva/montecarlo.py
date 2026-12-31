@@ -44,9 +44,10 @@ def _modelo(caso, rng, total):
               if isinstance(getattr(caso, f), Conjunto)]
 
     class LeewayConError(Leeway):
-        """Cada partícula vive en un viento y una corriente con su propio error fijo.
+        """Cada partícula vive en un viento y una corriente con su propio error.
 
-        Un error nuevo en cada paso se promediaría y dejaría zonas demasiado pequeñas.
+        Un error nuevo en cada paso se promediaría y dejaría zonas demasiado pequeñas; uno fijo, demasiado
+        grandes a partir de un día. El de la corriente se renueva poco a poco (proceso de Ornstein-Uhlenbeck).
         """
         def update(self):
             ids = np.asarray(self.elements.ID).astype(int)
@@ -62,6 +63,11 @@ def _modelo(caso, rng, total):
             for nombre, (ex, ey) in errores.items():
                 self.environment[f"x_{nombre}"] += ex[ids]
                 self.environment[f"y_{nombre}"] += ey[ids]
+            if a.memoria_corriente_h and a.error_corriente_kt:
+                queda = np.exp(-abs(self.time_step.total_seconds()) / 3600 / a.memoria_corriente_h)
+                nuevo = rng.normal(0, a.error_corriente_kt * KT / SIGMAS_ERROR_PROBABLE, (2, total))
+                errores["sea_water_velocity"] = (queda * errores["sea_water_velocity"]
+                                                 + np.sqrt(1 - queda ** 2) * nuevo).astype("float32")
             super().update()
 
     return LeewayConError(loglevel=logging.ERROR)

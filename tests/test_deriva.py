@@ -98,7 +98,7 @@ class Iamsar(unittest.TestCase):
         self.assertAlmostEqual(iamsar.error_total(0, 5, 1), 5.099, places=3)
 
     def test_solo_corriente(self):
-        c = caso(corriente=Serie.constante(90, 1), error_posicion_mn=1, error_medio_mn=0, error_corriente_kt=0)
+        c = caso(corriente=Serie.constante(90, 1), error_posicion_mn=1, error_medio_mn=0, minimo_deriva_kt=0)
         r = iamsar.calcular(c)[24]["persona"]
         self.assertAlmostEqual(r["deriva_mn"], 24, places=4)
         self.assertAlmostEqual(r["rumbo"], 90, places=4)
@@ -106,12 +106,13 @@ class Iamsar(unittest.TestCase):
         self.assertAlmostEqual(r["error_probable_mn"], np.sqrt(10), places=4)
         self.assertAlmostEqual(r["zona"].largo_mn, 2.2 * np.sqrt(10), places=4)
 
-    def test_el_error_no_baja_del_de_la_corriente(self):
+    def test_el_error_no_baja_del_minimo(self):
         def error(kt, **mas):
             c = caso(corriente=Serie.constante(90, kt), error_posicion_mn=0, error_medio_mn=0, **mas)
             return iamsar.calcular(c)[24]["persona"]["error_probable_mn"]
         self.assertAlmostEqual(error(0.2), 0.3 * 24, places=4)
-        self.assertAlmostEqual(error(0.2, error_corriente_kt=0.5), 0.5 * 24, places=4)
+        self.assertAlmostEqual(error(0.2, minimo_deriva_kt=0.5), 0.5 * 24, places=4)
+        self.assertAlmostEqual(error(0.2, error_corriente_kt=0.5, memoria_corriente_h=0), 0.3 * 24, places=4)
         self.assertAlmostEqual(error(4), 4 * 24 / 8, places=4)            # deriva larga: manda la fracción
         self.assertAlmostEqual(error(0.2, formula_error="sarmap"), 0.2 * 24 / 8, places=4)
 
@@ -155,11 +156,22 @@ class MonteCarlo(unittest.TestCase):
 
     def test_error_de_corriente_crece_con_el_tiempo(self):
         c = caso(horas=(12, 24), error_posicion_mn=0, objeto="boya de deriva",
-                 error_corriente_kt=0.5, error_viento_kt=0, particulas=2000)
+                 error_corriente_kt=0.5, memoria_corriente_h=0, error_viento_kt=0, particulas=2000)
         r = montecarlo.calcular(c)
         for h in (12, 24):
             x, y = a_plano(*r[h]["boya de deriva"][:2], LAT, LON)
             self.assertAlmostEqual(np.mean(np.hypot(x, y) < 0.5 * h), 0.5, delta=0.04)
+
+    def test_error_de_corriente_con_memoria(self):
+        """Crece como un proceso de Ornstein-Uhlenbeck: casi recto al principio y cada vez menos después."""
+        for atras in (False, True):
+            c = caso(horas=(6, 24, 48), error_posicion_mn=0, objeto="boya de deriva", hacia_atras=atras,
+                     error_corriente_kt=0.5, memoria_corriente_h=8, error_viento_kt=0, particulas=2000)
+            r = montecarlo.calcular(c)
+            for h in (6, 24, 48):
+                x, y = a_plano(*r[h]["boya de deriva"][:2], LAT, LON)
+                radio = 0.5 * 8 * np.sqrt(2 * (h / 8 - 1 + np.exp(-h / 8)))
+                self.assertAlmostEqual(np.mean(np.hypot(x, y) < radio), 0.5, delta=0.045)
 
     def test_viento_que_rola(self):
         serie = Serie([(HORA, 270, 20), (HORA + timedelta(hours=12), 270, 20),

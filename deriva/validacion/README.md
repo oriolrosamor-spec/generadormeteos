@@ -5,11 +5,14 @@ Son 370 salidas en 57 fechas, a las 06 UTC, con el objeto «boya de deriva» y l
 
 | | +6 h | +12 h | +24 h | +48 h |
 |---|---|---|---|---|
-| Boya dentro de la zona amplia (90 %) | 78 % | 86 % | 94 % | 97 % |
-| Boya dentro de la prioritaria (50 %) | 40 % | 49 % | 63 % | 68 % |
+| Boya dentro de la zona amplia (90 %), antes (error fijo de 0,3 nudos) | 78 % | 86 % | 94 % | 97 % |
+| Boya dentro de la zona amplia, ahora (0,4 nudos, memoria de 8 h) | 86 % | 90 % | 91 % | 87 % |
+| Boya dentro de la prioritaria (50 %), antes | 40 % | 49 % | 63 % | 68 % |
+| Boya dentro de la prioritaria, ahora | 53 % | 54 % | 54 % | 50 % |
+| Superficie mediana de la amplia, antes y ahora (mn²) | 36 y 51 | 142 y 168 | 567 y 468 | 2276 y 1152 |
 | Boya dentro del área IAMSAR, antes (solo 1/8 de la deriva) | 2 % | 2 % | 5 % | 5 % |
 | Boya dentro del área IAMSAR, ahora (mínimo 0,3 nudos por hora) | 51 % | 65 % | 73 % | 76 % |
-| Error mediano del centro (mn) | 2,2 | 3,6 | 6,2 | 10,1 |
+| Error mediano del centro (mn) | 2,2 | 3,6 | 6,2 | 10,3 |
 | Error si se supone que no se mueve (mn) | 2,1 | 3,3 | 5,4 | 9,9 |
 
 ![Aciertos](2_aciertos.png)
@@ -18,9 +21,9 @@ Son 370 salidas en 57 fechas, a las 06 UTC, con el objeto «boya de deriva» y l
 
 ## Qué se concluye
 
-- La zona Monte Carlo está bien calibrada en conjunto: algo pequeña a +6 h y grande a +48 h.
-- El área IAMSAR con `error_deriva` = 1/8 a secas se quedaba muy pequeña. Desde esta validación, De nunca baja de `error_corriente_kt` por hora.
-  Los 0,3 nudos ya eran el valor por defecto del Monte Carlo: no se ajustaron a estas boyas. La fórmula `sarmap` sigue sin ese mínimo.
+- La zona Monte Carlo cumple lo que promete, 50 y 90 %, con pocos puntos de diferencia en los cuatro plazos: ver «Tamaño de la zona».
+- El área IAMSAR con `error_deriva` = 1/8 a secas se quedaba muy pequeña. Desde esta validación, De nunca baja de `minimo_deriva_kt` por hora.
+  Los 0,3 nudos eran entonces el valor por defecto del Monte Carlo: no se ajustaron a estas boyas. La fórmula `sarmap` sigue sin ese mínimo.
 - El centro previsto no mejora a la última posición. Un círculo de la misma superficie puesto en ella acierta igual.
 - SOCIB, SMOC y HYCOM fallan parecido (0,33 a 0,39 nudos). Promediar dos ayuda un poco. El radar HF de Ibiza falla 0,16 donde llega.
 
@@ -87,8 +90,9 @@ Muchos casos comparten día: son 18 fechas con SMOC, 14 con HYCOM, y 38 y 10 dí
 ## Tamaño de la zona
 
 ![Zonas](6_zonas.png)
+![Antes y ahora](7_memoria.png)
 
-**Con radar**, sin viento y con 1000 partículas, la boya cae dentro de la zona (%), con la misma superficie:
+**Con radar**, sin viento, con 1000 partículas y todavía con el error fijo de 0,3 nudos, la boya cae dentro de la zona (%), con la misma superficie:
 
 | | +6 h | +12 h | +24 h |
 |---|---|---|---|
@@ -101,16 +105,21 @@ Muchos casos comparten día: son 18 fechas con SMOC, 14 con HYCOM, y 38 y 10 dí
 86-95 % en las demás), pero repartir la misma superficie según la calidad da lo mismo que dar a todos la misma zona: 74 y 73 % a +6 h, 86 y 84 % a +12 h,
 95 y 95 % a +24 h (ajustado en 2026, probado en 2023; al revés sale igual). No está en el motor.
 
-**Según el tiempo: sí.** La zona amplia se queda corta a +6 h y sobra desde +24 h, porque el motor supone un error que empuja siempre
+**Según el tiempo: sí.** La zona amplia se queda corta a +6 h y sobra desde +24 h, porque el motor suponía un error que empuja siempre
 hacia el mismo lado. Uno que pierde la memoria en unas 8 h (margen del 90 %: 6 a 12) y de 0,4 nudos (0,36 a 0,50) lo corrige.
-Ajustado con 2026 y probado con los otros años:
+Antes de ponerlo, estimado escalando las zonas, ajustado con 2026 y probado con los otros años:
 
 | Zona amplia | +6 h | +12 h | +24 h | +48 h |
 |---|---|---|---|---|
-| Hoy | 77 %, 36 mn² | 86 %, 143 mn² | 93 %, 575 mn² | 96 %, 2320 mn² |
+| Error fijo | 77 %, 36 mn² | 86 %, 143 mn² | 93 %, 575 mn² | 96 %, 2320 mn² |
 | Error con memoria | 85 %, 51 mn² | 89 %, 163 mn² | 91 %, 466 mn² | 86 %, 1146 mn² |
 
-Es una estimación hecha escalando las zonas ya calculadas. **Tampoco está en el motor**, y más allá de +48 h no hay con qué comprobarla.
+**Está en el motor** (`memoria_corriente_h`; con 0, el error fijo de antes). Repetidas las 370 derivas, sale lo que dice la primera tabla.
+Los valores por defecto se eligieron con esas mismas boyas; la prueba entre años de arriba es la que dice cómo irá con otras.
+
+- El área IAMSAR no lo usa: con memoria contendría la boya el 60 % de las veces a +48 h, no el 76 %. Conserva su mínimo de 0,3 nudos por hora.
+- Más allá de +48 h no hay con qué comprobarlo, y a ese plazo la amplia ya contiene algo menos del 90 %.
+- El error del viento sigue siendo fijo: una boya de superficie apenas lo nota, así que esta prueba no dice cómo cambia.
 
 ## Viento frente a las boyas fijas
 
@@ -144,7 +153,7 @@ Para comparar modelos: `forz.py`, `hycom.py`, `contraste.py`. Figuras: `figura1.
 Radar: `r1_boyas_antiguas.py`, `r2_bajar.py`, `r3_ensayo.py`, `r4_motor.py`, `figura5.py`.
 Viento en las boyas fijas, última semana: `b1_viento.py`, `b2_viento.py`.
 Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
-Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`.
+Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`, `figura7.py`.
 `resultados.csv` guarda cada salida.
 
 Datos: boyas, corriente WMOP y radar de [SOCIB](https://thredds.socib.es); ERA5 y SMOC de Copernicus, por el archivo de Open-Meteo; HYCOM de hycom.org.
