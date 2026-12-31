@@ -281,6 +281,7 @@ form.addEventListener("submit", async e => {
   if (calculando) return;
   let caso;
   error();
+  if (esTravesia()) { await leerSitios(); if (calculando) return; }   // recién escritos, puede que aún no estén situados
   try { caso = leerCaso(); } catch (x) { return error(x.message); }
   const b = $("#calcular"), t0 = Date.now(), deEsta = version, deCaso = numeroCaso;
   calculando = b.disabled = true;
