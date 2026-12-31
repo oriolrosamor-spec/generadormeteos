@@ -1,4 +1,5 @@
 """Rutas de unidades y despliegue. No guarda nada: la pantalla manda la zona y las unidades."""
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import numpy as np
@@ -78,6 +79,7 @@ class Plan(Llegadas):
     ola_m: float | None = None    # a mano; si falta, se baja
     visibilidad_mn: float | None = None    # a mano; si falta, se baja
     caso: dict = {}
+    fija: bool = False               # la zona la ha puesto una persona: se busca entera
 
 
 def _utc(t):
@@ -128,6 +130,9 @@ def desplegar_plan(p: Plan):
 
 def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
     """(lo que ve la pantalla, [Busqueda]). `p`: aviso, viento, cobertura, fatiga, ola y visibilidad."""
+    fija = getattr(p, "fija", False)
+    if fija and relieve:
+        zona = replace(zona, poc=poc_en(zona, relieve))
     persona = bool(claves) and all(c.startswith("PIW") for c in claves)
     if p.ola_m is not None and not 0 <= p.ola_m <= 20:
         raise ValueError("La altura de ola tiene que estar entre 0 y 20 m")
@@ -136,11 +141,11 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
         raise ValueError("La visibilidad tiene que estar entre 0 y 50 mn")
     cielo = Automatica(zona.lat, zona.lon) if p.visibilidad_mn is None else lambda *_: Cielo(p.visibilidad_mn, "puesta a mano")
     b = desplegar(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, persona,
-                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola, cielo=cielo)
+                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola, cielo=cielo, fija=fija)
     hechas = [x for x in b if not x.aviso]
     dentro = sum(poc_en(x.zona, relieve, zona) * x.pod for x in hechas) if relieve else 0
     doble = None
-    if hechas and relieve and p.cobertura is None:
+    if hechas and relieve and p.cobertura is None and not fija:
         ideal = all(x.factores[0] == 1 and x.factores[1] == 1 for x in hechas)
         z = optima(relieve, zona.eje, 2 * sum(x.esfuerzo_mn2 for x in hechas), ideal)
         doble = z.poc * pod(2 * sum(x.esfuerzo_mn2 for x in hechas) / z.area_mn2, ideal)
@@ -148,7 +153,12 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
             "area": sum(x.zona.area_mn2 for x in hechas), "zona_area": zona.area_mn2,
             "poc": sum(x.poc for x in hechas), "pos": sum(x.pos for x in hechas),
             "queda": None if zona.poc is None else max(zona.poc - dentro, 0), "elegida": doble is not None, "doble": doble,
+            "entera": _entera(hechas[0].entera) if hechas else None,
             "srutxt": srutxt(cabecera, zona, instante, b) if hechas else None}, b
+
+
+def _entera(z):
+    return {"lat": z.lat, "lon": z.lon, "centro": texto_posicion(z.lat, z.lon), "largo": z.largo_mn, "ancho": z.ancho_mn, "eje": z.eje, "area": z.area_mn2, "poc": None, "vertices": z.vertices}
 
 
 def _ola(ola, hechas):

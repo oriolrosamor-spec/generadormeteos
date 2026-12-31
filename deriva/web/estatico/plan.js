@@ -130,7 +130,7 @@ function planHorizonte() {
   llegadas();
 }
 function quitarPlan() {
-  const habia = plan; plan = null; parar(); if (habia && resultado) { moverImagen(); simbolos(); } capaPlan.clearLayers(); capaMovil.clearLayers(); capaPropuesta.clearLayers();
+  const habia = plan; plan = null; parar(); if (habia && resultado) { moverImagen(); simbolos(); } capaPlan.clearLayers(); capaMovil.clearLayers(); capaPropuesta.clearLayers(); terminarEditor();
   $("#plan-resultado").replaceChildren(); verReloj(); menusCaso();
 }
 const numeroDe = (id, nombre) => {
@@ -169,7 +169,7 @@ const bajarSru = () => bajarFichero([Uint8Array.from(plan.srutxt, c => c.charCod
 function pintarPlan() {
   menusCaso();
   const caja = $("#plan-resultado"), p = (t, c) => nodo("p", t, c);
-  caja.replaceChildren(...resumenVersion(), ...plan.unidades.map(u => {
+  caja.replaceChildren(...resumenVersion(), ...(plan.van.length ? [decision()] : []), ...plan.unidades.map(u => {
     const s = nodo("section", null, "salida"); s.append(nodo("h4", u.nombre));
     if (u.error) { s.append(p("⚠ " + u.error[0].toUpperCase() + u.error.slice(1), "ojo")); return s; }
     const t = nodo("table"), cab = nodo("tr"), fila = nodo("tr");
@@ -190,7 +190,7 @@ function pintarPlan() {
     return s;
   }));
   const total = nodo("section", null, "salida");
-  total.append(nodo("h4", "En conjunto"), p(`Cubren ${cifra(plan.area, 1)} ${plan.elegida ? "" : `de ${cifra(plan.zona_area)} `}mn² · POC ${cifra(plan.poc * 100, 1)} % · POS ${cifra(plan.pos * 100, 1)} %`));
+  total.append(nodo("h4", "En conjunto"), p(`Cubren ${cifra(plan.area, 1)} ${plan.elegida || plan.propia ? "" : `de ${cifra(plan.zona_area)} `}mn² · POC ${cifra(plan.poc * 100, 1)} % · POS ${cifra(plan.pos * 100, 1)} %`));
   if (plan.elegida) total.append(p(`Tamaño y sitio elegidos por GARBÍ: los que dan más POS con estas unidades.${plan.doble > plan.pos ? ` Con el doble de unidades, la POS sería del ${cifra(plan.doble * 100, 1)} %.` : ""}`));
   if (plan.queda != null) total.append(p(`Si no aparece, en la zona ${plan.zona.nombre || ""} queda un ${cifra(plan.queda * 100, 1)} % de probabilidad.`));
   const ola = plan.ola;
@@ -301,7 +301,7 @@ const duracion = () => {
 const giroRotor = t => (t - plan.t0) / (plan.t1 - plan.t0) * duracion() * 3;
 function fijo() {
   capaPlan.clearLayers();
-  L.polygon(plan.zona.vertices, { color: "#b01226", weight: 2, dashArray: "8 6", fillColor: "#d6283b", fillOpacity: 0.06, interactive: false }).addTo(capaPlan);
+  if (!plan.propia) L.polygon(plan.zona.vertices, { color: "#b01226", weight: 2, dashArray: "8 6", fillColor: "#d6283b", fillOpacity: 0.06, interactive: false }).addTo(capaPlan);
   for (const u of plan.van) {
     L.polyline(u.ruta, { color: "#16222b", weight: 2, dashArray: "2 6", interactive: false }).addTo(capaPlan);
     L.polygon(u.vertices, { color: "#16222b", weight: 2, fill: false }).bindTooltip(nodo("span", u.nombre), { sticky: true }).addTo(capaPlan);

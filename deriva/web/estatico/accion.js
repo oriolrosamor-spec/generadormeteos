@@ -89,6 +89,9 @@ function datosDeriva() {
   const r = resultado, atras = esAtras();
   return { caso: accion.nombre.trim() || "Caso " + hora(r.caso.inicio), objetos: r.objetos, atras, lkp: r.lkp, hasta: r.hasta, inicio: r.caso.inicio, ultima: r.caso.ultima,
     fuentes: r.fuentes, avisos: r.avisos, simulacion: accion.simulacion,
+    busqueda: !atras && plan?.aceptada ? { horas: r.horizontes[plan.horizonte].horas, aceptada: plan.aceptada, propia: !!plan.propia, elegida: !!plan.elegida, vertices: plan.entera?.vertices ?? plan.zona.vertices, area: plan.area,
+      poc: Math.min(plan.poc, 1), pos: Math.min(plan.pos, 1), optima: plan.propia ? plan.optimaPos : null,
+      unidades: plan.van.map(u => ({ nombre: u.nombre, entrada: u.entrada, fin: u.fin, area: u.area, poc: Math.min(u.poc, 1), pod: u.pod, pos: Math.min(u.pos, 1) })) } : null,
     horizontes: r.horizontes.map(h => {
       const zona = c => h.zonas.find(z => z.capa === c) ?? null, todoCosta = atras && !h.mar && h.varadas > 0;
       return { horas: h.horas, instante: h.instante, costa: Math.min(h.varadas, 1), viento: h.viento, corriente: h.corriente, puntos: h.en_costa,

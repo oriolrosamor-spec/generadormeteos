@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 
 from deriva import Ajustes, Caso, Serie, calcular
-from deriva.hoja_deriva import Deriva, Paso, _al, _conclusion, curvas, informe_deriva, sitio
+from deriva.hoja_deriva import Aceptada, Deriva, Paso, _al, _conclusion, curvas, informe_deriva, sitio
 from deriva.web.calculo import _relieve
 
 T0 = datetime(2026, 5, 1, 12)
@@ -48,6 +48,12 @@ class Hoja(unittest.TestCase):
     def test_la_costa_manda_si_casi_todo_esta_en_ella(self):
         self.assertTrue(_conclusion(deriva(True, 0.8))[0][1].startswith("Sobre todo la propia costa: el 80 %"))
         self.assertIn("búsqueda por tierra", _conclusion(deriva(False, 0.3))[0][1])
+
+    def test_la_busqueda_aceptada_va_en_el_forward(self):
+        v = ((39.3, 2.6), (39.3, 2.8), (39.2, 2.8), (39.2, 2.6))
+        for propia, optima in ((False, None), (True, 0.2)):
+            b = Aceptada(24, T0, propia, not propia, v, 40, 0.4, 0.15, optima, (("Salvamar", T0, T0 + timedelta(hours=4), 40, 0.4, 0.4, 0.15),))
+            self.assertGreater(len(informe_deriva(deriva(False, busqueda=b), T0)), len(informe_deriva(deriva(False), T0)))
 
     def test_todo_en_la_costa_y_derrota(self):
         solo = (Paso(6, T0, 1.0, (0, 0), (0, 0), puntos=((39.3, 2.4), (39.31, 2.41))),)

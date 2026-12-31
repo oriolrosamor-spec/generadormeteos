@@ -36,6 +36,17 @@ class Tamano(unittest.TestCase):
                 z = optima(REDONDA, 0, zr * E ** 2, ideal)
                 self.assertAlmostEqual(np.sqrt(z.area_mn2) / 2 / E, fs, delta=0.12, msg=str((zr, ideal)))
 
+    def test_zona_fija_se_busca_entera(self):
+        u = Unidad("Sola", "salvamar", "", 38.45, 5.45, 25, 15, 12, 3, 10)
+        mia = Zona(38.52, 5.53, 6.0, 3.0, 40.0)
+        with patch("deriva.despliegue.llegadas", lambda us, d: [([(x.lat, x.lon), d], 5.0, 0.3) for x in us]):
+            libre, = desplegar([Encargo(u)], mia, T0 + timedelta(hours=5), T0, REDONDA)
+            fija, = desplegar([Encargo(u)], mia, T0 + timedelta(hours=5), T0, REDONDA, fija=True)
+        self.assertEqual(fija.entera, mia)
+        self.assertAlmostEqual(fija.zona.area_mn2, 18, places=6)
+        self.assertAlmostEqual(fija.cobertura, fija.esfuerzo_mn2 / 18, places=6)
+        self.assertGreaterEqual(libre.pos, fija.pos * 0.98)
+
     def test_mas_esfuerzo_mas_zona_y_mas_pos(self):
         zs = [(e, optima(REDONDA, 30, e)) for e in (2, 10, 50, 250)]
         pos = [z.poc * pod(e / z.area_mn2, False) for e, z in zs]

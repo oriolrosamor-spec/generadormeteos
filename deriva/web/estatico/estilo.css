@@ -305,8 +305,15 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .propuesta { border: 2px solid var(--accion); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
 .propuesta label { display: block; font-size: 14.5px; margin: 8px 0; }
 .propuesta .versus td { font-size: 20px; font-weight: 600; }
-.propuesta .versus th { width: 50%; }
+.propuesta .versus th { width: 50%; text-align: left; }
+.propuesta h4 { margin: 4px 0 8px; }
 .propuesta button { margin-top: 6px; }
 .propuesta p { margin: 6px 0; font-size: 14.5px; }
 .propuesta p.ojo { background: var(--aviso); border-radius: 6px; padding: 6px 8px; }
 .propuesta .fallo { color: var(--mal, #b01226); }
+
+/* Asas de la búsqueda personalizada: 36 px para el dedo, menos a la vista. */
+.asa { display: grid; place-items: center; cursor: grab; }
+.asa i { display: block; width: 14px; height: 14px; background: #fff; border: 3px solid #0f4a96; box-sizing: content-box; border-radius: 3px; }
+.asa.centro i { border-radius: 50%; background: #0f4a96; border-color: #fff; box-shadow: 0 0 0 2px #0f4a96; width: 16px; height: 16px; }
+.asa.giro i { border-radius: 50%; }

@@ -187,6 +187,8 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
   ahí. La última posición no se mueve. Si la nube se parte en dos, el centro puede caer entre las dos cimas.
 - **SRUtxt**: misma estructura que el informe SRU de SARMAP.
 
+- **Aceptar o personalizar**: tras desplegar, la búsqueda que da más POS se acepta tal cual o se cambia en el mapa: mover, estirar, girar o poner medidas. Se ve
+  al momento la POS frente a la de GARBÍ y se puede volver a ella. La aceptada sale en el Informe forward. Al actualizar el plan, la zona vuelve a ser la óptima.
 - **Informe backtrack** e **Informe forward**: el mismo botón, junto a «Copiar». Sale del cálculo en pantalla, sin desplegar: conclusión por horas, mapas con
   las curvas del 50, 75 y 90 % y el centro, coordenadas, viento, corriente y acierto medido con boyas. Hacia atrás separa lo pegado a la costa de lo que venía
   de mar abierto. Necesita Monte Carlo.

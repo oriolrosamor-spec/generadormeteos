@@ -75,7 +75,7 @@ function panelActualizar(filas, cerrar) {
     try {
       if (!h.value) throw Error("Falta la hora");
       const iso = v => new Date(v).toISOString(), cuando = t();
-      const d = await pedir("actualizar", { caso: { ...(resultado.pedido ?? leerCaso()), experiencia }, ahora: iso(cuando), aviso: plan.aviso, zona: plan.zona.nombre, hechas: plan.hechas ?? [],
+      const d = await pedir("actualizar", { caso: { ...(resultado.pedido ?? leerCaso()), experiencia }, ahora: iso(cuando), aviso: plan.aviso, zona: plan.zona.base ?? plan.zona.nombre, hechas: plan.hechas ?? [],
         ...(plan.ajustes ?? { visibilidad_mn: plan.visibilidad }),
         unidades: filas.map(({ u, medio: m, x }) => ({ ...m, entrada: null, estado: x.estado, sale: iso(x.sale), entra: iso(x.entra), deja: iso(x.deja), puntos: u.puntos, separacion: u.separacion, pod: u.pod, hecho: x.hecho, donde: x.donde, restan_h: x.restan_h })) });
       if (deCaso !== numeroCaso || plan !== delPlan || !s.isConnected) return;
@@ -96,6 +96,7 @@ function loQueCambia(d, filas, cuando) {
   const otras = ["Viento", "Corriente"].filter(n => nuevo.fuentes[n] !== resultado.fuentes[n]);
   general.push(...(otras.length ? otras.map(n => `${n} con datos nuevos: ${nuevo.fuentes[n]}`) : ["Viento y corriente: no hay pasada nueva de los modelos"]));
   if (a && b) { const [mn, r] = separan(a, b); general.push(mn >= 0.1 ? `El centro de la probabilidad, a las ${horaLocal(z)}, queda ${cifra(mn, 1)} mn al ${grados(r)} de donde se esperaba` : "El centro de la probabilidad no se mueve"); }
+  if (plan.propia) general.push("La zona personalizada no se mantiene: la nueva es la que da más POS. Después se puede volver a personalizar");
   if (d.hecho > 0) general.push(`Ya se ha buscado sin éxito una POS del ${pct(d.hecho)}: la zona nueva lo descuenta`);
   for (const u of d.plan.unidades) {
     const f = filas.find(x => x.u.nombre === u.nombre); u.cambios = [];
@@ -138,7 +139,7 @@ async function aceptar(d, filas, cuando, cambios) {
   mostrar(false); const zona = [...$("#plan-zona").options].find(o => o.text === d.zona.nombre); if (zona) $("#plan-zona").value = zona.value;
   // A quien ya estaba fuera se le cuenta desde ahora solo la autonomía que le queda.
   const medios = filas.filter(f => f.x.estado !== "fin").map(({ medio: m, x }) => x.estado === "fuera" ? { ...m, autonomia_h: x.restan_h } : m);
-  plan = { ...d.plan, horizonte: elegido, zona: d.zona, visibilidad: viejo.visibilidad, aviso: viejo.aviso, medios, ajustes: viejo.ajustes ?? { visibilidad_mn: viejo.visibilidad }, ...resultado.actualizado };
+  plan = { ...d.plan, horizonte: elegido, zona: d.zona, visibilidad: viejo.visibilidad, aviso: viejo.aviso, medios, ajustes: viejo.ajustes ?? { visibilidad_mn: viejo.visibilidad }, ...resultado.actualizado, aceptada: actualizado };
   plan.crudo = JSON.stringify(plan); plan.van = plan.unidades.filter(u => !u.error); guardado = false;
   pintarPlan(); pedirFrio(frio?.a_mano ? frio.agua_c : null);
   $("#plan-resultado").scrollIntoView({ block: "start" });

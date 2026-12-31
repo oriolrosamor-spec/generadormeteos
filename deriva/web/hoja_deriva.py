@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..hoja_deriva import Deriva, Paso, informe_deriva
+from ..hoja_deriva import Aceptada, Deriva, Paso, informe_deriva
 from .acciones import Parte, Punto, Texto, nombre_objeto
 from .informes import _ahora
 from .plan import _utc
@@ -57,6 +57,33 @@ class Hora(BaseModel):
                     self.amplia and self.amplia.tupla(), self.relieve and self.relieve.model_dump(), tuple(self.puntos))
 
 
+class Tarea(BaseModel):
+    nombre: str = Field(max_length=60)
+    entrada: datetime
+    fin: datetime
+    area: float
+    poc: Parte
+    pod: Parte
+    pos: Parte
+
+
+class Busqueda(BaseModel):
+    horas: float
+    aceptada: datetime
+    propia: bool
+    elegida: bool
+    vertices: list[Punto] = Field(min_length=3, max_length=20)
+    area: float
+    poc: Parte
+    pos: Parte
+    optima: Parte | None = None
+    unidades: list[Tarea] = Field(min_length=1, max_length=30)
+
+    def aceptado(self):
+        return Aceptada(self.horas, _utc(self.aceptada), self.propia, self.elegida, tuple(self.vertices), self.area, self.poc, self.pos, self.optima,
+                        tuple((u.nombre, _utc(u.entrada), _utc(u.fin), u.area, u.poc, u.pod, u.pos) for u in self.unidades))
+
+
 class Informe(BaseModel):
     caso: str = Field(max_length=60)
     objetos: list[str] = Field(min_length=1, max_length=20)
@@ -69,10 +96,11 @@ class Informe(BaseModel):
     fuentes: dict[str, Texto] = Field({}, max_length=4)
     avisos: list[Annotated[str, Field(max_length=600)]] = Field([], max_length=30)
     simulacion: bool = True
+    busqueda: Busqueda | None = None
 
 
 @ruta.post("/api/deriva")
 def deriva(p: Informe):
     d = Deriva(p.caso, nombre_objeto(p.objetos), p.atras, p.lkp, _utc(p.inicio), _utc(p.ultima), tuple(h.paso() for h in p.horizontes),
-               p.fuentes, tuple(p.avisos), p.simulacion, p.hasta)
+               p.fuentes, tuple(p.avisos), p.simulacion, p.hasta, p.busqueda and p.busqueda.aceptado())
     return Response(informe_deriva(d, _ahora()), media_type="application/pdf")

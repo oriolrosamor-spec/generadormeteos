@@ -265,7 +265,7 @@ async function abrir(f) {
     mostrar(true); $("#viejo").hidden = !d.viejo;
     if (otro) {
       plan = otro; plan.crudo = d.plan; plan.van = plan.unidades.filter(u => !u.error);
-      const zona = [...$("#plan-zona").options].find(o => o.text === plan.zona.nombre); if (zona) $("#plan-zona").value = zona.value;
+      const zona = [...$("#plan-zona").options].find(o => o.text === (plan.zona.base ?? plan.zona.nombre)); if (zona) $("#plan-zona").value = zona.value;
       $("#plan-aviso").value = plan.aviso.slice(0, 16); $("#plan").open = true; pintarPlan();
     }
     guardado = true;

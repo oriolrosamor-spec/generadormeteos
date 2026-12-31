@@ -42,6 +42,7 @@ function marcar(lat, lon) {
     .bindTooltip("LKP", { permanent: true, direction: "left", offset: [-6, 0], className: "lkp" }).addTo(mapa);
 }
 mapa.on("click", e => {
+  if (editor) return;  // soltar un asa de la zona no es elegir posición
   if (form.hidden) return;  // sin el formulario a la vista, un toque en el mapa no puede cambiar el caso
   const { lat, lng } = e.latlng.wrap();
   const uno = (v, ancho, letras) => {

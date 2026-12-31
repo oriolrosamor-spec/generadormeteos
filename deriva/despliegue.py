@@ -57,6 +57,7 @@ class Busqueda:
     barrido_de: str = ""          # de dónde sale Wu
     esfuerzo_mn2: float = 0
     zona: Zona | None = None
+    entera: Zona | None = None    # la que se reparten entre todas
     separacion_mn: float = 0
     cobertura: float = 0
     pod: float = 0
@@ -177,11 +178,12 @@ def _deslumbra(altura, azimut, eje):
 
 
 def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_persona=True, pequeno=True,
-              cobertura=None, fatiga=1.0, ideal=None, ola=None, cielo=None, centro=None):
+              cobertura=None, fatiga=1.0, ideal=None, ola=None, cielo=None, centro=None, fija=False):
     """Reparte `zona` (del horizonte `instante`) entre los encargos. `aviso`: cuándo se moviliza, UTC.
 
     `cobertura`: con ella, el trozo central de la zona que dé el esfuerzo. Sin ella, y con mapa de probabilidad, el tamaño y el sitio que
     dan más POS, aunque se salga de `zona`, que entonces solo pone la hora y el eje (`tamano.optima`). `centro`: a dónde se navega.
+    `fija`: la zona entera, tal cual, sin buscarle otro tamaño ni otro sitio: la cobertura es la que salga.
     `ola`: función (desde, hasta) -> altura media en metros, o None si no se sabe.
     `cielo`: función (desde, hasta) -> `visibilidad.Cielo`; sin ella no se corrige por visibilidad."""
     if cobertura is not None and not 0.1 <= cobertura <= 5:
@@ -249,10 +251,10 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
     activas = [b for b in busquedas if not b.aviso]
     ideales = {id(b): b.factores[0] == 1 and fatiga == 1 if ideal is None else ideal for b in activas}
     if activas:
-        mejor = optima(relieve, zona.eje, sum(b.esfuerzo_mn2 for b in activas), all(ideales.values())) if relieve and cobertura is None else None
+        mejor = optima(relieve, zona.eje, sum(b.esfuerzo_mn2 for b in activas), all(ideales.values())) if relieve and cobertura is None and not fija else None
         if mejor and not centro and distancia([destino, (mejor.lat, mejor.lon)]) > 1:   # otra vez, con el viaje hasta donde se va a buscar
             return desplegar(encargos, zona, instante, aviso, relieve, viento_kt, es_persona, pequeno, None, fatiga, ideal, ola, cielo, (mejor.lat, mejor.lon))
-        _repartir(activas, *((mejor, None) if mejor else (zona, cobertura or 1.0)))
+        _repartir(activas, *((mejor, None) if mejor else (zona, None if fija else cobertura or 1.0)))
     for b in activas:
         _rematar(b, relieve, ideales[id(b)])
     return busquedas
@@ -265,13 +267,13 @@ def _repartir(activas, zona, cobertura):
     largo, ancho = zona.largo_mn * escala, zona.ancho_mn * escala
     # Cada una, el lado que le pilla más cerca: así las derrotas no se cruzan.
     activas.sort(key=lambda b: float(girar(*a_plano(*b.ruta[0], zona.lat, zona.lon), zona.eje)[0]))
-    desde = -largo / 2
+    desde, entera = -largo / 2, Zona(zona.lat, zona.lon, largo, ancho, zona.eje)
     for b in activas:
         trozo = largo * b.esfuerzo_mn2 / total
         lat, lon = a_geo(*desgirar(desde + trozo / 2, 0, zona.eje), zona.lat, zona.lon)
         a, c, eje = (trozo, ancho, zona.eje) if trozo >= ancho else (ancho, trozo, (zona.eje + 90) % 180)
         b.zona = Zona(float(lat), float(lon), a, c, eje)
-        b.cobertura = b.esfuerzo_mn2 / b.zona.area_mn2
+        b.entera, b.cobertura = entera, b.esfuerzo_mn2 / b.zona.area_mn2
         desde += trozo
 
 

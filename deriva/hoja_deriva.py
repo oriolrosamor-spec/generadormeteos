@@ -5,7 +5,7 @@ from itertools import zip_longest
 
 import numpy as np
 
-from .accion import ANCHO, GRIS, NAVY, TEAL, _componer, _datos, _fichas, _fuentes, _lienzo, _ojo, _p, _par, _punto_partida, _tarjeta, _titulo
+from .accion import ANCHO, GRIS, NARANJA, NAVY, TEAL, _componer, _datos, _fichas, _fuentes, _lienzo, _ojo, _p, _par, _punto_partida, _tarjeta, _titulo
 from .geo import a_plano, rumbo, texto_posicion
 from .informe import _n, local
 from .reporte import _rayada
@@ -32,6 +32,21 @@ class Paso:
 
 
 @dataclass(frozen=True)
+class Aceptada:
+    """La búsqueda que ha aceptado quien coordina. `unidades`: (nombre, entrada, fin, mn², POC, POD, POS)."""
+    horas: float
+    hora: datetime
+    propia: bool
+    elegida: bool
+    vertices: tuple
+    area: float
+    poc: float
+    pos: float
+    optima: float | None
+    unidades: tuple
+
+
+@dataclass(frozen=True)
 class Deriva:
     nombre: str
     objeto: str
@@ -44,6 +59,7 @@ class Deriva:
     avisos: tuple = ()
     simulacion: bool = True
     hasta: tuple | None = None
+    busqueda: Aceptada | None = None
     version: int = field(default=1, init=False)
 
     def __post_init__(self):
@@ -148,6 +164,8 @@ def _mapa(ancho, alto, d, p):
     for z, grosor in zip((p.amplia, p.prioritaria), (0.8, 1.8)):
         if z:
             lienzo.add(Polygon(q(z[3]), fillColor=None, strokeColor=HexColor(NAVY[0]), strokeWidth=grosor))
+    if d.busqueda and d.busqueda.horas == p.horas:
+        lienzo.add(Polygon(q(d.busqueda.vertices), fillColor=None, strokeColor=HexColor(NARANJA), strokeWidth=2))
     if p.relieve:
         _en_blanco(lienzo, q, p.relieve, p.prioritaria and p.prioritaria[:2], d.lkp, ancho, alto)
     _punto_partida(lienzo, q, texto, d)
@@ -183,6 +201,19 @@ def _conclusion(d):
 def _cuatro(pasos):
     """Los que caben en una página de mapas. Los lejanos son los menos fiables: se quedan en la tabla."""
     return pasos[:4]
+
+
+def _aceptada(b, color, fuerte, nota):
+    de = "Personalizada" if b.propia else "La elegida por GARBÍ para sacar el máximo a estas unidades" if b.elegida else "Con la cobertura puesta a mano"
+    hl = lambda t: f"{local(t):%d/%m %H:%M}"
+    p1 = lambda v: f"{_n(v * 100)} %"
+    pos = p1(b.pos) + (f". La de GARBÍ daba {p1(b.optima)}" if b.optima is not None else "")
+    return [_titulo(7, "Búsqueda aceptada", "Accepted search plan", color),
+            _datos([("Zona", f"{de}. Para +{b.horas:g} h. {_n(b.area)} mn²".replace(f"{b.horas:g}", f"{b.horas:g}".replace(".", ","), 1)), ("Vértices", " · ".join(texto_posicion(*v) for v in b.vertices)),
+                    ("Probabilidad de éxito", pos), ("Aceptada", f"{hl(b.hora)} local")], color, parte=0.22), _p("", 4),
+            _rayada(("UNIDAD", "ENTRA, LOCAL", "TERMINA, LOCAL", "MN²", "POC", "POD", "POS"),
+                    [[fuerte(n), _p(hl(e)), _p(hl(f)), _p(_n(a)), _p(p1(c)), _p(p1(dd)), _p(p1(s))] for n, e, f, a, c, dd, s in b.unidades], (0.25, 0.16, 0.17, 0.1, 0.1, 0.11, 0.11)),
+            nota("Horas de llegada y de dejar la zona. El detalle de cada unidad, en su SAR Action.")]
 
 
 def informe_deriva(d, ahora):
@@ -232,6 +263,7 @@ def informe_deriva(d, ahora):
         cierre, PageBreak(), _titulo(4, "Dónde pudo estar" if atras else "Dónde estará", "Possible positions", color),
         _p("Azul: más oscuro, más probable. Curvas blancas: la menor superficie que encierra ese porcentaje. " + ("Naranja: pegado a la costa. " if any(len(p.puntos) for p in d.pasos) else "")
            + f"Recuadro grueso, el 50 %; fino, el 90 %{' de lo que venía de mar abierto' if atras else ''}. Lo que pisa tierra no cuenta."
+           + (" Recuadro naranja: la búsqueda aceptada." if d.busqueda and any(p.horas == d.busqueda.horas for p in _cuatro(d.pasos)) else "")
            + (" Las demás horas, en la tabla." if len(d.pasos) > 4 else ""), 8.2, 11), Spacer(1, 5)]
     mapas = []
     for p in _cuatro(d.pasos):
@@ -255,15 +287,18 @@ def informe_deriva(d, ahora):
     partes += [KeepTogether([_titulo(6, "Viento y corriente", "Wind and current", color),
                              _rayada((cuando, "VIENTO, DESDE", "CORRIENTE, HACIA"), [[fuerte(mas + _h(p)), _p(ola(p.viento, 0)), _p(ola(p.corriente, 1))] for p in d.pasos], (0.2, 0.4, 0.4)),
                              nota("En el centro de la zona, a esa hora.")])]
+    if d.busqueda:
+        partes.append(KeepTogether(_aceptada(d.busqueda, color, fuerte, nota)))
     cuantas, medido = MEDIDO[atras]
-    partes += [KeepTogether([_titulo(7, "Cuánto fiarse", "Reliability", color),
+    fiarse = [_titulo(8 if d.busqueda else 7, "Cuánto fiarse", "Reliability", color),
                              _p(f"Medido con {cuantas} derivas reales de boyas en aguas de Baleares, con tres corrientes combinadas. La zona acierta; el centro, no tanto.", 8.4, 11.4), Spacer(1, 4),
                              _rayada((cuando, "FALLO DEL CENTRO", "SUPONIENDO QUE NO SE MUEVE", "ZONA DEL 90 %: ACIERTOS"),
                                      [[fuerte(f"{mas}{h} h"), _p(f"{_n(a)} mn"), _p(f"{_n(b)} mn"), _p(f"{c} %")] for h, (a, b, c) in medido.items()], (0.16, 0.24, 0.32, 0.28)),
                              nota("Fallo mediano. Una boya no deriva como una persona ni como un barco; con una sola corriente, o muy cerca de la costa, se falla más. "
-                                  "No está validado con casos reales.")])]
-    if d.avisos:
-        partes.append(KeepTogether([Spacer(1, 7), _ojo(list(d.avisos), "AVISOS DEL CÁLCULO")]))
+                                  "No está validado con casos reales.")]
+    avisos = [Spacer(1, 7), _ojo(list(d.avisos), "AVISOS DEL CÁLCULO")] if d.avisos else []
+    # Con la búsqueda aceptada no caben los dos en la misma hoja: que no queden los avisos solos en la siguiente.
+    partes += [KeepTogether([*fiarse, *avisos])] if d.busqueda else [KeepTogether(fiarse), *([KeepTogether(avisos)] if avisos else [])]
     hoja = {"color": color, "tipo": None, "serie": "BACKTRACK" if atras else "FORWARD", "antetitulo": "Cálculo hacia atrás" if atras else "Cálculo hacia delante",
             "titulo": ("Posible zona de naufragio" if persona else "Posible zona de origen") if atras else "Dónde puede estar",
             "ingles": "Backtrack report · possible origin" if atras else "Forward drift report · possible positions",
