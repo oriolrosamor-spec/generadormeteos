@@ -3,7 +3,7 @@
 Con posición, hora y objeto devuelve las zonas de búsqueda a +6, +12, +24, +48 y +72 h.
 Es independiente de la app de boletines.
 
-> Herramienta de apoyo y formación, sin validar con casos reales. No sustituye a SARMAP
+> Herramienta de apoyo y formación, contrastada con [boyas reales](validacion/README.md) pero no con casos SAR. No sustituye a SARMAP
 > ni a los procedimientos en vigor.
 
 ```bash
@@ -131,7 +131,8 @@ El reparto no adelanta las franjas para seguir la deriva, ni tiene en cuenta la 
 3. SAR REPORT.
 4. Gestor de capas: añadir, quitar y ordenar, también ficheros propios.
 
-Pendientes: corriente de arrastre calculada con el viento de
+Pendientes, por la validación con boyas: error del área IAMSAR y radar HF de Ibiza. También casos de hasta 10 días con animación cada
+15 o 20 minutos, corriente de arrastre calculada con el viento de
 48 h, dos lugares de siniestro en un mismo caso, wet/dry y escenario aeronáutico.
 
 ## Valores por revisar
