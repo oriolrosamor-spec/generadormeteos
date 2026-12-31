@@ -115,7 +115,9 @@
     "tarifas": [
       "Tarifa 2 (Avisos + Alta Mar + Costero)",
       "Tarifa 1 (Avisos + Costero)"
-    ]
+    ],
+    "formato": "gijon",
+    "validez_costeros_utc": "19:00"
   },
   "CCS_CORUNA": {
     "nombre": "CCS A Coruña",

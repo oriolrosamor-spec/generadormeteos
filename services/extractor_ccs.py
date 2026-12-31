@@ -130,7 +130,8 @@ def extraer_boletin_ccs(ccs_id: str, ccs_info: dict, horarios_activos: list[str]
                     if limpiar_texto(txt_node.text):
                         vistos_am.add(nom_es)
                         v, m = partir_vto_mar(txt_node.text)
-                        am[zid] = {"vto_es": normalizar_estilo_omm_es(v), "vto_en": traducir_en(v), "mar_es": normalizar_estilo_omm_es(m), "mar_en": traducir_en(m)}
+                        am[zid] = {"vto_es": normalizar_estilo_omm_es(v), "vto_en": traducir_en(v), "mar_es": normalizar_estilo_omm_es(m), "mar_en": traducir_en(m),
+                                   "raw": limpiar_texto(txt_node.text).upper()}
                         zonas_am.append((zid, f"{traducir_en(nom_es)} HSA", f"AM {nom_es}:"))
             except Exception:
                 pass
@@ -150,7 +151,8 @@ def extraer_boletin_ccs(ccs_id: str, ccs_info: dict, horarios_activos: list[str]
                     if limpiar_texto(txt_node.text):
                         vistos_cos.add(sid)
                         v, m = partir_vto_mar(txt_node.text)
-                        cos[sid] = {"vto_es": normalizar_estilo_omm_es(v), "vto_en": traducir_en(v), "mar_es": normalizar_estilo_omm_es(m), "mar_en": traducir_en(m)}
+                        cos[sid] = {"vto_es": normalizar_estilo_omm_es(v), "vto_en": traducir_en(v), "mar_es": normalizar_estilo_omm_es(m), "mar_en": traducir_en(m),
+                                    "raw": limpiar_texto(txt_node.text).upper()}
                         lista_sub.append((sid, traducir_en(nom_es), nom_es))
             if lista_sub:
                 bloques_cos.append(("", "", lista_sub))

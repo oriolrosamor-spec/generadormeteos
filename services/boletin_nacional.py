@@ -10,13 +10,20 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from services.extractor_ccs import extraer_boletin_ccs
+from services.formato_gijon import construir_hoja_gijon, generar_docx_gijon_bytes, generar_pdf_gijon_bytes
 from services.motor_palma import AVISOS_CAIDOS_ES
 from services.traductor import problemas
+
+def _es_hoja_gijon(filas_data) -> bool:
+    return bool(filas_data) and filas_data[0][0] == "G_CAB"
 
 def construir_boletin(ccs_id: str, ccs_info: dict, horarios_activos: list[str], tarifa: str):
     f_str, m_num, cab_utc, prox_en, prox_es, av_en, av_es, zonas_am, am, bloques_cos, cos = extraer_boletin_ccs(
         ccs_id, ccs_info, horarios_activos, tarifa
     )
+    if ccs_info.get("formato") == "gijon":
+        return construir_hoja_gijon(ccs_info, horarios_activos, tarifa, f_str, m_num, cab_utc, prox_en, prox_es,
+                                    av_en, av_es, zonas_am, am, bloques_cos, cos)
     nom_ccs = ccs_info["nombre"].upper()
     ciudad_en = nom_ccs.replace("CCS ", "").strip()
     vhf_txt = ccs_info["vhf"].upper()
@@ -82,7 +89,7 @@ def construir_boletin(ccs_id: str, ccs_info: dict, horarios_activos: list[str], 
     return filas_data, f_str, m_num
 
 def avisos_no_disponibles(boletin: tuple) -> bool:
-    return any(tipo == "WARN_BODY" and AVISOS_CAIDOS_ES in der for tipo, _, der, _ in boletin[0])
+    return any(tipo in ("WARN_BODY", "G_AVISO") and AVISOS_CAIDOS_ES in der for tipo, _, der, _ in boletin[0])
 
 def revisar_traducciones(boletin: tuple) -> list[tuple[str, str, list[str]]]:
     """Textos del boletín cuya traducción no supera el revisor: (español, inglés, motivos)."""
@@ -91,17 +98,26 @@ def revisar_traducciones(boletin: tuple) -> list[tuple[str, str, list[str]]]:
     for tipo, izq, der, _ in filas_data:
         if tipo == "SPLIT":
             pares.append((der[1], izq[1]))
+        elif tipo == "G_PAR":
+            pares.append((izq, der))
         elif tipo == "WARN_BODY" and "AVISOS: NIL" not in der:
             # Sin el nombre de la zona («AM MENORCA: »), que no es texto que revisar.
             pares.extend((e.split(": ", 1)[-1], i.split(": ", 1)[-1]) for e, i in zip(der.split("\n"), izq.split("\n")))
     dudas = {}
     for es, en in pares:
-        if es not in ("ID", AVISOS_CAIDOS_ES) and (motivos := problemas(es, en)):
+        if es in ("ID", AVISOS_CAIDOS_ES):
+            continue
+        if not en:
+            # Frase de la hoja de Gijón que no se supo colocar en ningún campo.
+            dudas[es] = (es, "(sin traducir)", ["no se supo en qué campo va: revisa dónde la ha puesto la hoja"])
+        elif motivos := problemas(es, en):
             dudas[es] = (es, en, motivos)
     return list(dudas.values())
 
 def generar_pdf_oficial_bytes(ccs_id: str, boletin: tuple) -> tuple[bytes, str]:
     filas_data, f_str, m_num = boletin
+    if _es_hoja_gijon(filas_data):
+        return generar_pdf_gijon_bytes(filas_data, f_str, m_num)
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18, rightMargin=18, topMargin=18, bottomMargin=18)
 
@@ -179,6 +195,8 @@ def _style_cell(cell, text, bold=False, size=7.5, fill_hex=None):
 
 def generar_docx_oficial_bytes(ccs_id: str, boletin: tuple) -> tuple[bytes, str]:
     filas_data, f_str, m_num = boletin
+    if _es_hoja_gijon(filas_data):
+        return generar_docx_gijon_bytes(filas_data, f_str, m_num)
     doc = Document()
     for sec in doc.sections:
         sec.top_margin = Cm(0.8); sec.bottom_margin = Cm(0.8); sec.left_margin = Cm(0.8); sec.right_margin = Cm(0.8)
