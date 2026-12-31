@@ -127,6 +127,18 @@ el punto de la ruta en que pudo ocurrir.
 Propios: `error_viento_kt`, `memoria_viento_h`, `error_corriente_kt`, `memoria_corriente_h`, `minimo_deriva_kt`, `error_medio_mn`, `prob_trasluchada_h`,
 `poc_prioritaria`, `poc_amplia`, `semilla`.
 
+### Quién elige los parámetros
+
+En pantalla, **PROPUESTA IA** solo pide posición, hora y objeto: GARBÍ elige el resto (`deriva/parametros.py`) y dice por qué. **CÁLCULO MANUAL** lo abre todo;
+lo que se deja vacío lo sigue eligiendo GARBÍ, y lo escrito lleva una luz: verde si es lo recomendado, ámbar si es distinto y roja si se sale de lo que
+aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
+
+- **Fuentes**: se combinan las corrientes; los vientos, solo si difieren de media más de 3,5 nudos.
+- **Horizontes**: si han pasado de 6 a 120 horas, el primero es ahora y los demás, +6, +12, +24 y +48 h desde ahora. Si no, los habituales.
+- **Método**: en una derrota, solo Monte Carlo. **Partículas**: 5.000 siempre; con 10.000, ni en una derrota sale una zona más estable (varía un 1,3 % en vez de un 1,5 %).
+- **Error de la posición**: el de la navegación o medio paso de la última cifra escrita, lo mayor («39 10 N» son 0,5 mn).
+- Los errores del viento y la corriente no cambian con la calidad del dato: ensanchar así la zona [no mejoró](validacion/README.md).
+
 ### Unidades y despliegue
 
 - **Los tres dátums**: izquierda y derecha, mirando a sotavento, y centro, el punto medio. Se ven con su ruta en el mapa y en 3D y se

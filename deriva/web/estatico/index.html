@@ -60,6 +60,9 @@
 <form id="caso" hidden autocomplete="off" novalidate>
   <div class="cabeza"><b id="modo-nota"></b><button type="button" data-panel="capas">Ver capas</button></div>
 
+  <div id="eleccion" role="group" aria-label="Quién elige los parámetros">
+    <button type="button" data-elige="ia" aria-pressed="true">PROPUESTA IA</button><button type="button" data-elige="manual" aria-pressed="false">CÁLCULO MANUAL</button>
+  </div>
   <div class="campo">
     <label for="posicion">Última posición conocida (LKP)</label>
     <input id="posicion" name="posicion" placeholder="39 10.0 N 002 20.0 E" spellcheck="false" aria-describedby="posicion-nota">
@@ -82,6 +85,7 @@
     <select id="otro" aria-label="Otro objeto"><option value="">Otro objeto…</option></select>
   </fieldset>
 
+  <div class="solo-manual">
   <div class="dos">
     <fieldset class="campo">
       <legend>Viento, desde</legend>
@@ -97,33 +101,39 @@
 
   <div class="campo">
     <label for="fuentes">Fuentes automáticas</label>
-    <select id="fuentes"><option value="corriente">Combinar las corrientes</option><option value="todo">Combinar también los vientos</option><option value="nada">Una sola: AROME y SOCIB</option></select>
+    <select id="fuentes"><option value="auto">Las que elija GARBÍ</option><option value="corriente">Combinar las corrientes</option><option value="todo">Combinar también los vientos</option><option value="nada">Una sola: AROME y SOCIB</option></select>
   </div>
 
   <small id="nota-datos">Vacíos, se bajan solos. Si los escribes, valen para todo el caso.</small>
+  </div>
+  <small id="nota-ia">GARBÍ baja los datos, elige los parámetros y dice por qué.</small>
 
   <button id="calcular" type="submit">Calcular zonas</button>
   <p id="error" role="alert" hidden></p>
 
-  <details>
-    <summary>Ajustes avanzados</summary>
+  <details id="mas-datos">
+    <summary>Más datos del caso</summary>
+    <div class="ajustes">
+      <label>Sentido<select name="a_hacia_atras" data-tipo="si"><option value="">Hacia delante</option><option value="1">Hacia atrás (¿de dónde vino?)</option></select></label>
+      <label>Última hora posible (UTC)<input name="hora_hasta" type="datetime-local"></label>
+      <label>Posición final de la derrota<input name="posicion_hasta" placeholder="solo si iba en ruta" spellcheck="false"></label>
+      <label>Navegación<select name="a_navegacion" data-tipo="t"><option value="">GPS</option><option value="radar">Radar</option><option value="visual">Visual</option><option value="astronomica">Astronómica</option></select></label>
+      <label>Distancia a la estima, en mn<input name="a_estima_mn" data-tipo="n" inputmode="decimal" placeholder="0"></label>
+      <label>Error de la estima, en %<input name="a_error_estima" data-tipo="pct" inputmode="decimal" placeholder="15"></label>
+    </div>
+  </details>
+  <details id="parametros" class="solo-manual">
+    <summary>Parámetros</summary>
     <div class="ajustes">
       <h2>Cálculo</h2>
-      <label>Sentido<select name="a_hacia_atras" data-tipo="si"><option value="">Hacia delante</option><option value="1">Hacia atrás (¿de dónde vino?)</option></select></label>
       <label>Horizontes, en horas<input name="a_horizontes_h" data-tipo="lista" placeholder="6 12 24 48 72"></label>
       <label>Salida cada, en minutos<input name="cada_min" inputmode="numeric" placeholder="solo en los horizontes"></label>
-      <label>Método<select name="a_metodos" data-tipo="metodos"><option value="">Monte Carlo e IAMSAR</option><option value="montecarlo">Solo Monte Carlo</option><option value="iamsar">Solo IAMSAR</option></select></label>
+      <label>Método<select name="a_metodos" data-tipo="metodos"><option value="">El recomendado</option><option value="montecarlo iamsar">Monte Carlo e IAMSAR</option><option value="montecarlo">Solo Monte Carlo</option><option value="iamsar">Solo IAMSAR</option></select></label>
       <label>Partículas por objeto<input name="a_particulas" data-tipo="n" inputmode="numeric" placeholder="5000"></label>
       <label>Paso de tiempo, en minutos<input name="a_paso_min" data-tipo="n" inputmode="numeric" placeholder="10"></label>
       <label>Al llegar a la costa<select name="a_costa_deslizante" data-tipo="si"><option value="">Se queda varado</option><option value="1">Resbala y sigue</option></select></label>
 
-      <h2>Posición y hora</h2>
-      <label>Navegación<select name="a_navegacion" data-tipo="t"><option value="">GPS</option><option value="radar">Radar</option><option value="visual">Visual</option><option value="astronomica">Astronómica</option></select></label>
       <label>Error de la posición, en mn<input name="a_error_posicion_mn" data-tipo="n" inputmode="decimal" placeholder="según navegación"></label>
-      <label>Distancia a la estima, en mn<input name="a_estima_mn" data-tipo="n" inputmode="decimal" placeholder="0"></label>
-      <label>Error de la estima, en %<input name="a_error_estima" data-tipo="pct" inputmode="decimal" placeholder="15"></label>
-      <label>Última hora posible (UTC)<input name="hora_hasta" type="datetime-local"></label>
-      <label>Posición final de la derrota<input name="posicion_hasta" placeholder="solo si iba en ruta" spellcheck="false"></label>
 
       <h2>Abatimiento</h2>
       <p>Vacío, usa la tabla del objeto. Con dos filas, hace la solución minimax.</p>
@@ -216,13 +226,14 @@
       <p id="plan-error" role="alert" hidden></p>
       <div id="plan-resultado"></div>
     </details>
+    <details id="elegidos" hidden><summary></summary><div id="elegidos-lista"></div></details>
     <details id="capas-caso">
     <summary>Capas y colores del caso</summary>
     <div id="capas"></div>
     <div id="ajuste-prob">
       <div id="escala"><span>Menos probable</span><i></i><span>Más</span></div>
-      <label for="opacidad">Opacidad <output id="opacidad-valor">70 %</output></label>
-      <input id="opacidad" type="range" min="10" max="100" step="5" value="70">
+      <label for="opacidad">Opacidad <output id="opacidad-valor">80 %</output></label>
+      <input id="opacidad" type="range" min="10" max="100" step="5" value="80">
       <div class="fila" id="detalle" role="group" aria-label="Detalle">
         <button type="button" data-detalle="fino" aria-pressed="true">Degradado fino</button>
         <button type="button" data-detalle="celdas" aria-pressed="false">Celdas con su POC</button>

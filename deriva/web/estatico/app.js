@@ -10,7 +10,7 @@ const CAPAS = { celdas: "Mapa de probabilidad", prioritaria: "Zona prioritaria",
   combinaciones: "Centro según cada combinación", viento: "Viento", corriente: "Corriente" };
 const visibles = new Set(Object.keys(CAPAS));
 let modo = null, numeroCaso = 0, guardado = true;  // «emergencia» o «simulacion»; cada caso nuevo cambia de número
-let resultado = null, elegido = 0, marca = null, detalle = "fino", opacidad = 0.7, en3d = false;
+let resultado = null, elegido = 0, marca = null, detalle = "fino", opacidad = 0.8, en3d = false;
 
 const nodo = (tipo, texto, clase) => {
   const n = document.createElement(tipo);
@@ -124,6 +124,54 @@ function flujo(cual) {
   if (d == null || v == null) throw Error(`Falta la ${d == null ? "dirección" : "velocidad"} ${cual === "viento" ? "del viento" : "de la corriente"}`);
   return [d, v];
 }
+/* ---------- Quién elige los parámetros ---------- */
+let manual = false, turnoElige = 0;
+/** En PROPUESTA IA lo escrito a mano no se borra, pero no cuenta. */
+const cuenta = c => manual || !c.closest(".solo-manual");
+const CAMPO = { combinar: "#fuentes", abatimientos: "[name=ab1_0]" }, campoDe = k => $(CAMPO[k] ?? `[name=a_${k}]`);
+function elige(quien) {
+  manual = quien === "manual"; form.dataset.elige = manual ? "manual" : "ia";
+  for (const b of $("#eleccion").children) b.setAttribute("aria-pressed", b.dataset.elige === form.dataset.elige);
+}
+elige("ia");
+$("#eleccion").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b || b.dataset.elige === form.dataset.elige) return;
+  // Si no hay nada escrito a mano, el resultado que se ve sigue valiendo.
+  const pide = () => { try { return JSON.stringify(leerCaso()); } catch { return ""; } }, antes = pide();
+  elige(b.dataset.elige); if (pide() !== antes) cambio();
+  if (!manual) return;
+  $("#parametros").open = true;
+  if (resultado?.parametros) return marcarParametros(resultado.parametros);
+  // Sin caso calculado, se pregunta qué recomienda; si aún faltan datos, saldrá al calcular.
+  const turno = ++turnoElige;
+  try {
+    const r = await fetch("api/recomendar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(leerCaso()) });
+    if (r.ok && turno === turnoElige) marcarParametros(await r.json());
+  } catch { /* falta la posición o la hora */ }
+});
+/** Junto a cada campo, la luz de lo puesto y lo recomendado. */
+function marcarParametros(fichas) {
+  for (const m of form.querySelectorAll(".consejo")) m.remove();
+  for (const f of fichas) {
+    const c = campoDe(f.clave); if (!c) continue;
+    if (c.tagName === "INPUT" && f.clave !== "abatimientos") c.placeholder = f.recomendado;
+    const m = nodo("small", null, "consejo"); m.dataset.campo = f.clave;
+    m.append(nodo("b", LUZ[f.luz], "luz " + f.luz), f.a_mano && f.luz !== "buena" ? ` Recomendado: ${f.recomendado}. ${f.motivo}` : ` ${f.valor}. ${f.motivo}`);
+    (c.closest(".tres") ?? c).after(m);
+  }
+}
+/** Lo que se ha usado en el caso, con su porqué en una línea. */
+function pintarParametros() {
+  const fichas = resultado.parametros ?? [], ver = fichas.filter(f => f.principal), mias = fichas.filter(f => f.a_mano).length;
+  $("#elegidos").hidden = !ver.length;
+  $("#elegidos > summary").textContent = mias ? `Parámetros: ${mias} a mano, el resto de GARBÍ` : "Parámetros elegidos por GARBÍ";
+  $("#elegidos-lista").replaceChildren(...ver.map(f => {
+    const p = nodo("p"); p.append(nodo("b", LUZ[f.luz], "luz " + f.luz), ` ${f.nombre}: `, nodo("b", f.valor), nodo("small", (f.a_mano && f.luz !== "buena" ? `Recomendado: ${f.recomendado}. ` : "") + f.motivo));
+    return p;
+  }));
+  if (manual) marcarParametros(fichas);
+}
+form.addEventListener("input", e => e.target.closest("label, .campo")?.querySelector(".consejo .luz")?.remove());  // hasta recalcular no se sabe
 function leerCaso() {
   if (!form.posicion.value.trim()) throw Error("Falta la última posición conocida");
   if (!form.hora.value) throw Error("Falta la hora");
@@ -131,9 +179,9 @@ function leerCaso() {
   if (!objetos.length) throw Error("Elige al menos un objeto");
   const ajustes = {};
   for (const c of form.querySelectorAll('[name^="a_"]')) {
-    const v = c.value.trim(); if (!v) continue;
+    const v = c.value.trim(); if (!v || !cuenta(c)) continue;
     const tipo = c.dataset.tipo;
-    ajustes[c.name.slice(2)] = tipo === "si" ? true : tipo === "t" ? v : tipo === "metodos" ? [v]
+    ajustes[c.name.slice(2)] = tipo === "si" ? true : tipo === "t" ? v : tipo === "metodos" ? v.split(" ")
       : tipo === "pct" ? numero(c) / 100
       : tipo === "lista" ? v.split(/[\s;]+/).map(x => {
           const n = +x.replace(",", ".").replace(/^\+|h$/gi, "");
@@ -142,19 +190,19 @@ function leerCaso() {
         })
       : numero(c);
   }
-  const cada = numero(form.cada_min);
+  const cada = manual ? numero(form.cada_min) : null;
   if (cada != null) {
     // Pasos calculados de verdad hasta el último horizonte escrito; sin horizontes, 6 h.
     const fin = Math.max(...(ajustes.horizontes_h ?? [6])) * 60, n = fin / cada;
     if (!(cada >= 5) || n > 72) throw Error("Salida cada: mínimo 5 minutos y como mucho 72 pasos hasta el último horizonte");
     ajustes.horizontes_h = [...Array.from({ length: Math.ceil(n) - 1 }, (_, i) => (i + 1) * cada / 60), fin / 60];
   }
-  const abatimientos = [1, 2].map(f => [0, 1, 2].map(i => numero(form[`ab${f}_${i}`]))).filter(f => f.some(x => x != null));
+  const abatimientos = !manual ? [] : [1, 2].map(f => [0, 1, 2].map(i => numero(form[`ab${f}_${i}`]))).filter(f => f.some(x => x != null));
   if (abatimientos.some(f => f[0] == null)) throw Error("Abatimiento: falta el multiplicador");
   if (abatimientos.length) ajustes.abatimientos = abatimientos.map(f => f.map(x => x ?? 0));
   const utc = v => v ? v + "Z" : null;
-  return { posicion: form.posicion.value, hora: utc(form.hora.value), objetos, viento: flujo("viento"), corriente: flujo("corriente"),
-    hora_hasta: utc(form.hora_hasta.value), posicion_hasta: form.posicion_hasta.value.trim() || null, ajustes, combinar: $("#fuentes").value, experiencia };
+  return { posicion: form.posicion.value, hora: utc(form.hora.value), objetos, viento: manual ? flujo("viento") : null, corriente: manual ? flujo("corriente") : null, elegir: true,
+    hora_hasta: utc(form.hora_hasta.value), posicion_hasta: form.posicion_hasta.value.trim() || null, ajustes, combinar: manual ? $("#fuentes").value : "auto", experiencia };
 }
 
 /* ---------- Semáforo de fuentes ---------- */
@@ -186,7 +234,7 @@ try {
 function pintarCalidad() {
   const { calidad, sugerencia } = resultado;
   $("#sugerencia").replaceChildren(...sugerencia.textos.map(t => nodo("p", t)));
-  if (sugerencia.combinar) {
+  if (sugerencia.combinar && manual) {
     const b = nodo("button", "Combinar y recalcular"); b.type = "button";
     b.onclick = () => { $("#fuentes").value = "todo"; cambio(); form.requestSubmit(); };
     $("#sugerencia").append(b);
@@ -274,7 +322,7 @@ function mostrar(encuadrar) {
   if (h.combinaciones.length) textos.push(`${h.combinaciones.length} combinaciones: sus centros se separan hasta ${cifra(h.separacion, 1)} mn a las ${h.etiqueta}.`);
   if (h.varadas >= 0.005 && elegido < resultado.horizontes.length - 1) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad está ya en la costa a las ${h.etiqueta}.`);
   $("#avisos").replaceChildren(...(textos.length ? [pliegueAvisos("avisos", textos)] : []));
-  pintarCalidad();
+  pintarCalidad(); pintarParametros();
   const hay = new Set([...(h.combinaciones.length ? ["combinaciones"] : []), "viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
   $("#ajuste-prob").hidden = !hay.has("celdas");
   $("#boton3d").hidden = !h.relieve;
@@ -309,7 +357,7 @@ const pliegueAvisos = (clave, textos) => plegable(clave, [`⚠ ${textos.length} 
 
 function tarjeta(z) {
   const cab = nodo("span", null, "cab");
-  cab.append(nodo("span", null, "muestra " + z.capa), nodo("span", z.nombre));
+  cab.append(nodo("span", null, "muestra " + z.capa), nodo("span", z.nombre), nodo("span", `${cifra(z.area, z.area < 10 ? 1 : 0)} mn²`, "area"));
   if (z.poc != null) { const p = nodo("b", porcentaje(z.poc)); p.title = "Probabilidad de contener el objeto (POC)"; cab.append(p); }
   const datos = [nodo("p", "Centro " + z.centro),
     nodo("p", `${cifra(z.largo, 1)} × ${cifra(z.ancho, 1)} mn · eje ${String(Math.round(z.eje) % 180).padStart(3, "0")}° · ${cifra(z.area, z.area < 10 ? 1 : 0)} mn²`)];
@@ -528,13 +576,14 @@ function contornos(r, mueve = q => q) {
   if (!visibles.has("celdas")) return;
   if (!curvasDe.has(r)) curvasDe.set(r, curvas(r));
   const puestos = [], lkp = resultado && mapa.latLngToContainerPoint(resultado.lkp);
-  const libre = a => !(lkp && Math.abs(a.x - lkp.x) < 80 && Math.abs(a.y - lkp.y) < 26) && puestos.every(b => Math.abs(a.x - b.x) > 40 || Math.abs(a.y - b.y) > 18);
+  const centro = resultado && !plan && !capaDeriva.activa && centroEn(Date.parse(resultado.horizontes[elegido].instante)), rotulo = centro && mapa.latLngToContainerPoint([centro.lat, centro.lon]);
+  const libre = a => !(rotulo && a.x > rotulo.x - 30 && a.x < rotulo.x + 220 && Math.abs(a.y - rotulo.y) < 28) && !(lkp && Math.abs(a.x - lkp.x) < 80 && Math.abs(a.y - lkp.y) < 26) && puestos.every(b => Math.abs(a.x - b.x) > 40 || Math.abs(a.y - b.y) > 18);
   curvasDe.get(r).forEach(({ parte, lineas }, k) => {
     const l = lineas.map(l => l.map(([i, j]) => [r.sur + (i + .5) / r.filas * (r.norte - r.sur), r.oeste + (j + .5) / r.columnas * (r.este - r.oeste)]).map(mueve)); if (!l.length) return;
     const dashArray = NIVELES[k].trazo.join(" ") || null;
     for (const [color, weight, opacity] of [["#5a1e08", 1.7, .4], ["#fff", .9, .82]]) L.polyline(l, { color, weight, opacity, dashArray, lineCap: "butt", interactive: false }).addTo(capaCurvas);
     if (plan) return;
-    // El % va al sur de su curva, sin pisar otro ni el LKP.
+    // El % va al sur de su curva, sin pisar otro, ni el LKP, ni el centro.
     const p = l.flat().sort((a, b) => a[0] - b[0]).find(q => libre(mapa.latLngToContainerPoint(q)));
     if (!p) return;
     puestos.push(mapa.latLngToContainerPoint(p));

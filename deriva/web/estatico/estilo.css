@@ -147,7 +147,8 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .zona { border-top: 1px solid var(--linea); padding: 5px 0; }
 .zona > summary { font-size: 16px; color: var(--tinta); font-weight: 600; }
 .zona .cab { display: inline-flex; vertical-align: middle; width: calc(100% - 22px); align-items: center; gap: 8px; margin-left: 4px; }
-.zona .cab b { margin-left: auto; white-space: nowrap; }
+.zona .cab .area { margin-left: auto; white-space: nowrap; font-weight: 700; }
+.zona .cab b { min-width: 46px; text-align: right; white-space: nowrap; font-weight: 500; }
 .pliegue.ojo { background: var(--aviso); border-radius: 6px; padding: 0 10px; margin-top: 6px; }
 .pliegue.ojo > summary { color: var(--tinta); font-weight: 600; }
 .pliegue.ojo > p { padding-bottom: 6px; }
@@ -275,3 +276,12 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .informe.nuevo { background: var(--aviso); padding: 8px; border-radius: 6px; }
 #registrar { margin-top: 8px; width: 100%; font-weight: 600; }
 .reporte .fila { margin-top: 8px; }
+
+/* Quién elige los parámetros */
+#eleccion { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0 0 16px; border: 1.5px solid #0f4a96; border-radius: 8px; overflow: hidden; }
+#eleccion button { border: 0; border-radius: 0; background: #fff; color: #0f4a96; font-weight: 700; font-size: 13px; min-height: 42px; padding: 4px; white-space: nowrap; }
+#eleccion button[aria-pressed=true] { background: #0f4a96; color: #fff; }
+#caso[data-elige=ia] .solo-manual, #caso[data-elige=manual] #nota-ia { display: none; }
+#nota-ia { display: block; margin-bottom: 10px; }
+.consejo { display: block; margin: 3px 0 0; }
+#elegidos-lista p { margin: 0 0 8px; font-size: 15px; } #elegidos-lista small { display: block; }

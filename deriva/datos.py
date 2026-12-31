@@ -738,8 +738,9 @@ def bajar(caso):
 COMBINAR = {"corriente": ("corriente",), "todo": ("viento", "corriente"), "nada": ()}  # qué magnitudes se combinan
 
 
-def preparar(caso, combinar="corriente", experiencia=None):
-    """(caso completo, avisos, campos bajados). `combinar`: una de COMBINAR. `experiencia`: {clave de fuente: una de PESOS}."""
+def preparar(caso, combinar="corriente", experiencia=None, bajados=None):
+    """(caso completo, avisos, campos bajados). `combinar`: una de COMBINAR. `experiencia`: {clave de fuente: una de PESOS}.
+    `bajados`: lo que dio `bajar` para este caso, si ya se tiene."""
     if caso.viento is not None and caso.corriente is not None:
         return caso, [], {}
     experiencia = experiencia or {}
@@ -748,7 +749,7 @@ def preparar(caso, combinar="corriente", experiencia=None):
         raise ValueError(f"Valoración de fuentes no válida: {', '.join(sorted(malas))}")
     t0, t1 = _ventana(caso)
     peso = lambda k: PESOS[experiencia.get(k, "normal")]
-    campos, avisos, cambios = bajar(caso), [], {}
+    campos, avisos, cambios = bajar(caso) if bajados is None else bajados, [], {}
     radar = campos.get(OBSERVADO, {}).get("radar")
     for magnitud, todos in campos.items():
         if magnitud == OBSERVADO:

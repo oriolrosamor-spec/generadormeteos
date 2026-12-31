@@ -213,7 +213,8 @@ function limpiar() {
   parar(); plan = null; deriva = null; resultado = null; elegido = 0; guardado = true;
   for (const c of [capa, capaFlujo, capaDeriva, capaCentro, capaDatums, capaCurvas, capaPlan, capaMovil]) c.clearLayers();
   capaDeriva.activa = false; imagen = null; marca?.remove(); marca = null;
-  form.reset(); ponerHora(0); error(); $("#posicion-nota").textContent = "Escríbela o pulsa en el mapa."; $("#posicion-nota").className = "";
+  form.reset(); elige("ia"); for (const m of form.querySelectorAll(".consejo")) m.remove();
+  ponerHora(0); error(); $("#posicion-nota").textContent = "Escríbela o pulsa en el mapa."; $("#posicion-nota").className = "";
   ponerObjetos(["persona"]);
   // Ni la ola, ni la visibilidad, ni las unidades marcadas de otro caso pueden colarse en este.
   for (const id of ["#plan-ola", "#plan-visibilidad", "#plan-cobertura", "#plan-aviso"]) $(id).value = "";
@@ -242,7 +243,7 @@ $("#volver-caso").onclick = () => verPanel("caso");
 function guardarCaso() {
   const campos = Object.fromEntries([...form.elements].filter(c => c.name).map(c => [c.name, c.value]));
   bajarFichero([JSON.stringify({ garbi: 1, guardado: new Date().toISOString(), modo, campos, objetos: [...document.querySelectorAll('#objetos [aria-pressed="true"]')].map(b => b.dataset.objeto),
-    combinar: $("#fuentes").value, viejo: !$("#viejo").hidden, elegido, resultado, plan: plan?.crudo ?? null, accion, capas: mias.map(desnuda) })],
+    combinar: $("#fuentes").value, elige: form.dataset.elige, viejo: !$("#viejo").hidden, elegido, resultado, plan: plan?.crudo ?? null, accion, capas: mias.map(desnuda) })],
   "application/json", `GARBI_${modo}_${resultado.caso.inicio.slice(0, 16).replace(/[:]/g, "")}.garbi`);
   guardado = true;
 }
@@ -256,7 +257,7 @@ async function abrir(f) {
   try {
     limpiar(); modo = d.modo;
     for (const [k, v] of Object.entries(d.campos)) if (form.elements[k]) form.elements[k].value = v;
-    ponerObjetos(d.objetos); $("#fuentes").value = d.combinar; notaHora(); leerPosicion(false);
+    ponerObjetos(d.objetos); $("#fuentes").value = d.combinar; elige(d.elige ?? "manual"); notaHora(); leerPosicion(false);
     if (d.capas?.length) { for (const c of mias) c.grupo?.remove(); mias = []; anadirMias(d.capas); }
     verPanel("caso");
     resultado = d.resultado; elegido = otro ? otro.horizonte : Math.min(d.elegido, resultado.horizontes.length - 1);
@@ -292,7 +293,7 @@ const MENU = {
   abrir: () => $("#fichero-caso").click(), guardar: guardarCaso, importar: () => $("#fichero-capa").click(),
   gpx: () => bajarGpx(), sru: () => bajarSru(), imprimir: () => print(),
   informes() { informesAbiertos = !informesAbiertos; acomodar(); if (informesAbiertos) { $("#diario").open = true; $("#diario").scrollIntoView({ block: "start" }); } },
-  ajustes() { verPanel("caso"); const d = form.querySelector("details"); d.open = true; d.scrollIntoView({ block: "start" }); } };
+  ajustes() { verPanel("caso"); elige("manual"); const d = $("#parametros"); d.open = true; d.scrollIntoView({ block: "start" }); } };
 document.addEventListener("click", e => {
   const m = e.target.closest("[data-menu]"), p = e.target.closest("[data-panel]"), a = $(".menu");
   if (m || !e.target.closest(".menu")) a.open = false;

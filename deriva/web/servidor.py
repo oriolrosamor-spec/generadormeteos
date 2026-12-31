@@ -20,6 +20,7 @@ from ..geo import leer_posicion, texto_posicion
 from ..gpx import gpx
 from ..motor import calcular, corrientes, flechas
 from ..objetos import NOMBRES, tabla
+from ..parametros import recomendar
 from ..semaforo import sugerir, valorar
 from ..vigilancia import estado
 from .acciones import ruta as ruta_acciones
@@ -62,8 +63,15 @@ class Entrada(BaseModel):
     hora_hasta: datetime | None = None
     posicion_hasta: str | None = None
     ajustes: dict = {}
-    combinar: Literal["corriente", "todo", "nada"] = "corriente"  # lo que no se combina usa la fuente recomendada
+    combinar: Literal["auto", "corriente", "todo", "nada"] = "corriente"  # lo que no se combina usa la fuente recomendada
     experiencia: dict[str, str] = {}               # {fuente: fiable, normal, dudosa o no_usar}
+    elegir: bool = False                           # lo que no venga en `ajustes` lo elige GARBÍ y dice por qué
+
+    def preparar(self):
+        """(caso con sus datos, avisos, campos, parámetros elegidos)"""
+        if self.elegir:
+            return recomendar(self.caso(), self.posicion, set(self.ajustes), self.combinar, self.experiencia)
+        return *preparar(self.caso(), "corriente" if self.combinar == "auto" else self.combinar, self.experiencia), []
 
     def caso(self):
         desconocidos = set(self.ajustes) - set(Ajustes.__dataclass_fields__)
@@ -162,9 +170,14 @@ def _corrientes(c):
     return {**c, "tiempos": [t.isoformat() + "Z" for t in c["tiempos"]]}
 
 
+@app.post("/api/recomendar")
+def recomendar_parametros(entrada: Entrada):
+    return entrada.preparar()[3]
+
+
 @app.post("/api/calcular")
 def calcular_caso(entrada: Entrada):
-    caso, avisos, campos = preparar(entrada.caso(), entrada.combinar, entrada.experiencia)
+    caso, avisos, campos, parametros = entrada.preparar()
     with TURNO:
         r = calcular(caso)
     r.avisos[:0] = avisos
@@ -183,7 +196,7 @@ def calcular_caso(entrada: Entrada):
             "combinaciones": [{"nombre": n, "peso": p, "lat": la, "lon": lo} for n, p, la, lo in h.combinaciones], "gpx": gpx(h, signo),
             "relieve": _relieve(h.relieve),
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
-    return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(),
+    return {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(), "parametros": parametros,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),
             "datums": [{"objeto": objeto, "lado": k, "ruta": [[t.isoformat() + "Z", round(la, 5), round(lo, 5)] for t, la, lo in v]}
