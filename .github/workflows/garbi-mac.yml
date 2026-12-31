@@ -1,0 +1,45 @@
+# GARBÍ en un Mac de verdad, desde cero y sin Homebrew de por medio. Solo código y una posición inventada.
+name: GARBI en Mac
+on:
+  workflow_dispatch:
+  push:
+    paths: [deriva/empaquetar.py, deriva/entorno.txt, .github/workflows/garbi-mac.yml]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Como un Mac sin Homebrew
+        run: |
+          sw_vers; uname -m; /usr/bin/python3 -V
+          sudo mv /opt/homebrew /opt/homebrew-aparte
+      - name: Montar y arrancar
+        run: |
+          /usr/bin/python3 -c "import runpy,sys; sys.path.insert(0,'.'); sys.argv=['x','/tmp/GARBI.py']; runpy.run_module('deriva.empaquetar',run_name='__main__')"
+          mkdir -p ~/Desktop
+          (GARBI_SIN_NAVEGADOR=1 nohup /usr/bin/python3 /tmp/GARBI.py > /tmp/garbi.log 2>&1 &)
+          for i in $(seq 120); do sleep 5; grep -q "esta en http" /tmp/garbi.log && break; done
+          tail -15 /tmp/garbi.log; grep -q "esta en http" /tmp/garbi.log
+      - name: Sin el arreglo, falla
+        run: |
+          if ~/GARBI/entorno/bin/python -c "import roaring_landmask"; then echo "::warning::La librería ya no necesita el arreglo"; fi
+      - name: Un caso hacia delante, otro hacia atrás y las capas
+        run: |
+          hora=$(date -u -v-3H +%Y-%m-%dT%H:00:00Z)
+          for atras in false true; do
+            curl -sS --max-time 200 -w "\n%{http_code} %{time_total}s\n" -o /tmp/r.json -H "Content-Type: application/json" http://127.0.0.1:8600/api/calcular \
+              -d "{\"posicion\":\"39 25 N 2 15 E\",\"hora\":\"$hora\",\"objetos\":[\"persona\"],\"elegir\":true,\"combinar\":\"auto\",\"ajustes\":{\"hacia_atras\":$atras}}"
+            /usr/bin/python3 -c "import json; r=json.load(open('/tmp/r.json')); print(r.get('error') or [(h['etiqueta'], [round(z['area']) for z in h['zonas']]) for h in r['horizontes']]); r['horizontes']"
+          done
+          for c in viento corriente; do curl -sS --max-time 120 -o /dev/null -w "$c %{http_code}\n" http://127.0.0.1:8600/api/mapa/$c; done
+      - name: El icono del Escritorio
+        run: |
+          find ~/Desktop/GARBI.app; plutil -lint ~/Desktop/GARBI.app/Contents/Info.plist; sips -g pixelWidth ~/Desktop/GARBI.app/Contents/Resources/garbi.icns
+          open ~/Desktop/GARBI.app; sleep 5; pgrep -lf Terminal
+      - name: Lo que ha escrito por detrás
+        if: always()
+        run: cat /tmp/garbi.log; ! grep -q Traceback /tmp/garbi.log

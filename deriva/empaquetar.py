@@ -21,7 +21,7 @@ En un Mac deja GARBI en el Escritorio: a partir de ahi, doble clic.
 Para salir, Ctrl+C. Para quitarlo del todo, borra esa carpeta y el icono: no toca nada mas del ordenador.
 Herramienta de apoyo y formacion, sin validar con casos reales. No sustituye a los procedimientos en vigor.
 """
-import base64, io, os, plistlib, shlex, shutil, socket, subprocess, sys, time, urllib.request, webbrowser, zipfile
+import base64, glob, io, os, plistlib, shlex, shutil, socket, subprocess, sys, time, urllib.request, webbrowser, zipfile
 
 VERSION = "@VERSION@"
 CASA = os.environ.get("GARBI_CARPETA") or os.path.join(os.path.expanduser("~"), "GARBI")
@@ -30,6 +30,8 @@ EN = lambda carpeta, que: os.path.join(CASA, carpeta, "Scripts" if WIN else "bin
 ENTORNO = dict(os.environ, UV_PYTHON_INSTALL_DIR=os.path.join(CASA, "python"), UV_CACHE_DIR=os.path.join(CASA, "cache"),
                UV_PYTHON_PREFERENCE="only-managed", PYTHONUTF8="1", MPLBACKEND="Agg", PYTHONPATH="")
 ENTORNO.pop("VIRTUAL_ENV", None)
+if sys.platform == "darwin":
+    ENTORNO["DYLD_FALLBACK_LIBRARY_PATH"] = os.path.join(CASA, "lib") + ":/usr/local/lib:/usr/lib"
 
 
 def orden(*a):
@@ -63,6 +65,24 @@ def montar():
         f.write(lista)
     shutil.rmtree(ENTORNO["UV_CACHE_DIR"], ignore_errors=True)
     return app
+
+
+def lzma():
+    """En un Mac, la libreria de la mascara de tierra busca una liblzma que solo pone Homebrew. Se le da la que trae Pillow."""
+    if sys.platform != "darwin":
+        return
+    probar = lambda: subprocess.run([EN("entorno", "python"), "-c", "import roaring_landmask"], env=ENTORNO, cwd=CASA, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    lib = os.path.join(CASA, "lib", "liblzma.5.dylib")
+    if not os.path.exists(lib):
+        hay = glob.glob(os.path.join(CASA, "entorno", "lib", "python3*", "site-packages", "*", ".dylibs", "liblzma.5.dylib"))
+        if hay:
+            os.makedirs(os.path.dirname(lib), exist_ok=True)
+            shutil.copyfile(sorted(hay)[0], lib)
+        sale = probar()
+        if sale.returncode:
+            if os.path.exists(lib):
+                os.remove(lib)
+            sys.exit(sale.stdout.decode("utf-8", "replace") + "\nFalta una pieza para distinguir mar y tierra, y sin ella GARBI no calcula. Copia lo que sale arriba.")
 
 
 def acceso(app):
@@ -128,6 +148,7 @@ def main():
     if sys.version_info < (3, 8):
         sys.exit("Hace falta Python 3.8 o mas nuevo: https://www.python.org/downloads/")
     app = montar()
+    lzma()
     acceso(app)
     if abierto("http://127.0.0.1:8600", 25):      # recien abierto tarda en contestar; sin nadie, falla al momento
         print("GARBI ya estaba abierto: http://127.0.0.1:8600")
