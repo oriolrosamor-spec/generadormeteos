@@ -25,9 +25,12 @@ def _todo():
         filas += [(tipos[t], n, la, lo, "") for t, n, la, lo in json.loads(f.read_text(encoding="utf-8"))["lugares"]]
     f = aqui / "salidas.json"
     if f.exists():
-        filas += [(x[3] if len(x) > 3 else "pueblo", *x[:3], "Argelia") for x in json.loads(f.read_text(encoding="utf-8"))["lugares"]]
+        d = json.loads(f.read_text(encoding="utf-8"))
+        puestos = {(x[0], round(x[1], 1), round(x[2], 1)) for x in d["mas"]}
+        filas += [("pueblo", *x, "Argelia") for x in d["lugares"] if (x[0], round(x[1], 1), round(x[2], 1)) not in puestos]
+        filas += [(x[3], *x[:3], "Argelia", x[4]) for x in d["mas"]]
     lat, lon = (np.array([x[k] for x in filas], float) for k in (2, 3))
-    return [x[0] for x in filas], [x[1] for x in filas], [" " + " ".join(clave(x[1])) for x in filas], lat, lon, [x[4] for x in filas]
+    return [x[0] for x in filas], [x[1] for x in filas], [[" " + " ".join(clave(n)) for n in (x[1], *(x[5] if len(x) > 5 else ()))] for x in filas], lat, lon, [x[4] for x in filas]
 
 
 @lru_cache(maxsize=1)
@@ -37,7 +40,7 @@ def _municipios():
     aqui = Path(__file__).parent
     f, g = aqui / "nomenclator.json", aqui / "salidas.json"
     m = json.loads(f.read_text(encoding="utf-8"))["municipios"] if f.exists() else []
-    m += [x[:3] for x in json.loads(g.read_text(encoding="utf-8"))["lugares"] if len(x) < 4 or x[3] == "pueblo"] if g.exists() else []
+    m += json.loads(g.read_text(encoding="utf-8"))["lugares"] if g.exists() else []
     return cKDTree([(la, lo * 0.78) for _, la, lo in m]), [x[0] for x in m]
 
 
@@ -58,18 +61,10 @@ def buscar(texto, n=12):
         return []
     junto, (tipos, nombres, claves, *_) = " " + " ".join(partes), _todo()
     hallados = []
-    for k, c in enumerate(claves):
-        if c == junto:
-            r = 0
-        elif c.startswith(junto + " "):
-            r = 1
-        elif c.startswith(junto):
-            r = 2
-        elif all(" " + p in c for p in partes):
-            r = 3
-        else:
-            continue
-        hallados.append((r, ORDEN.index(tipos[k]), len(c), nombres[k], k))
+    for k, suyas in enumerate(claves):
+        r = min((0 if c == junto else 1 if c.startswith(junto + " ") else 2 if c.startswith(junto) else 3 if all(" " + p in c for p in partes) else 9 for c in suyas))
+        if r < 9:
+            hallados.append((r, ORDEN.index(tipos[k]), len(suyas[0]), nombres[k], k))
     return [_ficha(h[-1]) for h in sorted(hallados)[:n]]
 
 

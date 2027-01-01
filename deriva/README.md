@@ -47,7 +47,7 @@ caso. OpenSeaMap es solo de referencia, no una carta oficial. Sin internet se ca
   reproducir, mantenido pulsado (o con la flecha izquierda), va marcha atrás.
 - **Clic en el mapa** con zonas calculadas: probabilidad, viento, corriente y lugar más próximo de ese punto. Botón derecho o dedo pulsado: ajustes.
 - **Nomenclátor de la costa** (Capas, Carta): puertos, playas, calas, cabos, islas, faros y poblaciones de toda la costa española (22.255 nombres del NGBE del
-  IGN, `validacion/nomenclator.py`) y poblaciones de la argelina (GeoNames). Oculto de serie. También propone nombres al escribir la salida y la llegada.
+  IGN, `validacion/nomenclator.py`) y unos 900 de la argelina, con sus puertos pesqueros y sus otros nombres (GeoNames, `validacion/salidas.py`). Oculto de serie. También propone nombres al escribir la salida y la llegada.
 
 ## Viento y corriente automáticos
 
