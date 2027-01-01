@@ -59,11 +59,16 @@ button:disabled { opacity: .5; cursor: default; }
 
 /* Los dos botones grandes */
 #arranque { position: absolute; z-index: 1000; left: 0; right: 0; bottom: 36px; display: flex; justify-content: center; gap: 18px; padding: 0 16px; pointer-events: none; }
-#arranque button { flex: 0 1 330px; padding: 22px 16px; border: 0; border-radius: 12px; color: #fff; background: #17636a; box-shadow: 0 8px 26px #0006; pointer-events: auto; }
+#arranque button { position: relative; width: 84px; height: 76px; padding: 0; display: grid; place-items: center; border: 3px solid #fff; border-radius: 14px; color: #fff; background: #1c8a4c; box-shadow: 0 8px 26px #0006; pointer-events: auto; }
 #arranque button[data-modo=emergencia] { background: #c22f26; }
 #arranque button:hover { filter: brightness(1.1); }
-#arranque b { display: block; font-size: 30px; line-height: 1.2; letter-spacing: .5px; }
-#arranque span { display: block; margin-top: 4px; font-size: 15px; }
+#arranque svg { width: 52px; height: 48px; }
+/* Etiqueta flotante: al pasar por encima o con el teclado. En pantallas táctiles no hay «pasar por encima» y se ve siempre. */
+#arranque span { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translate(-50%, 4px); padding: 6px 12px; border-radius: 8px; background: #16222b; color: #fff; font-size: 13px; line-height: 1.3; white-space: nowrap; box-shadow: 0 2px 10px #0005; opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s; }
+#arranque span::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -6px; border: 6px solid transparent; border-top-color: #16222b; }
+#arranque b { display: block; font-size: 15px; letter-spacing: .5px; }
+#arranque button:is(:hover, :focus-visible) span { opacity: 1; transform: translate(-50%, 0); }
+@media (hover: none) { #arranque { gap: 80px; } #arranque span { opacity: 1; transform: translate(-50%, 0); } }
 
 /* Panel de capas */
 .panel h2 { font-size: 16px; margin: 20px 0 4px; }
@@ -211,7 +216,6 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
   body.sin-derecha { grid-template: "barra barra" auto "izquierda centro" minmax(0, 1fr) / var(--izq, 320px) minmax(0, 1fr); height: 100dvh; }
   #resultado { border-left: 0; border-top: 1px solid var(--linea); }
   #barra { flex-wrap: wrap; gap: 4px 10px; }
-  #arranque b { font-size: 24px; }
 }
 @media (max-width: 760px) {
   body, body.sin-derecha { display: flex; flex-direction: column; height: auto; }
@@ -219,7 +223,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
   main { height: 75dvh; flex: none; }
   body.en-inicio main { order: 1; } body.en-inicio :is(.panel, #resultado) { order: 2; }
   #barra nav { flex-wrap: wrap; } #barra nav > button, .menu > summary { padding: 6px 8px; }
-  #arranque { gap: 10px; bottom: 30px; } #arranque button { flex: 1 1 0; padding: 14px 6px; } #arranque b { font-size: 19px; } #arranque span { font-size: 13px; }
+  #arranque { bottom: 30px; }
 }
 @media print {
   body, body.sin-derecha { display: block; height: auto; }
@@ -360,8 +364,6 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .ais-botones { display: grid; gap: 6px; margin: 8px 0; }
 .etiqueta-ais { display: block; width: max-content; margin-left: auto; padding: 1px 7px; border-radius: 4px; background: #fff; color: #16222b; border: 1.5px solid #d8590b; font: 600 13px/1.4 system-ui, sans-serif; }
 #mapa .leaflet-marker-icon svg { overflow: visible; }
-#arranque button { flex: 0 1 232px; padding: 9px 12px; } #arranque button b { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; } #arranque button span { font-size: 12px; }
-#arranque button svg { width: 22px; height: 20px; } #arranque button[data-modo=emergencia] { border: 2.5px solid #fff; }
 #mapa .ola { transform: translateY(19px); }
 #hipotesis { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.4; padding: 8px 10px; border: 1px solid #8a97a3; border-radius: 6px; background: transparent; color: inherit; }
 #sugerir { width: 100%; margin-top: 8px; font-weight: 700; } #sugerido { margin-top: 8px; } #sugerido p { margin: 0 0 6px; } #sugerido small { display: block; }

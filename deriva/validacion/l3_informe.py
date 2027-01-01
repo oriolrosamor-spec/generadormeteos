@@ -2,7 +2,8 @@
 import sys,io,os,pickle,warnings; from estilo import *; from l2_metricas import V,DIAS,SEM,NS,ND; from datetime import datetime,timezone; from types import SimpleNamespace; from deriva.accion import NAVY,TEAL,MORADO,ROJO,_componer,_datos,_fichas,_fuentes,_ojo,_p,_titulo; from deriva.hoja_deriva import _rayada; from reportlab.platypus import Image,Spacer; warnings.simplefilter('ignore')
 from matplotlib.patches import Patch; from scipy.interpolate import PchipInterpolator
 R=pickle.load(open(V+'apr/metricas.pkl','rb')); C,W=R['corriente'],R['viento']
-COL={'SOCIB':'#257de0','SMOC':'#f47230','Mezcla fija':'#00a085','Mezcla adaptativa':'#6a4ce2','Quieta':'#9a9a93','AROME':'#257de0','ARPEGE':'#f47230','ECMWF':'#00a085','Media de los tres':'#6a4ce2','Radar de Ibiza':'#16222b','Boyas con viento':'#16222b'}
+COL={'SOCIB':'#2f4fa8','SMOC':'#00a28f','Mezcla fija':'#8a3f6b','Mezcla adaptativa':'#dd6b14','Quieta':'#9a9a93','AROME':'#2f4fa8','ARPEGE':'#00a28f','ECMWF':'#8a3f6b','Media de los tres':'#dd6b14','Radar de Ibiza':'#16222b','Boyas con viento':'#16222b'}
+LW=1.3  # un solo grosor para todas las curvas
 NIV=(('Alta','70 % o más','#1a8f3c'),('Media','de 50 a 70 %','#f6d04d'),('Baja','de 30 a 50 %','#ee8434'),('Nula','menos de 30 %','#a81e1e')); GRIS='#dfe2e0'
 ERR={'c':((.2,'≤ 0,2 kt'),(.3,'0,2 a 0,3'),(.5,'0,3 a 0,5'),(99,'> 0,5')),'v':((3,'≤ 3 kt'),(5,'3 a 5'),(8,'5 a 8'),(999,'> 8'))}
 T={n:x[:,:8] for n,x in C['E'].items()}; U={n:x for n,x in W['E'].items()}  # primeras 24 h
@@ -24,11 +25,11 @@ def rotulos(x,D,sep):
     o=sorted(D,key=lambda n:D[n][-1]); y=[D[n][-1] for n in o]
     for i in range(1,len(y)): y[i]=max(y[i],y[i-1]+sep)
     d=np.mean([y[i]-D[n][-1] for i,n in enumerate(o)])
-    for n,v in zip(o,y): x.text(NS-.8,v-d,n,va='center',fontsize=7.5,color='#16222b',weight='bold' if n=='Mezcla adaptativa' else 'normal'); x.plot(NS-1,D[n][-1],'o',color=COL[n],ms=4)
+    for n,v in zip(o,y): x.plot([NS-1,NS-.7],[D[n][-1],v-d],color=COL[n],lw=LW*.8,clip_on=False); x.text(NS-.62,v-d,n,va='center',fontsize=7.5,color='#16222b',weight='bold' if n=='Mezcla adaptativa' else 'normal'); x.plot(NS-1,D[n][-1],'o',color=COL[n],ms=2.8)
 def aprendizaje():
     f,x=lienzo(205); a,b=SC['Mezcla fija'],SC['Mezcla adaptativa']; x.axvspan(-.3,1.5,color='#f3f2ee',lw=0); x.text(.6,71,'Fase inicial',ha='center',fontsize=7.5,color='#52514e')
-    Q,A=suave(X,a); _,B=suave(X,b); x.fill_between(Q,A,B,where=B>=A,interpolate=True,color='#6a4ce2',alpha=.16,lw=0); x.fill_between(Q,A,B,where=B<A,interpolate=True,color='#a81e1e',alpha=.16,lw=0); x.plot(Q,A,color=COL['Mezcla fija'],lw=2); x.plot(Q,B,color=COL['Mezcla adaptativa'],lw=2.8); x.plot(X,a,'o',color=COL['Mezcla fija'],ms=3.5); x.plot(X,b,'o',color=COL['Mezcla adaptativa'],ms=4.5)
-    for s in X: x.text(s,max(a[s],b[s])+2.6,(f'{b[s]-a[s]:+.0f}' if round(b[s]-a[s]) else '0'),ha='center',fontsize=8,weight='bold',color='#6a4ce2' if b[s]>=a[s] else '#a81e1e')
+    Q,A=suave(X,a); _,B=suave(X,b); x.fill_between(Q,A,B,where=B>=A,interpolate=True,color='#dd6b14',alpha=.13,lw=0); x.fill_between(Q,A,B,where=B<A,interpolate=True,color='#a81e1e',alpha=.13,lw=0); x.plot(Q,A,color=COL['Mezcla fija'],lw=LW); x.plot(Q,B,color=COL['Mezcla adaptativa'],lw=LW); x.plot(X,a,'o',color=COL['Mezcla fija'],ms=2.8); x.plot(X,b,'o',color=COL['Mezcla adaptativa'],ms=2.8)
+    for s in X: x.text(s,max(a[s],b[s])+2.6,(f'{b[s]-a[s]:+.0f}' if round(b[s]-a[s]) else '0'),ha='center',fontsize=8,weight='bold',color='#b4470b' if b[s]>=a[s] else '#a81e1e')
     eje(x,(25,75)); rotulos(x,{'Mezcla fija':a,'Mezcla adaptativa':b},4); f.tight_layout(pad=.4); return saca(f,205)
 def calendario(D,disp,orden,alto):
     f,x=lienzo(alto); x.set(xlim=(-1,ND+1),ylim=(len(orden)-.35,-1.6)); x.axis('off')
@@ -61,21 +62,21 @@ def leyenda(textos,extra=()):
 def carrera():
     o=['SOCIB','SMOC','Mezcla fija','Mezcla adaptativa']; f,x=lienzo(150); P=np.array([SC[n] for n in o]); r=(-P).argsort(0).argsort(0)+1
     for n,y in zip(o,r):
-        x.plot(*suave(X,y),color=COL[n],lw=3,solid_capstyle='round'); x.plot(X,y,'o',color=COL[n],ms=15,mec='white',mew=1.5); [x.text(s,y[s],f'{SC[n][s]:.0f}',ha='center',va='center',fontsize=7.5,color='white' if n in ('SOCIB','Mezcla adaptativa') else '#101010',weight='bold') for s in X]; x.text(NS-.6,y[-1],n,va='center',fontsize=8,weight='bold' if 'adaptativa' in n else 'normal')
+        x.plot(*suave(X,y),color=COL[n],lw=LW,solid_capstyle='round'); x.plot(X,y,'o',color=COL[n],ms=13.5,mec='white',mew=1.5); [x.text(s,y[s],f'{SC[n][s]:.0f}',ha='center',va='center',fontsize=7.5,color='white' if n in ('SOCIB','Mezcla fija') else '#101010',weight='bold') for s in X]; x.text(NS-.6,y[-1],n,va='center',fontsize=8,weight='bold' if 'adaptativa' in n else 'normal')
     x.set(ylim=(4.5,.5),xlim=(-.5,NS+2.2),xticks=X,yticks=(1,2,3,4)); x.set_yticklabels(['1.º','2.º','3.º','4.º'],fontsize=8); x.set_xticklabels(ET,fontsize=7.5); x.tick_params(length=0); [s.set_visible(False) for s in x.spines.values()]; f.tight_layout(pad=.4); return saca(f,150),{n:int((y==1).sum()) for n,y in zip(o,r)}
 def lineas(D,orden,y,alto,sep,u=' %'):
     f,x=lienzo(alto); D={n:np.asarray(D[n],float) for n in orden}
-    for n in orden: x.plot(*suave(X,D[n]),color=COL[n],lw=2.6 if 'adaptativa' in n else 2); x.plot(X,D[n],'o',color=COL[n],ms=3)
+    for n in orden: x.plot(*suave(X,D[n]),color=COL[n],lw=LW); x.plot(X,D[n],'o',color=COL[n],ms=2.2)
     eje(x,y,u); rotulos(x,D,sep); f.tight_layout(pad=.4); return saca(f,alto)
 def plazos(D,y,alto,sep):
     """Acierto según las horas transcurridas desde la emisión, en tramos de 3 h. Cada curva acaba donde acaba su previsión."""
     f,x=lienzo(alto); t=np.arange(24)*3+1.5
-    for n,v in D.items(): x.plot(*suave(t,v),color=COL[n],lw=2.6 if 'adaptativa' in n else 2); x.plot(t,v,'o',color=COL[n],ms=2.6)
+    for n,v in D.items(): x.plot(*suave(t,v),color=COL[n],lw=LW); x.plot(t,v,'o',color=COL[n],ms=1.8)
     eje(x,y); x.set(xticks=range(0,73,12),xlim=(-1,87)); x.set_xticklabels([f'{h} h' for h in range(0,73,12)],fontsize=7.5); [x.axvline(h,color='#c3c2b7',lw=.8,ls=(0,(3,3))) for h in (24,48)]
     for fin in {int(np.flatnonzero(np.isfinite(v))[-1]) for v in D.values()}:
         o=sorted((n for n,v in D.items() if np.flatnonzero(np.isfinite(v))[-1]==fin),key=lambda n:D[n][fin]); v=[D[n][fin] for n in o]
         for i in range(1,len(v)): v[i]=max(v[i],v[i-1]+sep)
-        for n,w in zip(o,v): x.text(t[fin]+1,w+(0 if fin==23 else sep),nom(n),va='center',fontsize=7.5,color='#16222b',weight='bold' if n=='Mezcla adaptativa' else 'normal')
+        for n,w in zip(o,v): x.plot([t[fin],t[fin]+1.7],[D[n][fin],w+(0 if fin==23 else sep)],color=COL[n],lw=LW*.8); x.text(t[fin]+2.1,w+(0 if fin==23 else sep),nom(n),va='center',fontsize=7.5,color='#16222b',weight='bold' if n=='Mezcla adaptativa' else 'normal')
     f.tight_layout(pad=.4); return saca(f,alto)
 est=lambda S:{n:np.r_[np.nan,100-abs(np.diff(v))] for n,v in S.items() if n!='Quieta'}
 dis=lambda d:{n:np.array([100*np.mean(np.array(v,float)[SEM==s]) for s in range(NS)]) for n,v in d.items()}
@@ -117,7 +118,7 @@ p6=[_titulo(11,'Corriente: error de rumbo y de intensidad','Current direction an
  tx(f"Error mediano de rumbo elevado: {md(RC,'SOCIB'):.0f}° en SOCIB y {md(RC,'SMOC'):.0f}° en SMOC. La mezcla adaptativa subestima la intensidad en {co(-sb(RC,'Mezcla adaptativa'),2)} nudos de media: la atenuación reduce el error total, no el de intensidad."),hu(3),
  _titulo(12,'Viento: error de rumbo y de intensidad','Wind direction and speed error',MORADO),tx('Error mediano de dirección por semanas, en grados. Primeras 24 h de previsión.'),lineas(sr(RV,ov),ov,(0,40),130,3.4,'°'),hu(5),_rayada(CR,rum(RV,ov,1),AR),
  pq('Errores medianos. Sesgo: media de lo previsto menos lo medido; un valor negativo indica una previsión inferior a la medida. Rumbo calculado con medidas de 0,2 nudos o más en corriente y de 5 nudos o más en viento.')]
-K=pickle.load(open(V+'apr/modelos.pkl','rb')); KF,KQ=K['filas'],K['calidad']; MO=['IAMSAR teórico','SARMAP (aprox.)','SAROPS (aprox.)','GARBÍ']; FU=dict(zip(MO,('SOCIB','SOCIB','HYCOM','SOCIB y SMOC'))); CM=dict(zip(['Sin deriva',*MO],('#9a9a93','#257de0','#f47230','#00a085','#6a4ce2')))
+K=pickle.load(open(V+'apr/modelos.pkl','rb')); KF,KQ=K['filas'],K['calidad']; MO=['IAMSAR teórico','SARMAP (aprox.)','SAROPS (aprox.)','GARBÍ']; FU=dict(zip(MO,('SOCIB','SOCIB','HYCOM','SOCIB y SMOC'))); CM=dict(zip(['Sin deriva',*MO],('#9a9a93','#2f4fa8','#00a28f','#8a3f6b','#dd6b14')))
 ke=lambda m,h:np.array([r[4] for r in KF if r[3]==m and r[2]==h]); kz=lambda m,h,i:[r[i] for r in KF if r[3]==m and r[2]==h]; HK=(6,12,24,48)
 CQ=(('Alta y media','50 % o más',50,101),('Baja','de 30 a 50 %',30,50),('Nula','menos de 30 %',0,30))
 def kc(m,a,b):
@@ -125,12 +126,12 @@ def kc(m,a,b):
     q=[r for r in KF if r[3]==m and r[2]==24 and a<=KQ[FU[m]][r[0]]<b]; return np.array([r[4] for r in q]),len({r[0] for r in q})
 def por_modelo(alto=122):
     f,x=lienzo(alto); D={'Sin deriva':'Sin deriva','IAMSAR teórico':'IAMSAR y SARMAP (aprox.)','SAROPS (aprox.)':'SAROPS (aprox.)','GARBÍ':'GARBÍ'}; t=(0,*HK); Y={m:[0,*(np.mean(ke(m,h)) for h in HK)] for m in D}
-    for m in D: x.plot(*suave(t,Y[m]),color=CM[m],lw=2.8 if m=='GARBÍ' else 2); x.plot(t[1:],Y[m][1:],'o',color=CM[m],ms=4)
+    for m in D: x.plot(*suave(t,Y[m]),color=CM[m],lw=LW); x.plot(t[1:],Y[m][1:],'o',color=CM[m],ms=2.8)
     o=sorted(D,key=lambda m:Y[m][-1]); v=[Y[m][-1] for m in o]
     for i in range(1,len(v)): v[i]=max(v[i],v[i-1]+1.05)
     d=np.mean([b-Y[m][-1] for b,m in zip(v,o)])
-    for m,b in zip(o,v): x.text(49,b-d,D[m],va='center',fontsize=7.5,color='#16222b',weight='bold' if m=='GARBÍ' else 'normal')
-    x.set(xlim=(0,63),ylim=(0,None),xticks=t); x.set_xticklabels([f'{h} h' for h in t],fontsize=7.5); x.tick_params(labelsize=7.5,length=0); x.grid(axis='y',color='#ecebe6',lw=.8); x.set_axisbelow(True); x.spines['left'].set_visible(False); x.yaxis.set_major_formatter(lambda v,_:f'{v:.0f} mn'); f.tight_layout(pad=.4); return saca(f,alto)
+    for m,b in zip(o,v): x.plot([48,49.3],[Y[m][-1],b-d],color=CM[m],lw=LW*.8,clip_on=False); x.text(49.7,b-d,D[m],va='center',fontsize=7.5,color='#16222b',weight='bold' if m=='GARBÍ' else 'normal')
+    x.yaxis.set_major_locator(plt.MultipleLocator(2)); x.set(xlim=(0,63),ylim=(0,None),xticks=t); x.set_xticklabels([f'{h} h' for h in t],fontsize=7.5); x.tick_params(labelsize=7.5,length=0); x.grid(axis='y',color='#ecebe6',lw=.8); x.set_axisbelow(True); x.spines['left'].set_visible(False); x.yaxis.set_major_formatter(lambda v,_:f'{v:.0f} mn'); f.tight_layout(pad=.4); return saca(f,alto)
 def por_calidad(alto=112):
     f,x=lienzo(alto); w=.19
     for i,(c,_,a,b) in enumerate(CQ):
@@ -152,26 +153,26 @@ p7=[_titulo(13,'Error de deriva según el modelo','Drift error by model',ROJO),t
  pq(f"Contiene: porcentaje de derivas dentro del área calculada (zona amplia en SAROPS (aprox.) y GARBÍ). Muestra a 48 h: {len(ke('GARBÍ',48))} derivas. IAMSAR teórico y SARMAP (aprox.) comparten posición central y difieren en el área."),hu(3),
  _titulo(14,'Error por falta de calidad de los datos','Drift error by data quality',ROJO),tx('Error medio a 24 h según la precisión, ese día, de la corriente utilizada por cada modelo.'),por_calidad(),hu(4),
  _rayada(('MODELO','CORRIENTE','ALTA Y MEDIA','BAJA','NULA','BAJA: +','NULA: +'),[nc(m) for m in MO if 'SARMAP' not in m],(.24,.14,.14,.14,.13,.105,.105)),pq('Signo +: error añadido respecto a los días de precisión alta y media. d: días. Precisión nula, con 5 días o menos por modelo: orientativa; no se calcula con menos de 3. Los días de cada clase difieren entre modelos.')]
-AB=pickle.load(open(V+'apr/abanico.pkl','rb')); TON=('#1c62b8','#6ea6e6','#bcd6f4'); HZ3=('0 a 24 h','24 a 48 h','48 a 72 h')
+AB=pickle.load(open(V+'apr/abanico.pkl','rb')); TON=('#dd6b14','#eda66d','#f6d3b4'); HZ3=('0 a 24 h','24 a 48 h','48 a 72 h')
 def onda(t,v):
     """Curva redondeada: media móvil 1-2-1 de las medias de 3 h (unas 9 h) y trazo continuo por encima."""
     from scipy.interpolate import Akima1DInterpolator
     w=np.array([1,2,1]); v=np.convolve(v,w,'same')/np.convolve(np.ones(len(v)),w,'same'); q=np.linspace(t[0],t[-1],20*len(t)); return q,np.maximum(Akima1DInterpolator(t,v,method='makima')(q),0)
 def abanico(D,s,u,alto=97):
-    """Una semana: lo medido en negro y cada previsión diaria en azul, más claro cuanto más lejos de su emisión. Mismo suavizado para todas; sin medida, hueco."""
+    """Una semana: lo medido en negro y cada previsión diaria en naranja, más claro cuanto más lejos de su emisión. Mismo suavizado para todas; sin medida, hueco."""
     f,x=lienzo(alto); a=7*s*24; b=min(a+168,len(D['o'])*3); tope=0
     for k in (2,1,0) if u=='c' else (1,0):
         for d in range(max(0,7*s-2),min(ND,7*s+7)):
             v=abs(D['p'][d])
             if np.isfinite(v).sum()<4: continue
-            h=np.isfinite(v); q,y=onda((d*24+np.arange(24)*3+1.5)[h],v[h]); g=(q>=d*24+k*24)&(q<=d*24+k*24+24+1.5)&(q>=a)&(q<=b); x.plot(q[g],y[g],color=TON[k],lw=(2,1.6,1.3)[k],solid_capstyle='round',zorder=4-k); tope=max(tope,y[g].max() if g.any() else 0)
+            h=np.isfinite(v); q,y=onda((d*24+np.arange(24)*3+1.5)[h],v[h]); g=(q>=d*24+k*24)&(q<=d*24+k*24+24+1.5)&(q>=a)&(q<=b); x.plot(q[g],y[g],color=TON[k],lw=1.1,solid_capstyle='round',zorder=4-k); tope=max(tope,y[g].max() if g.any() else 0)
     t=np.arange(len(D['o']))*3+1.5; w=(t>=a)&(t<=b); o=np.where(w,abs(D['o']),np.nan); g=np.flatnonzero(np.isfinite(o))
     for z in np.split(g,np.flatnonzero(np.diff(g)>2)+1):
-        if len(z)>2: q,y=onda(t[z],o[z]); x.plot(q,y,color='#16222b',lw=2.6,solid_capstyle='round',zorder=6); tope=max(tope,y.max())
+        if len(z)>2: q,y=onda(t[z],o[z]); x.plot(q,y,color='#16222b',lw=1.5,solid_capstyle='round',zorder=6); tope=max(tope,y.max())
     x.set(xlim=(a,b),ylim=(0,{'c':.92,'v':23}[u]),xticks=range(a,b,24)); x.set_xticklabels([f'{DIAS[h//24].day}/{DIAS[h//24].month}' for h in range(a,b,24)],fontsize=7.5); x.tick_params(labelsize=7.5,length=0); x.grid(color='#ecebe6',lw=.8); x.set_axisbelow(True); x.spines['left'].set_visible(False); x.yaxis.set_major_locator(plt.MultipleLocator(.2 if u=='c' else 5)); assert tope<=x.get_ylim()[1],tope; x.yaxis.set_major_formatter(lambda v,_:f'{co(v,0 if u=="v" else 1)} kt'); f.tight_layout(pad=.4); return saca(f,alto)
 def clave(medida,n=3):
     from matplotlib.lines import Line2D
-    f,x=lienzo(17); x.axis('off'); x.legend(handles=[Line2D([],[],color='#16222b',lw=2.6,label=medida)]+[Line2D([],[],color=k,lw=2,label='Previsión, '+h) for k,h in zip(TON[:n],HZ3)],ncol=4,loc='center left',bbox_to_anchor=(0,.5),frameon=False,fontsize=7.5,handlelength=1.6,borderpad=0,borderaxespad=0,columnspacing=1.6); f.subplots_adjust(0,0,1,1); return saca(f,17)
+    f,x=lienzo(17); x.axis('off'); x.legend(handles=[Line2D([],[],color='#16222b',lw=1.5,label=medida)]+[Line2D([],[],color=k,lw=1.3,label='Previsión, '+h) for k,h in zip(TON[:n],HZ3)],ncol=4,loc='center left',bbox_to_anchor=(0,.5),frameon=False,fontsize=7.5,handlelength=1.6,borderpad=0,borderaxespad=0,columnspacing=1.6); f.subplots_adjust(0,0,1,1); return saca(f,17)
 qs=lambda D,k:sub(f"Semana del {ET[D[k]]}, de {'mayor' if k=='mejor' else 'menor'} acierto: {z(D['ac'][D[k]])}"); AC,AV=AB['corriente'],AB['viento']
 apz=lambda D,d,u:f"con apertura de hasta {co(D['limites'][0],d)} kt, error mediano de {co(D['tercios'][0],d)} kt; por encima de {co(D['limites'][1],d)} kt, {co(D['tercios'][2],d)} kt"
 p8=[_titulo(15,'Abanico de previsiones de corriente','Current forecast fan',TEAL),tx('Intensidad prevista por SOCIB en cada emisión diaria y medida por el radar de Ibiza en el centro de su zona. Un tono más claro indica una previsión emitida con mayor antelación.'),clave('Radar de Ibiza'),qs(AC,'mejor'),abanico(AC,AC['mejor'],'c'),qs(AC,'peor'),abanico(AC,AC['peor'],'c'),hu(3),
