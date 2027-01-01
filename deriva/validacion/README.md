@@ -373,7 +373,7 @@ Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
 Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`, `figura7.py`.
 Disponibilidad: `d1_puntualidad.py`, `d2_cobertura.py`, `d3_informe.py`; todo en gráficas, `d4_visual.py`.
 Oleaje: `o1_boyas.py`, `o2_sapo.py`, `o3_oleaje.py`, `o4_viento_u_ola.py`, `o5_otras_olas.py`.
-Métricas por semanas: `l1_bajar.py atras`, `w1_archivo.py`, `l2_metricas.py`, `l4_hycom.py`, `l5_modelos.py`, `l3_informe.py salida.pdf`. En `l5_modelos.py`, SARMAP y SAROPS son aproximaciones a su método con este motor, no resultados de esos programas.
+Métricas por semanas: `l1_bajar.py atras`, `w1_archivo.py`, `l2_metricas.py`, `l4_hycom.py`, `l5_modelos.py`, `l6_abanico.py`, `l3_informe.py salida.pdf`. En `l5_modelos.py`, SARMAP y SAROPS son aproximaciones a su método con este motor, no resultados de esos programas.
 `resultados.csv` guarda cada salida.
 
 Datos: boyas, corriente WMOP y radar de [SOCIB](https://thredds.socib.es); ERA5 y SMOC de Copernicus, por el archivo de Open-Meteo; HYCOM de hycom.org.
