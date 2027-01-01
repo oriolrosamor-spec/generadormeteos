@@ -8,17 +8,20 @@ const ESTILO = {
 };
 const CAPAS = { celdas: "Mapa de probabilidad", prioritaria: "Zona prioritaria", amplia: "Zona amplia", iamsar: "Área IAMSAR y dátums",
   combinaciones: "Centro según cada combinación", viento: "Viento", corriente: "Corriente" };
-const visibles = new Set(Object.keys(CAPAS));
+const vista = { ocultas: [], opacidad: 80, detalle: "fino", ritmo: "1", menuFuera: false, pliegues: {}, mapa: null, ...ajustes.leer("garbi-vista", {}) };  // cómo se ve, de una sesión a otra
+const recordarVista = d => { Object.assign(vista, d); ajustes.guardar("garbi-vista", vista); };
+const visibles = new Set(Object.keys(CAPAS).filter(c => !vista.ocultas.includes(c)));
 let limpio = false;  // mapa sin símbolos: solo el caso
 const seVen = c => visibles.has(c) && !limpio;
 /** Quita o pone una capa del caso, se pulse donde se pulse. */
 function ponerVisible(c, si) {
   si ? visibles.add(c) : visibles.delete(c);
+  recordarVista({ ocultas: Object.keys(CAPAS).filter(x => !visibles.has(x)) });
   if (si && limpio && DEL_CASO.includes(c)) limpiarMapa(false);
   casillasCaso(); dibujar(resultado.horizontes[elegido]); if (plan) mover();
 }
 let modo = null, numeroCaso = 0, guardado = true;  // «emergencia» o «simulacion»; cada caso nuevo cambia de número
-let resultado = null, elegido = 0, marca = null, detalle = "fino", opacidad = 0.8, en3d = false;
+let resultado = null, elegido = 0, marca = null, detalle = vista.detalle, opacidad = vista.opacidad / 100, en3d = false;
 
 const nodo = (tipo, texto, clase) => {
   const n = document.createElement(tipo);
@@ -261,7 +264,7 @@ async function pintarEstado() {
 }
 let experiencia = {};
 try {
-  const guardada = Object.entries(JSON.parse(localStorage.getItem("deriva-fuentes")) ?? {});
+  const guardada = Object.entries(ajustes.leer("deriva-fuentes", {}));
   experiencia = Object.fromEntries(guardada.filter(([, v]) => v in NOTAS));
 } catch { /* sin valoración guardada */ }
 function pintarCalidad() {
@@ -283,7 +286,7 @@ function pintarCalidad() {
       s.value = f.experiencia; s.setAttribute("aria-label", `Tu experiencia con ${f.nombre}, ${m}`);
       s.onchange = () => {
         experiencia[f.clave] = s.value; cambio();
-        try { localStorage.setItem("deriva-fuentes", JSON.stringify(experiencia)); } catch { /* solo esta sesión */ }
+        ajustes.guardar("deriva-fuentes", experiencia);
       };
       d.append(cab, nodo("small", f.motivos.join(" · ")));
       if (f.experiencia) d.append(s);  // una boya no se valora: solo contrasta
@@ -559,16 +562,18 @@ $("#aclarar").addEventListener("click", () => {
   $("#opacidad").value = TINTES[(+$("#aclarar").dataset.tinte + 1) % 3][0];
   $("#opacidad").dispatchEvent(new Event("input"));
 });
+$("#opacidad").value = vista.opacidad; $("#opacidad-valor").textContent = `${vista.opacidad} %`;
+for (const b of $("#detalle").children) b.setAttribute("aria-pressed", b.dataset.detalle === detalle);
 pintarGota();
 $("#opacidad").addEventListener("input", e => {
-  opacidad = e.target.value / 100;
+  opacidad = e.target.value / 100; recordarVista({ opacidad: +e.target.value }); pintarOcultas();
   pintarGota();
   $("#opacidad-valor").textContent = `${e.target.value} %`;
   if (detalle === "fino") imagen?.setOpacity(opaco()); else dibujar(resultado.horizontes[elegido]);
 });
 $("#detalle").addEventListener("click", e => {
   if (!e.target.dataset.detalle) return;
-  detalle = e.target.dataset.detalle;
+  detalle = e.target.dataset.detalle; recordarVista({ detalle });
   for (const b of $("#detalle").children) b.setAttribute("aria-pressed", b.dataset.detalle === detalle);
   dibujar(resultado.horizontes[elegido]);
 });

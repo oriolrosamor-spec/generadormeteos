@@ -6,7 +6,7 @@ const CAMPOS_ACCION = [ // clave, texto, ejemplo, ¿se recuerda de un caso a otr
   ["descripcion", "Descripción del objeto", "Sin nombres, teléfonos ni datos médicos"], ["hallazgo", "Si hay hallazgo", "", 1], ["al_salir", "Al dejar la zona", "", 1]];
 const accion = { nombre: "", simulacion: true, campos: {}, alturas: {} };
 try {
-  const d = JSON.parse(localStorage.getItem("deriva-accion")) ?? {};
+  const d = ajustes.leer("deriva-accion", {});
   for (const [k, , , fijo] of CAMPOS_ACCION) if (fijo && typeof d[k] === "string") accion.campos[k] = d[k];
 } catch { /* sin almacén: se escriben otra vez */ }
 /** La ola y la visibilidad del plan, para que «Mar y visibilidad» no salga vacío. */
@@ -72,7 +72,7 @@ function hojasAccion() {
   for (const u of aereas) campo(`Altura de búsqueda de ${u.nombre}`, accion.alturas[u.nombre], `el cálculo usa ${cifra(u.altura_m)} m`, v => { accion.alturas[u.nombre] = v; }, 60);
   for (const [k, texto, pista, fijo] of CAMPOS_ACCION) campo(texto, accion.campos[k], k === "mar" ? marDelPlan() : pista, v => {
     accion.campos[k] = v;
-    if (fijo) try { localStorage.setItem("deriva-accion", JSON.stringify(Object.fromEntries(CAMPOS_ACCION.filter(c => c[3]).map(([c]) => [c, accion.campos[c] ?? ""])))); } catch { /* solo esta sesión */ }
+    if (fijo) ajustes.guardar("deriva-accion", Object.fromEntries(CAMPOS_ACCION.filter(c => c[3]).map(([c]) => [c, accion.campos[c] ?? ""])));
   });
   contar(); caja.append(botonAccion("SAR Action completo (PDF)"), l, f, d);
   return caja;

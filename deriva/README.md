@@ -85,7 +85,7 @@ posición del caso.
   los encierra a todos. AROME y ARPEGE son de la misma casa: que coincidan prueba menos que si fueran independientes.
 - **Semáforo**: datos para el sitio y la hora, acuerdo con las demás fuentes, antigüedad de la pasada y malla gruesa
   junto a la costa. La experiencia del usuario sube o baja la luz, cambia el peso (2, 1, 0,5 o 0) y decide cuál
-  manda; se guarda solo en ese navegador. En la corriente, el color es acierto medido con boyas (fallar 0,3 nudos o menos):
+  manda; se recuerda en el ordenador. En la corriente, el color es acierto medido con boyas (fallar 0,3 nudos o menos):
   60 % o más, buena; de 40 a 59 %, regular; menos, mala. Sale del desvío respecto al radar en 24 h o, sin radar, de lo que
   difieren SOCIB y SMOC: sin radar, no pasan del 50 % ni llegan a verde; MEDSEA llega al 62 %. En el viento, acertar es fallar 5 nudos
   o menos: sale de lo que difieren los modelos y de lo que falla cada uno en la boya próxima.
@@ -147,7 +147,7 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 - **Los tres dátums**: izquierda y derecha, mirando a sotavento, y centro, el punto medio. Se ven con su ruta en el mapa y en 3D y se
   mueven con la barra de tiempo. Con varios modelos, abatimientos u horas posibles, cada lado es la media ponderada de sus derivas;
   el área sigue encerrando todas, no solo la media.
-- **Lista de unidades** editable en pantalla; se guarda solo en ese navegador. Los datos provisionales van marcados.
+- **Lista de unidades** editable en pantalla; se guarda en el ordenador, en `~/GARBI/ajustes.json` (`web/ajustes.py`), junto con los ajustes de visualización. Los datos provisionales van marcados.
   Los valores iniciales de la salvamar de 21 m, la guardamar y el AW139 parten de lo publicado por Salvamento Marítimo.
 - **Llegada**: alistamiento más tránsito. Los barcos rodean la costa por una malla de 0,01°. Es una estimación,
   no una derrota: no conoce sondas ni tráfico.
@@ -201,7 +201,7 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 - **SAR Action**: cada unidad tiene su **Plan de acción (PDF)** y abajo está el completo, con la hoja general. Canales, coordinador,
   alturas e instrucciones se escriben en **Datos para las hojas**; lo vacío sale como «Por rellenar». Sale marcado como SIMULACIÓN
   mientras no se quite la marca. Viento, corriente y deriva del centro van a las horas de cada unidad. Los textos fijos (coordinador de la
-  misión, partes, hallazgo, al salir) se recuerdan en el navegador; los del caso se borran al calcular otro.
+  misión, partes, hallazgo, al salir) se recuerdan en el ordenador; los del caso se borran al calcular otro.
   `DERIVA_EMBLEMA` admite la ruta de una imagen para la cabecera.
 
 El reparto no adelanta las franjas para seguir la deriva, ni tiene en cuenta la separación vertical entre aeronaves.

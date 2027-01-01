@@ -44,6 +44,10 @@ body.solo-mapa[data-modo=simulacion] #vista::after { content: "SIMULACIÓN"; bac
 .menu > summary::-webkit-details-marker { display: none; }
 .menu > summary::after { content: " ▾"; }
 #barra nav > button:hover:enabled, .menu > summary:hover, #barra nav > button[aria-pressed=true] { background: #ffffff26; }
+#salir { background: none; color: #fff; border: 1px solid #ffffff80; border-radius: 6px; padding: 6px 14px; min-height: 36px; font-weight: 400; }
+#salir:hover { background: #ffffff26; }
+#cerrado { border: 0; border-radius: 12px; padding: 24px 32px; text-align: center; } #cerrado h2 { margin: 0 0 6px; } #cerrado p { margin: 0; } #cerrado::backdrop { background: #1f2a6b; }
+#ocultas { font-size: 13px; }
 #barra :focus-visible { outline-color: #fff; }
 button:disabled { opacity: .5; cursor: default; }
 .menu { position: relative; margin: 0; padding: 0; border: 0; }

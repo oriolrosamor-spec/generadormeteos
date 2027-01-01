@@ -27,6 +27,39 @@ CASO = {"posicion": "38 30 N 5 30 E", "hora": "2026-12-30T08:00Z", "objetos": ["
         "corriente": [90, 0.3]}
 
 
+class Ajustes(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.f = Path(d.name) / "GARBI" / "ajustes.json"
+        p = mock.patch.dict("os.environ", {"GARBI_CARPETA": str(self.f.parent)})
+        p.start()
+        self.addCleanup(p.stop)
+        self.c = TestClient(app)
+
+    def test_se_recuerdan_entre_sesiones(self):
+        self.assertEqual(self.c.get("/api/ajustes").json(), {})
+        flota = [{"nombre": "Helimer", "velocidad_kt": 140}]
+        for clave, valor in (("deriva-unidades", flota), ("garbi-vista", {"opacidad": 35})):
+            self.assertEqual(self.c.put("/api/ajustes", json={"clave": clave, "valor": valor}).status_code, 200)
+        self.assertEqual(TestClient(app).get("/api/ajustes").json(), {"deriva-unidades": flota, "garbi-vista": {"opacidad": 35}})
+
+    def test_solo_ajustes_y_sin_estropearse(self):
+        self.assertEqual(self.c.put("/api/ajustes", json={"clave": "deriva-reportes", "valor": 1}).status_code, 422)
+        self.assertEqual(self.c.put("/api/ajustes", json={"clave": "garbi-vista", "valor": "x" * 600_000}).status_code, 422)
+        self.assertFalse(self.f.exists())
+        self.f.parent.mkdir()
+        self.f.write_text("{a medias")
+        self.assertEqual(self.c.get("/api/ajustes").json(), {})
+
+    def test_salir(self):
+        with mock.patch("deriva.web.ajustes.threading.Timer") as t:
+            self.assertEqual(self.c.post("/api/salir").status_code, 405)
+            self.assertFalse(t.called)
+            self.assertEqual(self.c.put("/api/salir").json(), {"cerrado": True})
+            self.assertTrue(t.return_value.start.called)
+
+
 class Posicion(unittest.TestCase):
     def test_formatos(self):
         for texto in ("39 10.0 N 002 20.0 E", "39 10 2 20", "39°10,0'N 002°20,0'E", "N 39 10 E 2 20", "N39°10' E2°20'",

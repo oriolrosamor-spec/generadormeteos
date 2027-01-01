@@ -18,6 +18,7 @@ from ..vigilancia import estado
 from .acciones import ruta as ruta_acciones
 from .hoja_deriva import ruta as ruta_deriva
 from .ais import ruta as ruta_ais
+from .ajustes import ruta as ruta_ajustes
 from .actualizar import ruta as ruta_actualizar
 from .claude import ruta as ruta_claude
 from .calculo import TURNO, Entrada, resolver
@@ -126,6 +127,7 @@ def calcular_caso(entrada: Entrada):
 
 
 app.include_router(ruta)
+app.include_router(ruta_ajustes)
 app.include_router(ruta_actualizar)
 app.include_router(ruta_informes)
 app.include_router(ruta_acciones)

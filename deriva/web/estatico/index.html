@@ -29,6 +29,7 @@
   </nav>
   <b id="modo" hidden></b>
   <p id="ahora"></p>
+  <button type="button" id="salir" data-menu="salir" title="Cerrar GARBÍ">Salir</button>
   <input type="file" id="fichero-capa" accept=".shp,.shx,.dbf,.prj,.cpg,.zip,.kml,.kmz,.gpx" multiple hidden>
   <input type="file" id="fichero-ais" accept=".csv,.txt,.tsv,.json,.jsonl,.ndjson,.nmea,.log" hidden>
   <input type="file" id="fichero-caso" accept=".garbi" hidden>
@@ -57,7 +58,7 @@
 
 <section id="panel-unidades" class="panel" aria-label="Unidades" hidden>
   <h2>Unidades</h2>
-  <p>La lista se guarda en este navegador. Las que saldrán se marcan en el despliegue de cada caso.</p>
+  <p>La lista y sus parámetros se guardan en este ordenador. Las que saldrán se marcan en el despliegue de cada caso.</p>
 </section>
 
 <form id="caso" hidden autocomplete="off" novalidate>
@@ -253,6 +254,7 @@
     <div id="zonas"></div>
     <section id="unidades-sugeridas" class="propuesta" role="status" hidden></section>
     <div id="avisos"></div>
+    <p id="ocultas" role="status" hidden></p>
     <details id="supervivencia" hidden><summary></summary><div id="supervivencia-cuerpo"></div></details>
     <details id="ais" hidden><summary></summary>
       <div id="ais-ventana" class="ais-ventana" hidden>Llevaba en el agua entre <input id="ais-desde" inputmode="decimal" aria-label="Horas en el agua, como poco"> y <input id="ais-hasta" inputmode="decimal" aria-label="Horas en el agua, como mucho"> horas</div>
@@ -317,6 +319,8 @@
   </details>
   <p id="pie">Apoyo y formación, sin validar con casos reales. No sustituye a los procedimientos en vigor.</p>
 </aside>
+<dialog id="cerrado"><h2>GARBÍ cerrado</h2><p>Ajustes guardados. Ya se puede cerrar esta pestaña.</p></dialog>
+<script src="ajustes.js"></script>
 <script src="leaflet/leaflet.js"></script>
 <script src="siluetas.js"></script>
 <script src="monte.js"></script>

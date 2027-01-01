@@ -1,5 +1,5 @@
 "use strict";
-/* Unidades, despliegue y simulación en el tiempo. La lista de unidades se guarda solo en este navegador. */
+/* Unidades, despliegue y simulación en el tiempo. La lista de unidades se guarda en este ordenador. */
 const CLAVE = "deriva-unidades", CAMPOS = { base: ["Base", "t", 1], posicion: ["Posición de la base", "t", 1],
   velocidad_kt: ["Tránsito, kt"], busqueda_kt: ["Búsqueda, kt"], autonomia_h: ["Autonomía útil, h"], altura_m: ["Altura de vuelo u ojos, m"],
   alistamiento_min: ["Alistamiento, min"], horas: ["Horas en zona", "n", 0, "4"], barrido_mn: ["Ancho de barrido sin corregir, mn", "n", 1, "del manual, si es persona"],
@@ -7,21 +7,19 @@ const CLAVE = "deriva-unidades", CAMPOS = { base: ["Base", "t", 1], posicion: ["
 let flota = [], inicial = [], tipos = {}, plan = null, turnoLlegada = 0, andando = null;
 const capaPlan = L.layerGroup().addTo(mapa), capaMovil = L.layerGroup().addTo(mapa);
 const hora = iso => utc(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const guardar = () => { pintarBases(); try { localStorage.setItem(CLAVE, JSON.stringify(flota.map(({ eta, entrada, ...u }) => u))); } catch { /* sin almacén, vale para esta sesión */ } };
+const guardar = () => { pintarBases(); ajustes.guardar(CLAVE, flota.map(({ eta, entrada, ...u }) => u)); };
 const planError = t => { $("#plan-error").textContent = t || ""; $("#plan-error").hidden = !t; };
 
 const listas = fetch("api/unidades").then(r => r.json()).then(d => {
   tipos = d.tipos; inicial = d.flota;
-  let mia = null;
-  try { mia = JSON.parse(localStorage.getItem(CLAVE)); } catch { /* lista estropeada: la inicial */ }
+  const mia = ajustes.leer(CLAVE);
   flota = Array.isArray(mia) ? mia : structuredClone(inicial);
   // Las que GARBÍ trae nuevas se suman a la lista guardada una sola vez: si alguien las quita, no vuelven.
-  let vistas = null;
-  try { vistas = JSON.parse(localStorage.getItem(CLAVE + "-vistas")); } catch { /* como si no hubiera */ }
+  let vistas = ajustes.leer(CLAVE + "-vistas");
   vistas ??= inicial.map(u => u.nombre).filter(n => !n.startsWith("SASEMAR 10"));
   const nuevas = inicial.filter(u => !vistas.includes(u.nombre) && !flota.some(x => x.nombre === u.nombre));
   if (nuevas.length) { flota.push(...structuredClone(nuevas)); guardar(); }
-  try { localStorage.setItem(CLAVE + "-vistas", JSON.stringify([...new Set([...vistas, ...inicial.map(u => u.nombre)])])); } catch { /* sin almacén */ }
+  ajustes.guardar(CLAVE + "-vistas", [...new Set([...vistas, ...inicial.map(u => u.nombre)])]);
   pintarFlota();
 }).catch(() => planError("No se ha podido leer la lista de unidades."));
 

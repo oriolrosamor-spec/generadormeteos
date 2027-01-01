@@ -12,8 +12,8 @@ const DEL_MAR = {
   radares: { texto: "Radares de corriente", fuentes: ["radar", "radar_ebro"], si: false },
   boyas: { texto: "Boyas", fuentes: ["boyas", "boyas_puertos"], si: true } };
 const DEL_CASO = ["viento", "corriente"];  // con un caso calculado mandan los suyos, que son de otra hora
-const encendidas = { ...Object.fromEntries(Object.entries(DEL_MAR).map(([k, c]) => [k, c.si])), marino: true, fondo: "carta", bases: true, sar_es: false, sar_dz: false, ...leerGuardado(PREFERENCIAS, {}) };
-const recordar = () => { try { localStorage.setItem(PREFERENCIAS, JSON.stringify(encendidas)); } catch { /* solo esta sesión */ } };
+const encendidas = { ...Object.fromEntries(Object.entries(DEL_MAR).map(([k, c]) => [k, c.si])), marino: true, fondo: "carta", bases: true, sar_es: false, sar_dz: false, ...ajustes.leer(PREFERENCIAS, {}) };
+const recordar = () => ajustes.guardar(PREFERENCIAS, encendidas);
 const PALABRA = { buena: "Al día", regular: "Con retraso", mala: "Sin datos" };
 
 /** Una casilla con su nota debajo; devuelve lo que hace falta para cambiarla después. */
@@ -215,9 +215,8 @@ function verPanel(cual) {
   ponerAncho(anchoMenu);   // pedir un panel lo enseña, aunque el menú estuviera escondido
   acomodar();
 }
-/* Ancho del menú: se recuerda en este navegador. Por debajo de 130 px se esconde. */
-let anchoMenu = null;
-try { anchoMenu = +localStorage.getItem("deriva-menu") || null; } catch { /* sin recuerdo */ }
+/* Ancho del menú: se recuerda, también si está escondido. Por debajo de 130 px se esconde. */
+let anchoMenu = +ajustes.leer("deriva-menu") || null;
 function ponerAncho(px) {
   const fuera = px != null && px < 130, b = $("#izquierda-boton");
   if (!fuera && px != null) anchoMenu = Math.round(Math.min(Math.max(px, 200), Math.max(200, Math.min(600, innerWidth * 0.5))));
@@ -226,7 +225,7 @@ function ponerAncho(px) {
   b.textContent = fuera ? "›" : "‹"; b.title = fuera ? "Mostrar el menú" : "Esconder el menú"; b.setAttribute("aria-label", b.title); b.setAttribute("aria-expanded", !fuera);
   mapa.invalidateSize();
 }
-const recordarAncho = () => { try { anchoMenu ? localStorage.setItem("deriva-menu", anchoMenu) : localStorage.removeItem("deriva-menu"); } catch { /* solo esta sesión */ } };
+const recordarAncho = () => { ajustes.guardar("deriva-menu", anchoMenu); recordarVista({ menuFuera: document.body.classList.contains("sin-izquierda") }); };
 const anchoAhora = () => document.body.classList.contains("sin-izquierda") ? 0 : $("main").getBoundingClientRect().left;
 $("#tirador").addEventListener("pointerdown", e => {
   if (e.button) return;
@@ -239,7 +238,7 @@ $("#tirador").addEventListener("keydown", e => {
   const d = { ArrowLeft: -20, ArrowRight: 20 }[e.key]; if (!d) return;
   e.preventDefault(); const a = anchoAhora(); ponerAncho(d > 0 && !a ? 200 : d < 0 && a <= 200 ? 0 : a + d); recordarAncho();
 });
-$("#izquierda-boton").onclick = () => ponerAncho(anchoAhora() ? 0 : anchoMenu);
+$("#izquierda-boton").onclick = () => { ponerAncho(anchoAhora() ? 0 : anchoMenu); recordarAncho(); };
 
 /* Solo el mapa. Si el navegador no deja la pantalla completa, al menos ocupa toda la ventana. */
 function soloMapa(si) {
@@ -272,6 +271,13 @@ function menusCaso() {
 function casillasCaso() {
   for (const k of DEL_CASO) DEL_MAR[k].fila.control.checked = resultado ? visibles.has(k) : encendidas[k];
   for (const i of document.querySelectorAll("#capas [data-capa]")) i.checked = visibles.has(i.dataset.capa);
+  pintarOcultas();
+}
+/** Una zona apagada en otra sesión no puede pasar por una zona que no existe. */
+function pintarOcultas() {
+  const p = $("#ocultas"), no = resultado ? Object.keys(CAPAS).filter(c => !visibles.has(c) && $(`#capas [data-capa=${c}]`)).map(c => CAPAS[c]) : [];
+  if (resultado && !opacidad && visibles.has("celdas")) no.unshift("Tinte del área de probabilidades");
+  p.hidden = !no.length; p.textContent = no.length ? `Sin mostrar en el mapa: ${no.join(", ")}.` : "";
 }
 function hayResultado() {
   for (const k of DEL_CASO) DEL_MAR[k].grupo.clearLayers();
@@ -371,7 +377,14 @@ const MENU = {
     informesAbiertos = !informesAbiertos; derechaCerrada = !informesAbiertos && !resultado; $("#diario").open = informesAbiertos; acomodar();
     informesAbiertos ? $("#diario").scrollIntoView({ block: "start" }) : $("#resultado").scrollTo(0, 0);
   },
-  ajustes() { verPanel("caso"); elige("manual"); const d = $("#parametros"); d.open = true; d.scrollIntoView({ block: "start" }); } };
+  ajustes() { verPanel("caso"); elige("manual"); const d = $("#parametros"); d.open = true; d.scrollIntoView({ block: "start" }); },
+  async salir() {
+    if (!(guardado || !resultado ? confirm("¿Cerrar GARBÍ?") : confirm("El caso que tienes en pantalla no está guardado. ¿Cerrar GARBÍ y perderlo?"))) return;
+    await ajustes.todo();
+    try { if (!(await fetch("api/salir", { method: "PUT" })).ok) throw 0; } catch { return alert("No se ha podido cerrar. Ciérralo con Ctrl+C en la ventana desde la que se abrió."); }
+    guardado = true; $("#cerrado").showModal(); window.close();   // el navegador solo deja cerrar las pestañas que abrió él
+  } };
+$("#cerrado").addEventListener("cancel", e => e.preventDefault());
 // Si se pliega o se abre pulsando su título, el botón de arriba lo sabe.
 $("#diario").addEventListener("toggle", () => { if (informesAbiertos !== $("#diario").open) { informesAbiertos = $("#diario").open; acomodar(); } });
 $("#derecha-boton").onclick = () => { derechaCerrada = !derechaCerrada; acomodar(); };
@@ -389,5 +402,15 @@ const reloj = () => {
 };
 reloj(); setInterval(reloj, 5000);
 { const g = leerGuardado(MIAS, []); anadirMias(Array.isArray(g) ? g : []); }
-verPanel("capas"); refrescar(); setInterval(refrescar, 15 * 60 * 1000);
+// Cómo estaba la pantalla la última vez. Con un caso abierto el encuadre no se guarda: diría dónde es.
+for (const d of document.querySelectorAll("#panel-capas details[id]")) {
+  d.open = vista.pliegues[d.id] ?? d.open;
+  d.addEventListener("toggle", () => { if (vista.pliegues[d.id] !== d.open) recordarVista({ pliegues: { ...vista.pliegues, [d.id]: d.open } }); });
+}
+$("#ritmo").value = vista.ritmo; $("#ritmo").addEventListener("change", e => recordarVista({ ritmo: e.target.value }));
+const escondido = vista.menuFuera;
+verPanel("capas"); if (escondido) ponerAncho(0);
+if (vista.mapa) mapa.setView(vista.mapa.slice(0, 2), vista.mapa[2], { animate: false });
+mapa.on("moveend", () => { if (!modo && !resultado) { const c = mapa.getCenter(); recordarVista({ mapa: [+c.lat.toFixed(3), +c.lng.toFixed(3), mapa.getZoom()] }); } });
+refrescar(); setInterval(refrescar, 15 * 60 * 1000);
 pintarEstado(); setInterval(pintarEstado, 15 * 60 * 1000);

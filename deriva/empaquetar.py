@@ -18,7 +18,7 @@ ARRANQUE = r'''#!/usr/bin/env python3
 
 La primera vez monta lo que necesita en la carpeta GARBI de tu usuario (unos minutos, con internet). Luego abre el navegador.
 En un Mac deja GARBI en el Escritorio: a partir de ahi, doble clic.
-Para salir, Ctrl+C. Para quitarlo del todo, borra esa carpeta y el icono: no toca nada mas del ordenador.
+Para salir, el boton Salir o Ctrl+C. Para quitarlo del todo, borra esa carpeta y el icono: no toca nada mas del ordenador.
 Herramienta de apoyo y formacion, sin validar con casos reales. No sustituye a los procedimientos en vigor.
 """
 import base64, glob, io, os, plistlib, shlex, shutil, socket, subprocess, sys, time, urllib.request, webbrowser, zipfile
@@ -169,9 +169,10 @@ def main():
             time.sleep(1)
         else:
             sys.exit("GARBI tarda demasiado en arrancar.")
-        print("\nGARBI esta en", url, "\nDeja esta ventana abierta. Para salir, Ctrl+C.\nSi algo falla, manda este fichero:", apuntes, flush=True)
+        print("\nGARBI esta en", url, "\nDeja esta ventana abierta. Para salir, el boton Salir.\nSi algo falla, manda este fichero:", apuntes, flush=True)
         navegador(url)
         motor.wait()
+        print("\nGARBI cerrado. Ya puedes cerrar esta ventana.")
     except KeyboardInterrupt:
         print("\nGARBI cerrado.")
     finally:
