@@ -43,6 +43,13 @@ class Ruta(BaseModel):
         return Travesia(tramo(self.origen), tuple(map(tramo, self.destino)), dos([a_utc(t) for t in self.salida]), dos(self.nudos), a_utc(self.tope), self.gobierno, self.desvio)
 
 
+def _viaje(ruta, t):
+    """Lo que cuenta el informe: con los nombres que se escribieron."""
+    de = lambda sitios: " – ".join(dict.fromkeys(sitios))
+    return {"salida": [x.isoformat() + "Z" for x in t.salida], "nudos": t.nudos, "origen": de(ruta.origen)[:200], "destino": " o ".join(ruta.nombres or map(de, ruta.destino))[:300],
+            "destinos": [[round(x, 4) for x in t.medio(d)] for d in t.destino][:10]}
+
+
 class Baliza(BaseModel):
     """Alerta de una radiobaliza. `error95_mn`: el radio que contiene el 95 %, como lo dan los mensajes; si falta, uno de partida."""
     model_config = ConfigDict(extra="forbid")
@@ -171,7 +178,7 @@ def resolver(entrada, pasadas=(), mas=()):
             "mar": h.mar and {"prioritaria": _zona("Prioritaria", "prioritaria", h.mar[0]), "amplia": _zona("Amplia", "amplia", h.mar[1]), "relieve": _relieve(h.mar[2])},
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return caso, r, {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(),
-            "travesia": caso.travesia and {"origen": caso.travesia.origen, "destino": caso.travesia.destino, "traza": r.traza and [[[round(la, 4), round(lo, 4)] for la, lo in t] for t, _ in r.traza]}, "parametros": parametros,
+            "travesia": caso.travesia and {"viaje": _viaje(entrada.travesia, caso.travesia), "origen": caso.travesia.origen, "destino": caso.travesia.destino, "traza": r.traza and [[[round(la, 4), round(lo, 4)] for la, lo in t] for t, _ in r.traza]}, "parametros": parametros,
             "nube_atras": _nube_atras(r.nube) if caso.ajustes.hacia_atras else None,
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),

@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..hoja_deriva import Aceptada, Deriva, Paso, Trafico, informe_deriva
+from ..hoja_deriva import Aceptada, Deriva, Paso, Trafico, Viaje, informe_deriva
 from .acciones import Parte, Punto, Texto, nombre_objeto
 from .informes import _ahora
 from .plan import _utc
@@ -18,6 +18,7 @@ class Recuadro(BaseModel):
     lat: float
     lon: float
     area: float
+    poc: Parte | None = None
     vertices: list[Punto] = Field(min_length=3, max_length=20)
 
     def tupla(self):
@@ -54,7 +55,8 @@ class Hora(BaseModel):
 
     def paso(self):
         return Paso(self.horas, _utc(self.instante), self.costa, self.viento, self.corriente, self.prioritaria and self.prioritaria.tupla(),
-                    self.amplia and self.amplia.tupla(), self.relieve and self.relieve.model_dump(), tuple(self.puntos))
+                    self.amplia and self.amplia.tupla(), self.relieve and self.relieve.model_dump(), tuple(self.puntos),
+                    tuple(x if (x := z and z.poc) is not None else y for z, y in ((self.prioritaria, 0.5), (self.amplia, 0.9))))
 
 
 class Tarea(BaseModel):
@@ -108,6 +110,17 @@ class Ais(BaseModel):
         return Trafico(self.ventana, self.total, self.inventado, tuple((b.id, b.nombre, b.tipo, _utc(b.instante), b.hace_h, b.lat, b.lon, b.nivel, b.relativa, b.hueco) for b in self.barcos), tuple(self.avisos))
 
 
+class Salida(BaseModel):
+    salida: tuple[datetime, datetime]
+    nudos: tuple[float, float]
+    origen: str = Field(max_length=200)
+    destino: str = Field(max_length=300)
+    destinos: list[Punto] = Field(min_length=1, max_length=10)
+
+    def viaje(self):
+        return Viaje(tuple(map(_utc, self.salida)), self.nudos, self.origen, self.destino, tuple(self.destinos))
+
+
 class Informe(BaseModel):
     caso: str = Field(max_length=60)
     objetos: list[str] = Field(min_length=1, max_length=20)
@@ -122,10 +135,11 @@ class Informe(BaseModel):
     simulacion: bool = True
     busqueda: Busqueda | None = None
     ais: Ais | None = None
+    viaje: Salida | None = None
 
 
 @ruta.post("/api/deriva")
 def deriva(p: Informe):
     d = Deriva(p.caso, nombre_objeto(p.objetos), p.atras, p.lkp, _utc(p.inicio), _utc(p.ultima), tuple(h.paso() for h in p.horizontes),
-               p.fuentes, tuple(p.avisos), p.simulacion, p.hasta, p.busqueda and p.busqueda.aceptado(), p.ais and p.ais.trafico())
+               p.fuentes, tuple(p.avisos), p.simulacion, p.hasta, p.busqueda and p.busqueda.aceptado(), p.ais and p.ais.trafico(), p.viaje and p.viaje.viaje())
     return Response(informe_deriva(d, _ahora()), media_type="application/pdf")
