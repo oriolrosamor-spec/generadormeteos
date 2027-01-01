@@ -227,14 +227,29 @@ function leerCaso() {
 const NOTAS = { fiable: "Fiable", normal: "Sin opinión", dudosa: "Dudosa", no_usar: "No usar" };
 const LUZ = { buena: "●", regular: "▲", mala: "■" };
 const luzDe = l => nodo("b", `${LUZ[l]} ${l[0].toUpperCase()}${l.slice(1)}`, "luz " + l);
+/* LED del título: lo peor entre lo que ha llegado y, con un caso calculado, la calidad de lo que ha usado. */
+const LED = { negro: "sin datos recibidos", rojo: "faltan datos esenciales", naranja: "datos limitados", amarillo: "disponibilidad o calidad parcial", verde: "datos al día" };
+const COLORES_LED = Object.keys(LED);
+let recibido = { led: "negro", texto: "Comprobando" };
+function pintarLed() {
+  const peores = ["viento", "corriente"].flatMap(m => {
+    const usadas = (resultado?.calidad ?? []).filter(f => f.magnitud === m && f.usada).map(f => f.luz);
+    return !usadas.length || usadas.includes("buena") ? [] : [{ magnitud: m, led: usadas.includes("regular") ? "amarillo" : "naranja" }];
+  });
+  const led = COLORES_LED[Math.min(COLORES_LED.indexOf(recibido.led), ...peores.map(x => COLORES_LED.indexOf(x.led)))];
+  const texto = [recibido.texto, ...peores.map(x => `Calidad ${x.led === "naranja" ? "baja" : "media"} de ${x.magnitud === "viento" ? "el viento" : "la corriente"} en este caso`.replace("de el", "del"))].filter(Boolean).join(". ");
+  const b = $("#led"); b.dataset.led = led; b.title = `Estado de los datos: ${LED[led]}${texto ? `. ${texto}` : ""}`; b.setAttribute("aria-label", b.title);
+  const punto = nodo("i", null, "led"); punto.dataset.led = led;
+  $("#estado-resumen").replaceChildren(punto, nodo("b", LED[led][0].toUpperCase() + LED[led].slice(1)), ...(texto ? [nodo("small", texto)] : []));
+}
+$("#led").onclick = () => { verPanel("capas"); $("#pliegue-mar").open = true; $("#estado-datos").scrollIntoView({ block: "start" }); };
 async function pintarEstado() {
-  const cabeza = $("#estado-resumen");
   try {
     const r = await fetch("/api/estado");
     if (!r.ok) throw new Error(r.status);
-    const { fuentes, faltan } = await r.json(), tarde = fuentes.filter(f => f.luz !== "buena").length;
-    cabeza.replaceChildren(luzDe(faltan.length ? "mala" : tarde ? "regular" : "buena"),
-      faltan.length ? ` Sin datos de ${faltan.join(" ni de ")}: ponlos a mano` : tarde ? ` Datos disponibles; ${tarde} de ${fuentes.length} fuentes con retraso o sin respuesta` : " Todos los datos al día");
+    const { fuentes, faltan, led } = await r.json(), tarde = fuentes.filter(f => f.luz !== "buena").length;
+    recibido = { led, texto: [faltan.length ? `Sin datos de ${faltan.join(" ni de ")}: introducir manualmente` : "", tarde ? `${tarde} de ${fuentes.length} fuentes con retraso o sin respuesta` : ""].filter(Boolean).join(". ") };
+    pintarLed();
     $("#estado-lista").replaceChildren(...fuentes.map(f => {
       const d = nodo("div", null, "fuente"), cab = nodo("p");
       cab.append(luzDe(f.luz), ` ${f.magnitud} · ${f.nombre}`);
@@ -242,7 +257,7 @@ async function pintarEstado() {
       return d;
     }));
     pintarLuces(fuentes);
-  } catch { cabeza.textContent = "Datos: no se ha podido comprobar su estado"; }
+  } catch { recibido = { led: "negro", texto: "No se ha podido comprobar el estado" }; pintarLed(); }
 }
 let experiencia = {};
 try {
@@ -250,7 +265,7 @@ try {
   experiencia = Object.fromEntries(guardada.filter(([, v]) => v in NOTAS));
 } catch { /* sin valoración guardada */ }
 function pintarCalidad() {
-  const { calidad, sugerencia } = resultado;
+  const { calidad, sugerencia } = resultado; pintarLed();
   $("#sugerencia").replaceChildren(...sugerencia.textos.map(t => nodo("p", t)));
   if (sugerencia.combinar && manual) {
     const b = nodo("button", "Combinar y recalcular"); b.type = "button";

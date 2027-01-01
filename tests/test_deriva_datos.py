@@ -600,7 +600,15 @@ class Vigilancia(unittest.TestCase):
         fuentes = tuple((k, m, n, lambda k=k: leer(k)) for k, m, n, _ in vigilancia.FUENTES)
         with mock.patch.object(vigilancia, "FUENTES", fuentes), mock.patch.dict(vigilancia._guardado, clear=True):
             e = vigilancia.estado()
+        self.led = e["led"]
         return {f["clave"]: f["luz"] for f in e["fuentes"]}, e["faltan"]
+
+    def test_led(self):
+        nada = OSError()
+        for led, r in (("verde", {}), ("amarillo", dict(smoc=nada, radar=200)), ("naranja", dict.fromkeys(("arome", "arpege", "ecmwf"), 17.5)), ("naranja", dict.fromkeys(("sapo", "sapo_copia", "ola_medsea", "mfwam"))),
+                       ("rojo", dict.fromkeys(("arome", "arpege", "ecmwf"), nada)), ("negro", dict.fromkeys((f[0] for f in vigilancia.FUENTES), nada))):
+            self.estado(**r)
+            self.assertEqual(self.led, led, r)
 
     def test_luces(self):
         luces, faltan = self.estado()

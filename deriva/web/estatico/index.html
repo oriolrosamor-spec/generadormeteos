@@ -10,7 +10,7 @@
 </head>
 <body class="en-inicio sin-derecha">
 <header id="barra">
-  <h1><img src="garbi_logo_blanco.svg" alt="GARBÍ"></h1>
+  <h1><img src="garbi_logo_blanco.svg" alt="GARBÍ"><button type="button" id="led" data-led="negro" aria-label="Estado de los datos: comprobando" title="Estado de los datos: comprobando"></button></h1>
   <nav aria-label="Menú">
     <details class="menu"><summary>Archivo</summary><div>
       <button type="button" data-menu="nuevo">Nuevo caso</button>
@@ -39,14 +39,13 @@
   <details class="pliegue" id="pliegue-mar"><summary>Datos oceanográficos</summary>
   <div id="capas-mar"></div>
   <small id="capas-mar-nota" hidden>Con un caso calculado, son el viento y la corriente de su hora. Se quitan y se ponen aquí.</small>
-  </details>
-  <details id="estado-datos" class="pliegue">
-    <summary id="estado-resumen">Datos: comprobando…</summary>
-    <div id="estado-lista"></div>
+  <h4 id="estado-datos">Calidad y fuentes</h4>
+  <p id="estado-resumen">Comprobando…</p>
+  <div id="estado-lista"></div>
   </details>
   <details class="pliegue" id="pliegue-carta"><summary>Carta <small id="fondo-cual"></small></summary>
   <div id="capas-carta"></div></details>
-  <details class="pliegue" id="pliegue-dibujos"><summary>Dibujos en la carta<small id="dibujos-cuantos"></small></summary>
+  <details class="pliegue" id="pliegue-dibujos"><summary>Herramientas<small id="dibujos-cuantos"></small></summary>
   <div id="capas-dibujos"></div></details>
   <details class="pliegue" id="pliegue-medios"><summary>Medios</summary>
   <div id="capas-medios"></div></details>
@@ -198,6 +197,8 @@
   <div id="vista">
     <div id="mapa" aria-label="Mapa"></div>
     <canvas id="monte" tabindex="0" role="img" aria-label="Probabilidad en tres dimensiones. Flechas para girar, más y menos para acercar." hidden></canvas>
+    <div id="tirador" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ancho del menú" title="Arrastrar para cambiar el ancho del menú"></div>
+    <button type="button" id="izquierda-boton" aria-label="Esconder el menú" title="Esconder el menú" aria-expanded="true">‹</button>
     <button type="button" id="derecha-boton" aria-controls="resultado" hidden></button>
     <div id="vistas" role="group" aria-label="Ir a">
       <button type="button" data-vista="general">Baleares</button><button type="button" data-vista="zona" data-pide="resultado">Zona</button><button type="button" data-vista="unidades" data-pide="unidades">Unidades</button>
@@ -208,6 +209,7 @@
     <p id="lectura" hidden></p>
     <button type="button" id="limpio" aria-pressed="false" aria-label="Limpiar el mapa" title="Limpiar el mapa" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20 20 4"/></svg></button>
     <button type="button" id="compas" aria-pressed="false" aria-label="Medir y dibujar en la carta" title="Medir y dibujar en la carta"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.500" r="2"/><path d="M11 6.300 5 21M13 6.300 19 21M7.500 15a9 9 0 0 0 9 0"/></svg></button>
+    <button type="button" id="pantalla" aria-pressed="false" aria-label="Solo el mapa, a pantalla completa" title="Solo el mapa, a pantalla completa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
     <div id="utiles" role="group" aria-label="Medir y dibujar" hidden>
       <div id="util-cuales"></div>
       <label data-campo-util="rumbo" hidden>Rumbo del barco, ° <input id="util-rumbo" inputmode="decimal" placeholder="045"></label>

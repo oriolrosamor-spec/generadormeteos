@@ -111,7 +111,7 @@ def leer_hipotesis(p: Hipotesis):
 def estado_de_los_datos():
     iso = lambda t: t and t.isoformat() + "Z"
     e = estado()
-    return {"mirado": iso(e["mirado"]), "faltan": e["faltan"],
+    return {"mirado": iso(e["mirado"]), "led": e["led"], "faltan": e["faltan"],
             "fuentes": [{**f, "ultima": iso(f["ultima"]), "hasta": iso(f["hasta"])} for f in e["fuentes"]]}
 
 

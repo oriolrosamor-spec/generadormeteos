@@ -212,8 +212,48 @@ function verPanel(cual) {
   (cual === "unidades" ? $("#panel-unidades") : $("#hueco-flota")).append($("#flota-caja"));
   for (const b of document.querySelectorAll("nav [data-panel]")) b.setAttribute("aria-pressed", b.dataset.panel === cual);
   $("#volver-caso").hidden = !modo;
+  ponerAncho(anchoMenu);   // pedir un panel lo enseña, aunque el menú estuviera escondido
   acomodar();
 }
+/* Ancho del menú: se recuerda en este navegador. Por debajo de 130 px se esconde. */
+let anchoMenu = null;
+try { anchoMenu = +localStorage.getItem("deriva-menu") || null; } catch { /* sin recuerdo */ }
+function ponerAncho(px) {
+  const fuera = px != null && px < 130, b = $("#izquierda-boton");
+  if (!fuera && px != null) anchoMenu = Math.round(Math.min(Math.max(px, 200), Math.max(200, Math.min(600, innerWidth * 0.5))));
+  document.body.classList.toggle("sin-izquierda", fuera);
+  if (anchoMenu) document.body.style.setProperty("--izq", anchoMenu + "px"); else document.body.style.removeProperty("--izq");
+  b.textContent = fuera ? "›" : "‹"; b.title = fuera ? "Mostrar el menú" : "Esconder el menú"; b.setAttribute("aria-label", b.title); b.setAttribute("aria-expanded", !fuera);
+  mapa.invalidateSize();
+}
+const recordarAncho = () => { try { anchoMenu ? localStorage.setItem("deriva-menu", anchoMenu) : localStorage.removeItem("deriva-menu"); } catch { /* solo esta sesión */ } };
+const anchoAhora = () => document.body.classList.contains("sin-izquierda") ? 0 : $("main").getBoundingClientRect().left;
+$("#tirador").addEventListener("pointerdown", e => {
+  if (e.button) return;
+  const t = e.currentTarget; t.setPointerCapture(e.pointerId); document.body.classList.add("arrastrando"); e.preventDefault();
+  const mueve = x => ponerAncho(x.clientX), fin = () => { t.removeEventListener("pointermove", mueve); document.body.classList.remove("arrastrando"); recordarAncho(); };
+  t.addEventListener("pointermove", mueve); t.addEventListener("lostpointercapture", fin, { once: true });
+});
+$("#tirador").addEventListener("dblclick", () => { anchoMenu = null; ponerAncho(null); recordarAncho(); });
+$("#tirador").addEventListener("keydown", e => {
+  const d = { ArrowLeft: -20, ArrowRight: 20 }[e.key]; if (!d) return;
+  e.preventDefault(); const a = anchoAhora(); ponerAncho(d > 0 && !a ? 200 : d < 0 && a <= 200 ? 0 : a + d); recordarAncho();
+});
+$("#izquierda-boton").onclick = () => ponerAncho(anchoAhora() ? 0 : anchoMenu);
+
+/* Solo el mapa. Si el navegador no deja la pantalla completa, al menos ocupa toda la ventana. */
+function soloMapa(si) {
+  document.body.classList.toggle("solo-mapa", si);
+  const b = $("#pantalla"); b.setAttribute("aria-pressed", si); b.title = si ? "Volver a la pantalla normal" : "Solo el mapa, a pantalla completa"; b.setAttribute("aria-label", b.title);
+  mapa.invalidateSize();
+}
+$("#pantalla").onclick = () => {
+  const si = !document.body.classList.contains("solo-mapa"); soloMapa(si);
+  if (si) document.documentElement.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen();
+};
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) soloMapa(false); mapa.invalidateSize(); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !document.fullscreenElement && document.body.classList.contains("solo-mapa")) soloMapa(false); });
+
 function acomodar() {
   document.body.classList.toggle("en-inicio", !modo);
   document.body.classList.toggle("sin-derecha", derechaCerrada || !(modo || informesAbiertos));
@@ -243,7 +283,7 @@ function hayResultado() {
 function limpiar() {
   numeroCaso++; version++; turnoSugerir++; $("#unidades-sugeridas").hidden = true; turnoPosicion++; turnoLlegada++; turnoAis++; abiertoAis = null; derechaCerrada = false;
   if (modo) ponerDibujos([]);   // los hechos antes de empezar el caso se quedan
-  abrirUtiles(false); parar(); plan = null; deriva = null; resultado = null; elegido = 0; guardado = true;
+  abrirUtiles(false); parar(); plan = null; deriva = null; resultado = null; elegido = 0; guardado = true; pintarLed();
   for (const c of [capa, capaFlujo, capaDeriva, capaCentro, capaDatums, capaCurvas, capaPlan, capaMovil, capaPropuesta, capaAis]) c.clearLayers();
   capaDeriva.activa = false; imagen = null; marca?.remove(); marca = null;
   form.reset(); elige("ia"); for (const m of form.querySelectorAll(".consejo")) m.remove();
