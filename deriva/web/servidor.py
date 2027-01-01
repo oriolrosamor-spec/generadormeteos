@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .. import hipotesis
+from .. import hipotesis, nomenclator
 from ..geo import leer_posicion, texto_posicion
 from ..objetos import NOMBRES, tabla
 from ..vigilancia import estado
@@ -99,6 +99,22 @@ def sitio(texto: str):
         return {"tramo": tramo, "destinos": hipotesis.destinos(texto)}
     nombre, lat, lon = hipotesis.situar(texto)
     return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon), "nombre": nombre}
+
+
+@app.get("/api/nomenclator")
+def nombres(texto: str):
+    return nomenclator.buscar(texto[:60])
+
+
+@app.get("/api/nomenclator/mapa")
+def nombres_mapa(sur: float, norte: float, oeste: float, este: float, tipos: str = ""):
+    return nomenclator.en(sur, norte, oeste, este, set(tipos.split(",")) & set(nomenclator.TIPOS))
+
+
+@app.get("/api/nomenclator/cerca")
+def nombre_cerca(lat: float, lon: float):
+    x = nomenclator.cercano(lat, lon)
+    return x and {**x[0], "millas": x[1]}
 
 
 class Hipotesis(BaseModel):

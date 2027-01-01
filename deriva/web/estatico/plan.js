@@ -2,7 +2,7 @@
 /* Unidades, despliegue y simulación en el tiempo. La lista de unidades se guarda en este ordenador. */
 const CLAVE = "deriva-unidades", CAMPOS = { base: ["Base", "t", 1], posicion: ["Posición de la base", "t", 1],
   velocidad_kt: ["Tránsito, kt"], busqueda_kt: ["Búsqueda, kt"], autonomia_h: ["Autonomía útil, h"], altura_m: ["Altura de vuelo u ojos, m"],
-  alistamiento_min: ["Alistamiento, min"], horas: ["Horas en zona", "n", 0, "4"], barrido_mn: ["Ancho de barrido sin corregir, mn", "n", 1, "del manual, si es persona"],
+  alistamiento_min: ["Alistamiento, min"], alcance_mn: ["Alcance desde la base, mn", "n", 0, "sin límite"], horas: ["Horas en zona", "n", 0, "4"], barrido_mn: ["Ancho de barrido sin corregir, mn", "n", 1, "del manual, si es persona"],
   entrada: ["Entrada en zona (UTC)", "h", 1] };
 let flota = [], inicial = [], tipos = {}, plan = null, turnoLlegada = 0, andando = null;
 const capaPlan = L.layerGroup().addTo(mapa), capaMovil = L.layerGroup().addTo(mapa);
@@ -31,7 +31,7 @@ function medio(u) {
     if (tipo === "h") { m[k] = u[k] ? u[k] + "Z" : null; continue; }
     const t = String(u[k] ?? "").trim().replace(",", ".");
     if (t && isNaN(+t)) throw Error(`${u.nombre}: ${nombre.toLowerCase()} no es un número`);
-    if (!t && k !== "horas" && k !== "barrido_mn") throw Error(`${u.nombre}: falta ${nombre.toLowerCase()}`);
+    if (!t && !["horas", "barrido_mn", "alcance_mn"].includes(k)) throw Error(`${u.nombre}: falta ${nombre.toLowerCase()}`);
     m[k] = t ? +t : null;
   }
   return m;
@@ -132,7 +132,7 @@ async function sugerirUnidades() {
   try {
     await listas;
     const van = flota.filter(u => u.operativa).map(medio);
-    const d = await pedir("sugerir", { unidades: van, aviso: $("#plan-aviso").value + "Z", objetos: r.objetos, respetar_sar: respuesta.respetar,
+    const d = await pedir("sugerir", { unidades: van, aviso: $("#plan-aviso").value + "Z", objetos: r.objetos, respetar_sar: respuesta.respetar, sin_tierra: respuesta.sinTierra,
       horizontes: hs.map(({ h }) => ({ zona: h.zonas[0], instante: h.instante, viento_kt: h.viento[1], relieve: h.relieve })) });
     if (turno !== turnoSugerir || r !== resultado) return;
     const abrir = boton("Elegir a mano", () => { $("#plan").open = true; $("#plan").scrollIntoView({ block: "start" }); });
@@ -189,7 +189,7 @@ $("#desplegar").onclick = async () => {
     const van = flota.filter(u => u.va && u.operativa);
     if (!van.length) throw Error("Marca al menos una unidad");
     const aviso = $("#plan-aviso").value + "Z", visibilidad = numeroDe("#plan-visibilidad", "Visibilidad");
-    const medios = van.map(medio), ajustes = { ola_m: olaPuesta(), visibilidad_mn: visibilidad, cobertura: numeroDe("#plan-cobertura", "Cobertura"), fatiga: +$("#plan-fatiga").value, respetar_sar: respuesta.respetar };
+    const medios = van.map(medio), ajustes = { ola_m: olaPuesta(), visibilidad_mn: visibilidad, cobertura: numeroDe("#plan-cobertura", "Cobertura"), fatiga: +$("#plan-fatiga").value, respetar_sar: respuesta.respetar, sin_tierra: respuesta.sinTierra };
     const d = await pedir("desplegar", { zona: z, unidades: medios, instante: h.instante, aviso, viento_kt: h.viento[1], ...ajustes,
       objetos: resultado.objetos, relieve: h.relieve, caso: resultado.caso });
     if (deEste !== elegido || deCaso !== resultado) return;
@@ -387,9 +387,9 @@ function mover() {
         L.polygon([aqui, ...arco], { color: "#8a6a00", weight: 1, fillColor: "#ffd23f", fillOpacity: 0.45, interactive: false }).addTo(capaMovil);
       }
     }
-    plan.donde.push({ nombre: u.nombre, aerea: u.aerea, lat: aqui[0], lon: aqui[1], rumbo, barrido: u.barrido, buscando: t >= u.t0 && t <= u.t1 });
+    plan.donde.push({ nombre: u.nombre, tipo: u.tipo, aerea: u.aerea, lat: aqui[0], lon: aqui[1], rumbo, barrido: u.barrido, buscando: t >= u.t0 && t <= u.t1 });
     const e = nodo("div", null, "medio");
-    e.innerHTML = plantaUnidad(u.tipo, rumbo * 180 / Math.PI, giroRotor(t) * 180 / Math.PI);
+    e.innerHTML = plantaUnidad(u, rumbo * 180 / Math.PI, giroRotor(t) * 180 / Math.PI);
     e.append(nodo("span", t >= u.t0 && t <= u.t1 ? `${u.nombre} · huella ${cifra(u.barrido, 2)} mn` : u.nombre));
     L.marker(aqui, { icon: L.divIcon({ html: e, className: "", iconSize: [64, 64] }), interactive: false, zIndexOffset: 1000 }).addTo(capaMovil);
   }

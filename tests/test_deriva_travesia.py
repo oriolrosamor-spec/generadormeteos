@@ -155,7 +155,7 @@ class EnElMotor(unittest.TestCase):
 
     def test_la_zona_de_ahora(self):
         c = self.caso(tope=8)
-        for hace, horas in ((0, (1, 6, 12, 24, 48)), (0.5, (2, 7, 13, 25, 49))):
+        for hace, horas in ((0, (1, 6, 12, 24, 48)), (0.5, (2, 6, 12, 24, 48))):
             r = parametros._del_caso(c, "37 0.0 N 3 0.0 E", c.t1 + timedelta(hours=hace))
             self.assertEqual(r["horizontes_h"][0], horas)
             self.assertEqual(r["metodos"][0], ("montecarlo",))

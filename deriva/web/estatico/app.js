@@ -651,7 +651,7 @@ function dibujarDeriva() {
   deriva.vista = r; contornos(r);
   if (sim.rastro) for (const [color, weight] of [["#fff", 3.5], ["#0b7a3e", 1.8]]) L.polyline(sim.rastro, { color, weight, interactive: false, pane: "caso" }).addTo(capaDeriva);
   for (const u of sim.van ?? []) {
-    const e = nodo("div", null, "medio"); e.innerHTML = plantaUnidad("buscado", u.rumbo * 180 / Math.PI, 0); e.append(nodo("span", u.nombre));
+    const e = nodo("div", null, "medio"); e.innerHTML = plantaUnidad({ tipo: "buscado", nombre: "" }, u.rumbo * 180 / Math.PI, 0); e.append(nodo("span", u.nombre));
     L.marker([u.lat, u.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [64, 64] }), interactive: false }).addTo(capaDeriva);
   }
   simbolos(); ponerCentro(deriva.t, sim); pintarExtras(deriva.t);

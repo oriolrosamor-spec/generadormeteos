@@ -16,6 +16,7 @@ from .tamano import optima
 from .unidades import _tierra, distancia, horizonte_mn, llegadas
 
 DE_NOCHE = "Parte de la búsqueda en horario nocturno"          # la pantalla lo busca en los avisos
+SOBRE_TIERRA = "Parte del área queda sobre tierra: sin hueco cercano solo de agua, ajustar manualmente"
 UTIL = 0.85              # el resto se va en giros y en investigar avistamientos
 HORAS_EN_ZONA = 4        # por defecto; editable
 OLA_DUDA_M = 0.12        # error mediano del modelo frente a las boyas: ver validacion/README.md
@@ -144,6 +145,14 @@ def _mirar_cielo(b):
         b.avisos.append(f"Techo de nubes a {c.techo_ft:.0f} ft ({c.techo_de}), por debajo de los {u.altura_m / 0.3048:.0f} ft de búsqueda")
 
 
+def solo_mar(dentro=None):
+    """Dónde se puede buscar sin pisar tierra, y además `dentro`, si lo hay."""
+    def donde(lat, lon):
+        mar = ~_tierra(np.ravel(lat), np.ravel(lon)).reshape(np.shape(lat))
+        return mar if dentro is None else mar & dentro(lat, lon)
+    return donde
+
+
 def poc_en(zona, relieve, dentro=None):
     """Probabilidad dentro de la zona según la densidad suavizada."""
     from scipy.ndimage import map_coordinates
@@ -183,13 +192,14 @@ def _deslumbra(altura, azimut, eje):
 
 
 def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_persona=True, pequeno=True,
-              cobertura=None, fatiga=1.0, ideal=None, ola=None, cielo=None, centro=None, fija=False, dentro=None):
+              cobertura=None, fatiga=1.0, ideal=None, ola=None, cielo=None, centro=None, fija=False, dentro=None, mar=False):
     """Reparte `zona` (del horizonte `instante`) entre los encargos. `aviso`: cuándo se moviliza, UTC.
 
     `cobertura`: con ella, el trozo central de la zona que dé el esfuerzo. Sin ella, y con mapa de probabilidad, el tamaño y el sitio que
     dan más POS, aunque se salga de `zona`, que entonces solo pone la hora y el eje (`tamano.optima`). `centro`: a dónde se navega.
     `fija`: la zona entera, tal cual, sin buscarle otro tamaño ni otro sitio: la cobertura es la que salga.
     `dentro`: función (lat, lon) -> dónde se puede buscar, por ejemplo la zona SAR de España; la zona cabe entera ahí. No mira el tránsito.
+    `mar`: sin buscar sobre tierra; si no cabe ninguna zona solo de agua, se busca igual y se avisa.
     `ola`: función (desde, hasta) -> altura media en metros, o None si no se sabe.
     `cielo`: función (desde, hasta) -> `visibilidad.Cielo`; sin ella no se corrige por visibilidad."""
     if cobertura is not None and not 0.1 <= cobertura <= 5:
@@ -214,6 +224,9 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
             b.aviso = "no hay paso por mar hasta la zona"
             continue
         b.ruta, b.millas, b.transito_h = viaje
+        if u.alcance_mn and volver[1] > u.alcance_mn:
+            b.aviso = f"zona a {volver[1]:.0f} mn de su base: alcance de {u.alcance_mn:.0f} mn"
+            continue
         b.en_curso, vuelta_h = e.posicion is not None, volver[2]
         b.vuelta = volver[0][::-1][1:] if b.en_curso else []
         b.llegada = (e.listo or aviso + timedelta(minutes=u.alistamiento_min)) + timedelta(hours=b.transito_h)
@@ -262,31 +275,45 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
     ideales = {id(b): b.factores[0] == 1 and fatiga == 1 if ideal is None else ideal for b in activas}
     if activas:
         mejor = None
-        if relieve and not fija and (cobertura is None or dentro is not None):
-            mejor = optima(relieve, zona.eje, sum(b.esfuerzo_mn2 for b in activas), all(ideales.values()), dentro, cobertura)
+        esfuerzo = sum(b.esfuerzo_mn2 for b in activas)
+        # Con la cobertura a mano va el trozo central; solo se busca otro sitio si ese pisa lo que no debe.
+        mar = mar and relieve is not None and not fija and (cobertura is None or not _cabe(_central(zona, esfuerzo, cobertura), solo_mar()))
+        if relieve and not fija and (cobertura is None or dentro is not None or mar):
+            mejor = optima(relieve, zona.eje, esfuerzo, all(ideales.values()), solo_mar(dentro), cobertura) if mar else None
+            if not mejor and (not mar or cobertura is None or dentro is not None):
+                mejor = optima(relieve, zona.eje, esfuerzo, all(ideales.values()), dentro, cobertura)
+            if mar and mejor and not _cabe(mejor, solo_mar(), 120, 0.01):
+                for b in activas:
+                    b.avisos.append(SOBRE_TIERRA)
             if not mejor and dentro is not None:
                 raise FueraDeLimite("A esta hora no queda probabilidad que buscar dentro de la zona SAR de España: coordinar con el MRCC vecino o desactivar «Respetar límites SAR»")
         if mejor and not centro and distancia([destino, (mejor.lat, mejor.lon)]) > 1:   # otra vez, con el viaje hasta donde se va a buscar
-            return desplegar(encargos, zona, instante, aviso, relieve, viento_kt, es_persona, pequeno, cobertura, fatiga, ideal, ola, cielo, (mejor.lat, mejor.lon), dentro=dentro)
+            return desplegar(encargos, zona, instante, aviso, relieve, viento_kt, es_persona, pequeno, cobertura, fatiga, ideal, ola, cielo, (mejor.lat, mejor.lon), dentro=dentro, mar=mar)
         _repartir(activas, *((mejor, None) if mejor else (zona, None if fija else cobertura or 1.0)))
     for b in activas:
         _rematar(b, relieve, ideales[id(b)])
     return busquedas
 
 
-def _cabe(zona, dentro, n=40):
+def _cabe(zona, dentro, n=40, salvo=0.0):
+    """Si está entera `dentro`, salvo esa parte: un islote más pequeño que la malla no cuenta; si lo cruza una traza, se avisa aparte."""
     l, t = (m.ravel() for m in np.meshgrid(np.linspace(-.5, .5, n), np.linspace(-.5, .5, n)))
-    return bool(dentro(*a_geo(*desgirar(l * zona.largo_mn, t * zona.ancho_mn, zona.eje), zona.lat, zona.lon)).all())
+    return bool(dentro(*a_geo(*desgirar(l * zona.largo_mn, t * zona.ancho_mn, zona.eje), zona.lat, zona.lon)).mean() >= 1 - salvo)
+
+
+def _central(zona, esfuerzo, cobertura):
+    escala = min(sqrt(esfuerzo / cobertura / zona.area_mn2), 1) if cobertura else 1
+    return Zona(zona.lat, zona.lon, zona.largo_mn * escala, zona.ancho_mn * escala, zona.eje)
 
 
 def _repartir(activas, zona, cobertura):
     """Un rectángulo central con la forma de la zona, o la zona entera sin `cobertura`, cortado en franjas según el esfuerzo de cada una."""
     total = sum(b.esfuerzo_mn2 for b in activas)
-    escala = min(sqrt(total / cobertura / zona.area_mn2), 1) if cobertura else 1
-    largo, ancho = zona.largo_mn * escala, zona.ancho_mn * escala
+    entera = _central(zona, total, cobertura)
+    largo, ancho = entera.largo_mn, entera.ancho_mn
     # Cada una, el lado que le pilla más cerca: así las derrotas no se cruzan.
     activas.sort(key=lambda b: float(girar(*a_plano(*b.ruta[0], zona.lat, zona.lon), zona.eje)[0]))
-    desde, entera = -largo / 2, Zona(zona.lat, zona.lon, largo, ancho, zona.eje)
+    desde = -largo / 2
     for b in activas:
         trozo = largo * b.esfuerzo_mn2 / total
         lat, lon = a_geo(*desgirar(desde + trozo / 2, 0, zona.eje), zona.lat, zona.lon)

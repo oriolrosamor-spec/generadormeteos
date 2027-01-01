@@ -97,6 +97,7 @@ class Peticion(BaseModel):
     ola_m: float | None = None
     visibilidad_mn: float | None = None
     respetar_sar: bool = False
+    sin_tierra: bool = True
     viento_kt: float = 0           # lo pone el cálculo nuevo
 
 

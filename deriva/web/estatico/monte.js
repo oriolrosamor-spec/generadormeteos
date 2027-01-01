@@ -311,7 +311,7 @@ function Monte(lienzo) {
         const a = avante + (u.porPopa ? 2.4 : 0), x = aqui.x + (a * s + e * c) * k, y = aqui.y + (a * c - e * s) * k, alto = z + h * k / ALTURA, fondo = x * Math.sin(giro) + y * Math.cos(giro);
         return [...punto(x, y, alto), fondo * Math.cos(alza) - alto * ALTURA * Math.sin(alza)];
       };
-      dibujarUnidad(g, u.aerea ? "heli" : "barco", ver, sim.giro);
+      dibujarUnidad(g, u, ver, sim.giro);
       const alto = ver(0, 0, u.aerea ? 4.6 : 2.6);
       rotulo(u.nombre, alto[0], alto[1] - 8);
     }

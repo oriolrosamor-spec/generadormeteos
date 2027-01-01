@@ -20,7 +20,7 @@ from .unidades import AEREAS, TIPOS, _tierra
 NAVY, TEAL, MORADO, ROJO = ("#1f2a6b", "#131a4c", "#e9ebf7"), ("#17636a", "#0a393f", "#e4f1f2"), ("#4b3a86", "#2a1f55", "#ece9f6"), ("#8e2c20", "#59160e", "#fbece8")
 NARANJA, MELOCOTON, LINEA, GRIS, HUECO = "#e8731a", "#ffb27a", "#c9cdd9", "#5b6273", "#fff0dc"
 TIPO = {"helicoptero": (ROJO, "Helicopter"), "avion": (ROJO, "Aircraft"), "salvamar": (TEAL, "Rescue craft"), "guardamar": (MORADO, "Patrol vessel"),
-        "remolcador": (MORADO, "Rescue vessel")}
+        "remolcador": (MORADO, "Rescue vessel"), "lancha": (TEAL, "Inshore rescue craft")}
 A4, MARGEN, BANDA = (595.28, 841.89), 45, 128
 ANCHO = A4[0] - 2 * MARGEN
 FALTA = "Por rellenar"
@@ -222,9 +222,11 @@ def _silueta(c, tipo, x, y, k):
         c.setLineWidth(0.5)
         c.drawPath(q, fill=1, stroke=1)
     if tipo == "helicoptero":
-        forma([(-1.2, -6), (-0.7, -20), (0.7, -20), (1.2, -6)], naranja)
+        forma([(-1.2, -6), (-0.7, -20), (0.7, -20), (1.2, -6)], blanco)
         forma([(-4.5, -17), (4.5, -17), (4, -19), (-4, -19)], blanco)
-        forma([(0, 11), (3.6, 9, 3.6, -3, 1.6, -7), (-1.6, -7), (-3.6, -3, -3.6, 9, 0, 11)], naranja)
+        forma([(0, 11), (3.6, 9, 3.6, -3, 1.6, -7), (-1.6, -7), (-3.6, -3, -3.6, 9, 0, 11)], blanco)
+        for y0, y1 in ((-0.5, 3.5), (-2.8, -1.6)):   # las franjas
+            forma([(-3.1, y0), (3.1, y0), (3.1, y1), (-3.1, y1)], naranja)
         forma([(0, 10), (2, 9, 2.4, 7, 2.4, 6), (-2.4, 6), (-2.4, 7, -2, 9, 0, 10)], HexColor("#1f2a6b"))
         c.setFillColor(Color(1, 1, 1, 0.12))
         c.circle(0, 1, 17, fill=1, stroke=0)
@@ -234,14 +236,17 @@ def _silueta(c, tipo, x, y, k):
             c.line(0, 1, 17 * np.cos(a), 1 + 17 * np.sin(a))
     elif tipo == "avion":
         forma([(-20, 1), (20, 1), (20, -2), (-20, -3)], blanco)
-        forma([(0, 15), (2.2, 12, 2, 4, 1, -14), (-1, -14), (-2, 4, -2.2, 12, 0, 15)], naranja)
+        forma([(0, 15), (2.2, 12, 2, 4, 1, -14), (-1, -14), (-2, 4, -2.2, 12, 0, 15)], blanco)
+        forma([(-1.7, -3), (1.7, -3), (1.5, -7), (-1.5, -7)], naranja)
+        for k in (-1, 1):
+            forma([(k * 15.5, 1), (k * 20, 1), (k * 20, -2.5), (k * 15.5, -2.3)], naranja)
         forma([(-7, -12), (7, -12), (7, -14.5), (-7, -14.5)], blanco)
     else:
-        largo = 14 if tipo == "salvamar" else 19
+        largo = {"salvamar": 14, "lancha": 11}.get(tipo, 19)
         forma([(0, largo), (6, largo * 0.45, 6, 0, 5.4, -largo), (-5.4, -largo), (-6, 0, -6, largo * 0.45, 0, largo)], naranja)
         forma([(-3.6, largo * 0.3), (3.6, largo * 0.3), (3.6, -largo * 0.35), (-3.6, -largo * 0.35)], blanco)
         forma([(-3, largo * 0.24), (3, largo * 0.24), (3, largo * 0.1), (-3, largo * 0.1)], HexColor("#1f2a6b"))
-        if tipo != "salvamar":
+        if largo == 19:
             forma([(-2.4, -largo * 0.55), (2.4, -largo * 0.55), (2.4, -largo * 0.8), (-2.4, -largo * 0.8)], HexColor("#1f2a6b"))
     c.restoreState()
 

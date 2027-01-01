@@ -125,7 +125,7 @@ class Servidor(unittest.TestCase):
 
     def test_desplegar(self):
         flota = self.web.get("/api/unidades").json()["flota"]
-        self.assertEqual(len(flota), 14)
+        self.assertEqual(len(flota), 19)
         self.assertEqual([u["nombre"] for u in flota if not u["operativa"]], ["SASEMAR 101 (CN-235)"])
         d = self.web.post("/api/calcular", json={**CASO, "posicion": "39 10 N 2 20 E", "ajustes": {"particulas": 300, "horizontes_h": [6]}}).json()
         h = d["horizontes"][0]

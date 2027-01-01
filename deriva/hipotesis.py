@@ -114,7 +114,10 @@ def costa(texto):
 
 
 def situar(texto):
-    """(nombre o None, lat, lon) de unas coordenadas o de un sitio de la costa de Baleares o de Argelia. ValueError si no se sabe cuál."""
+    """(nombre o None, lat, lon) de unas coordenadas o de un sitio de la costa española o de la argelina. ValueError si no se sabe cuál."""
+    if " · " in texto:   # elegido en el buscador: el nombre y su posición
+        nombre, sitio = texto.split(" · ", 1)
+        return nombre.strip(), *leer_posicion(sitio)
     if re.search(r"\d", texto):
         return None, *leer_posicion(texto)
     plano = " ".join(re.findall(r"[a-z0-9]+", llano(texto)))
@@ -122,6 +125,10 @@ def situar(texto):
     if not plano:
         raise ValueError("Escribe un sitio o unas coordenadas, o pulsa en el mapa")
     lugar = _argelia().get(plano) or buscar_lugar(texto)
+    if not lugar:       # el resto de la costa española
+        from .nomenclator import buscar
+        iguales = [x for x in buscar(texto) if clave(x["nombre"]) == clave(texto)]
+        lugar = [(x["nombre"], x["lat"], x["lon"]) for x in iguales if distancia([(x["lat"], x["lon"]), (iguales[0]["lat"], iguales[0]["lon"])]) > MISMO_SITIO_MN or x is iguales[0]] or None
     if not lugar and (parecido := get_close_matches(plano, _argelia(), 1, 0.75)):   # «Bourmedes», «Boumerdès»: cada cual lo transcribe a su manera
         lugar = _argelia()[parecido[0]]
     if isinstance(lugar, str):

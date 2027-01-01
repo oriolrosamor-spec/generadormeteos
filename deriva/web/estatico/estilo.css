@@ -99,7 +99,7 @@ button:disabled { opacity: .5; cursor: default; }
 .ola { width: 40px; line-height: 40px; text-align: center; font-weight: 700; font-size: 14px; color: #0f4a96; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .medido svg path:last-child { stroke: #7a1fa2; }
 .base { --hueco-icono: #fff; display: flex; height: 28px; align-items: center; color: #e87722; }
-.icono-unidad { display: block; flex: none; width: 40px; } .icono-unidad svg { display: block; width: 38px; height: 25px; overflow: visible; filter: drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff); }
+.icono-unidad { display: block; flex: none; width: 50px; } .icono-unidad svg { display: block; width: 48px; height: 25px; overflow: visible; filter: drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff); }
 .ficha-boya p { margin: 2px 0; }
 #resultado { border-left: 1px solid var(--linea); display: flex; flex-direction: column; }
 h1 { font-size: 20px; margin: 0 8px 0 0; line-height: 0; }
@@ -443,3 +443,13 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .clave { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; margin: 0 0 8px; } .clave i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; }
 #vecina textarea { width: 100%; min-height: 210px; font: 13px/1.45 ui-monospace, monospace; }
 @media print { #vecina .fila, #vecina select { display: none; } }
+
+/* Nomenclátor de la costa */
+.propuestas { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; margin-top: 2px; max-height: 260px; overflow-y: auto; background: var(--fondo); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 20px #0003; }
+.propuesta { padding: 7px 10px; cursor: pointer; line-height: 1.25; } .propuesta b { display: block; font-size: 14.5px; } .propuesta small { color: var(--tinta2); }
+.propuesta:hover, .propuesta[aria-selected=true] { background: var(--elegido); }
+#travesia .dos { position: relative; } #pliegue-lugares .campo { position: relative; } #pliegue-lugares { margin-left: 4px; }
+.tipos-lugar { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 6px 0 8px; font-size: 14px; } .tipos-lugar[hidden] { display: none; }
+.tipos-lugar label { display: flex; align-items: center; gap: 6px; } .tipos-lugar input { width: auto; flex: none; margin: 0; } .tipos-lugar i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.rotulo-lugar { background: none; border: 0; box-shadow: none; padding: 0; font-size: 12px; font-weight: 600; color: #1b2530; text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff; } .rotulo-lugar::before { display: none; }
+@media print { #pliegue-lugares { display: none; } }

@@ -1,6 +1,6 @@
 "use strict";
 /* Ajustes del mapa y de la respuesta: qué se ve del caso, qué hay en un punto, hasta dónde se busca, la propuesta para la zona SAR de al lado y las gráficas. */
-const respuesta = { respetar: false, vecina: false, ...ajustes.leer("garbi-respuesta", {}) };
+const respuesta = { sinTierra: true, respetar: false, vecina: false, ...ajustes.leer("garbi-respuesta", {}) };
 const capaExtras = L.layerGroup().addTo(mapa), capaVecina = L.layerGroup().addTo(mapa);
 
 /* ---------- Zonas SAR ---------- */
@@ -173,6 +173,8 @@ function abrirFicha({ lat, lng }) {
     e.append(b);
   }
   e.append(nodo("small", matchMedia("(pointer: coarse)").matches ? "Mantener pulsado: ajustes" : "Botón derecho: ajustes"));
+  const sitio = nodo("p"); e.append(sitio);
+  fetch(`api/nomenclator/cerca?lat=${lat}&lon=${lng}`).then(r => r.json()).then(x => { if (x?.nombre) { sitio.append("Lugar más próximo: ", nodo("b", `${x.nombre}, ${cifra(x.millas, 1)} mn`)); v.update(); } }).catch(() => {});
   v.setContent(e).openOn(mapa);
 }
 
@@ -210,16 +212,16 @@ function cerrarConToque() { const si = !ventana.hidden; cerrarAjustes(); return 
 /* ---------- Ajustes de la respuesta ---------- */
 /** Los que están puestos se leen en el panel: con la ventana cerrada no pueden actuar sin que se sepa. */
 function decirRespuesta() {
-  const v = id => $(id).value.trim(), t = [respuesta.respetar && "solo zona SAR de España", v("#plan-cobertura") && `cobertura ${v("#plan-cobertura")}`, $("#plan-fatiga").value !== "1" && "tripulación fatigada", v("#plan-visibilidad") && `visibilidad ${v("#plan-visibilidad")} mn`, v("#plan-ola") && `ola ${v("#plan-ola")} m`].filter(Boolean), p = $("#respuesta-puesta");
+  const v = id => $(id).value.trim(), t = [!respuesta.sinTierra && "también sobre tierra", respuesta.respetar && "solo zona SAR de España", v("#plan-cobertura") && `cobertura ${v("#plan-cobertura")}`, $("#plan-fatiga").value !== "1" && "tripulación fatigada", v("#plan-visibilidad") && `visibilidad ${v("#plan-visibilidad")} mn`, v("#plan-ola") && `ola ${v("#plan-ola")} m`].filter(Boolean), p = $("#respuesta-puesta");
   p.hidden = !t.length; p.textContent = `Ajustes de la respuesta: ${t.join(" · ")}`;
 }
 $("#ajustes-respuesta").addEventListener("input", decirRespuesta);
-const avisarRespuesta = () => { const n = $("#respuesta-nota"); n.hidden = !(plan && !!plan.ajustes?.respetar_sar !== respuesta.respetar); n.textContent = "Para aplicarlo a este despliegue: «Desplegar unidades»."; };
-for (const [id, k] of [["#respetar-sar", "respetar"], ["#con-vecina", "vecina"]]) {
+const avisarRespuesta = () => { const n = $("#respuesta-nota"); n.hidden = !(plan && (!!plan.ajustes?.respetar_sar !== respuesta.respetar || (plan.ajustes?.sin_tierra ?? true) !== respuesta.sinTierra)); n.textContent = "Para aplicarlo a este despliegue: «Desplegar unidades»."; };
+for (const [id, k] of [["#sin-tierra", "sinTierra"], ["#respetar-sar", "respetar"], ["#con-vecina", "vecina"]]) {
   $(id).checked = respuesta[k];
   $(id).onchange = e => {
     respuesta[k] = e.target.checked; ajustes.guardar("garbi-respuesta", respuesta);
-    if (e.target.checked) { LIMITES_SAR.sar_es.poner(true); if (k === "vecina") LIMITES_SAR.sar_dz.poner(true); }
+    if (e.target.checked && k !== "sinTierra") { LIMITES_SAR.sar_es.poner(true); if (k === "vecina") LIMITES_SAR.sar_dz.poner(true); }
     avisarRespuesta(); decirRespuesta(); if (!resultado) return;
     if (k === "vecina") pedirVecina(); else if (!plan) sugerirUnidades();
   };

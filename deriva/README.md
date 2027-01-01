@@ -43,6 +43,12 @@ Se abre en http://127.0.0.1:8600, solo desde ese ordenador, y el motor no guarda
 pide al IGN y las balizas a OpenSeaMap, así que esos servidores ven qué zona se mira, pero no el
 caso. OpenSeaMap es solo de referencia, no una carta oficial. Sin internet se calcula igual, sin fondo.
 
+- **Línea de tiempo**: se desliza de la última posición al último horizonte, con marcas en horas redondas; los puntos son las horas calculadas. El botón de
+  reproducir, mantenido pulsado (o con la flecha izquierda), va marcha atrás.
+- **Clic en el mapa** con zonas calculadas: probabilidad, viento, corriente y lugar más próximo de ese punto. Botón derecho o dedo pulsado: ajustes.
+- **Nomenclátor de la costa** (Capas, Carta): puertos, playas, calas, cabos, islas, faros y poblaciones de toda la costa española (22.255 nombres del NGBE del
+  IGN, `validacion/nomenclator.py`) y poblaciones de la argelina (GeoNames). Oculto de serie. También propone nombres al escribir la salida y la llegada.
+
 ## Viento y corriente automáticos
 
 El viento y SMOC salen del [archivo público de Open-Meteo](https://github.com/open-meteo/open-data) (CC BY 4.0), y WMOP del
@@ -137,7 +143,7 @@ lo que se deja vacío lo sigue eligiendo GARBÍ, y lo escrito lleva una luz: ver
 aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 
 - **Fuentes**: se combinan las corrientes; los vientos, solo si difieren de media más de 3,5 nudos.
-- **Horizontes**: si han pasado de 6 a 120 horas, el primero es ahora y los demás, +6, +12, +24 y +48 h desde ahora. Si no, los habituales.
+- **Horizontes**: si han pasado de 6 a 120 horas, el primero es ahora y los demás, en horas redondas (múltiplos de 6), unas 6, 12, 24 y 48 h después. Si no, los habituales.
 - **Método**: en una derrota, solo Monte Carlo. **Partículas**: 5.000 siempre; con 10.000, ni en una derrota sale una zona más estable (varía un 1,3 % en vez de un 1,5 %).
 - **Error de la posición**: el de la navegación o medio paso de la última cifra escrita, lo mayor («39 10 N» son 0,5 mn).
 - Los errores del viento y la corriente no cambian con la calidad del dato: ensanchar así la zona [no mejoró](validacion/README.md).
@@ -155,6 +161,10 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
   el área sigue encerrando todas, no solo la media.
 - **Lista de unidades** editable en pantalla; se guarda en el ordenador, en `~/GARBI/ajustes.json` (`web/ajustes.py`), junto con los ajustes de visualización. Los datos provisionales van marcados.
   Los valores iniciales de la salvamar de 21 m, la guardamar y el AW139 parten de lo publicado por Salvamento Marítimo.
+- **Medios de otros organismos**: lanchas de Cruz Roja (alcance de 15 mn desde su base, editable), el Cuco de la Guardia Civil (EC135) y el CN-235 del
+  801 Escuadrón. Base de las lanchas, velocidades, autonomías y alcance son provisionales y salen como «por revisar». Cada unidad se dibuja con su forma y su librea.
+- **Ajustes de la respuesta** (botón derecho en el mapa): «No buscar sobre tierra», marcado de serie; «Respetar límites SAR», para buscar solo en la zona de
+  España; propuesta para el MRCC vecino, que GARBÍ no envía. Si cerca no hay hueco solo de agua, se busca igual y se avisa. El tránsito no cuenta.
 - **Llegada**: alistamiento más tránsito. Los barcos rodean la costa por una malla de 0,01°. Es una estimación,
   no una derrota: no conoce sondas ni tráfico.
 - **Teoría** (Manual SAR II, cap. 4): `W = Wu·fw·ff·fv`, `Z = V·T·W` con T = 85 % del tiempo en zona, `C = W/S`,

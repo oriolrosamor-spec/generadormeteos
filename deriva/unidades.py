@@ -5,7 +5,7 @@ import numpy as np
 
 
 
-TIPOS = {"helicoptero": "Helicóptero", "avion": "Avión", "salvamar": "Salvamar", "guardamar": "Guardamar", "remolcador": "Remolcador"}
+TIPOS = {"helicoptero": "Helicóptero", "avion": "Avión", "salvamar": "Salvamar", "guardamar": "Guardamar", "remolcador": "Remolcador", "lancha": "Lancha"}
 AEREAS = {"helicoptero", "avion"}
 
 
@@ -22,6 +22,7 @@ class Unidad:
     altura_m: float             # de vuelo, o de los ojos del vigía sobre el agua
     alistamiento_min: float = 20
     operativa: bool = True
+    alcance_mn: float | None = None   # lo más lejos que va de su base; sin él, lo que dé la autonomía
     revisar: str = ""           # qué datos son provisionales
 
     def __post_init__(self):
@@ -31,6 +32,8 @@ class Unidad:
             raise ValueError(f"{self.nombre}: revisar la posición de la base")
         if not all(np.isfinite(v) and v > 0 for v in (self.velocidad_kt, self.busqueda_kt, self.autonomia_h, self.altura_m)):
             raise ValueError(f"{self.nombre}: velocidad, autonomía y altura tienen que ser mayores que cero")
+        if self.alcance_mn is not None and not self.alcance_mn > 0:
+            raise ValueError(f"{self.nombre}: el alcance tiene que ser mayor que cero, o ir vacío")
         if not 0 <= self.alistamiento_min < 1e5:
             raise ValueError(f"{self.nombre}: revisar el alistamiento")
 
@@ -53,6 +56,11 @@ def _avion(nombre, base, lat, lon, **mas):
     return Unidad(nombre, "avion", base, lat, lon, 210, 150, 7, 300, 30, **{"revisar": "todos los datos", **mas})
 
 
+
+def _lancha(nombre, base, lat, lon):
+    return Unidad(nombre, "lancha", base, lat, lon, 28, 15, 4, 2, 20, alcance_mn=15, revisar="puerto base, velocidades, autonomía y alcance")
+
+
 FLOTA = (
     _helicoptero("Helimer Palma (AW139)", "Aeropuerto de Palma", 39.5517, 2.7388),
     _helicoptero("Helimer Valencia (AW139)", "Aeropuerto de Valencia", 39.4893, -0.4816),
@@ -66,6 +74,12 @@ FLOTA = (
     Unidad("Guardamar", "guardamar", "Sant Antoni de Portmany", 38.977, 1.293, 25, 15, 40, 6,
            revisar="nombre, velocidad de búsqueda, altura de ojos"),
     Unidad("María Zambrano", "remolcador", "Palma", 39.553, 2.632, 12, 10, 72, 9, revisar="todos los datos"),
+    # De otros organismos. Las fuentes públicas dicen la isla de las lanchas, no siempre el puerto.
+    _lancha("Cruz Roja Ibiza", "Ibiza", 38.908, 1.440),
+    _lancha("Cruz Roja Formentera", "La Savina", 38.735, 1.418),
+    _lancha("Cruz Roja Menorca", "Maó", 39.878, 4.298),
+    Unidad("Cuco (Guardia Civil)", "helicoptero", "Aeropuerto de Palma", 39.5517, 2.7388, 125, 60, 2.5, 150, 30, revisar="velocidades, autonomía y alistamiento del EC135"),
+    _avion("CN-235 (801 Escuadrón)", "Base aérea de Son Sant Joan", 39.5517, 2.7388),
     _avion("SASEMAR 101 (CN-235)", "Aeropuerto de Valencia", 39.4893, -0.4816, operativa=False),
     _avion("SASEMAR 102 (CN-235)", "Aeropuerto de Santiago", 42.8963, -8.4151),
     _avion("SASEMAR 103 (CN-235)", "Aeropuerto de Gran Canaria", 27.9319, -15.3866),

@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
 from ..areas import Relieve, Zona
-from ..despliegue import DE_NOCHE, Encargo, barrido_defecto, desplegar, poc_en, pod
+from ..despliegue import DE_NOCHE, Encargo, barrido_defecto, desplegar, poc_en, pod, solo_mar
 from ..geo import KT, leer_posicion, texto_posicion
 from ..limites import ADYACENTES, conocido, repartida
 from ..limites import dentro as en_sar
@@ -35,13 +35,14 @@ class Medio(BaseModel):
     autonomia_h: float
     altura_m: float
     alistamiento_min: float = 0
+    alcance_mn: float | None = None
     barrido_mn: float | None = None
     horas: float | None = None
     entrada: datetime | None = None
 
     def unidad(self):
         return Unidad(self.nombre.strip() or "Unidad", self.tipo, self.base, *leer_posicion(self.posicion), self.velocidad_kt,
-                      self.busqueda_kt, self.autonomia_h, self.altura_m, self.alistamiento_min)
+                      self.busqueda_kt, self.autonomia_h, self.altura_m, self.alistamiento_min, alcance_mn=self.alcance_mn)
 
 
 class Rectangulo(BaseModel):
@@ -83,6 +84,7 @@ class Plan(Llegadas):
     visibilidad_mn: float | None = None    # a mano; si falta, se baja
     caso: dict = {}
     respetar_sar: bool = False       # buscar solo dentro de la zona SAR de España
+    sin_tierra: bool = True          # no buscar sobre tierra
     fija: bool = False               # la zona la ha puesto una persona: se busca entera
 
 
@@ -110,7 +112,7 @@ def _claves(objetos):
 def unidades():
     return {"tipos": TIPOS, "flota": [
         {**{k: getattr(u, k) for k in ("nombre", "tipo", "base", "velocidad_kt", "busqueda_kt", "autonomia_h", "altura_m",
-                                       "alistamiento_min", "operativa", "revisar")}, "posicion": texto_posicion(u.lat, u.lon)}
+                                       "alistamiento_min", "alcance_mn", "operativa", "revisar")}, "posicion": texto_posicion(u.lat, u.lon)}
         for u in FLOTA]}
 
 
@@ -160,6 +162,7 @@ class Peticion(BaseModel):
     aviso: datetime
     objetos: list[str]
     respetar_sar: bool = False
+    sin_tierra: bool = True
 
 
 @ruta.post("/api/sugerir")
@@ -179,7 +182,7 @@ def sugerir_unidades(p: Peticion):
     momentos = [(Zona(h.zona.lat, h.zona.lon, h.zona.largo, h.zona.ancho, h.zona.eje, h.zona.poc), _utc(h.instante), _leer_relieve(h.relieve), h.viento_kt,
                  Automatico(h.zona.lat, h.zona.lon), Automatica(h.zona.lat, h.zona.lon)) for h in p.horizontes]
     limite = _limite(p.respetar_sar, momentos[0][0].lat, momentos[0][0].lon) if momentos else None
-    r = elegir(encargos, momentos, _utc(p.aviso), dentro=limite, es_persona=persona, pequeno=any(c.startswith(PEQUENOS) for c in claves))
+    r = elegir(encargos, momentos, _utc(p.aviso), dentro=limite, mar=p.sin_tierra, es_persona=persona, pequeno=any(c.startswith(PEQUENOS) for c in claves))
     fuera = [{"nombre": n, "por": "falta su ancho de barrido para este objeto"} for n in faltan]
     if not r:
         return {"horizonte": None, "elegidas": [], "fuera": fuera, "pos": 0}
@@ -207,7 +210,7 @@ def vecina(p: Vecina):
         if partes[cual] < 0.02:
             continue
         # La frontera corta la nube en diagonal: se prueban varios ejes, y de los que llegan, la zona más pequeña.
-        ejes = [que_contenga(relieve, (p.zona.eje + g) % 180, 0.7, suya) for g in range(0, 180, 30)]
+        ejes = [que_contenga(relieve, (p.zona.eje + g) % 180, 0.7, solo_mar(suya)) for g in range(0, 180, 30)]
         ejes = [z for z in ejes if z]
         if not ejes:
             continue
@@ -230,6 +233,7 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
     if fija and relieve:
         zona = replace(zona, poc=poc_en(zona, relieve))
     limite = _limite(getattr(p, "respetar_sar", False), zona.lat, zona.lon)
+    mar = getattr(p, "sin_tierra", True)
     persona = bool(claves) and all(c.startswith("PIW") for c in claves)
     if p.ola_m is not None and not 0 <= p.ola_m <= 20:
         raise ValueError("La altura de ola tiene que estar entre 0 y 20 m")
@@ -238,18 +242,18 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
         raise ValueError("La visibilidad tiene que estar entre 0 y 50 mn")
     cielo = Automatica(zona.lat, zona.lon) if p.visibilidad_mn is None else lambda *_: Cielo(p.visibilidad_mn, "puesta a mano")
     b = desplegar(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, persona,
-                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola, cielo=cielo, fija=fija, dentro=limite)
+                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola, cielo=cielo, fija=fija, dentro=limite, mar=mar)
     hechas = [x for x in b if not x.aviso]
     dentro = sum(poc_en(x.zona, relieve, zona) * x.pod for x in hechas) if relieve else 0
     doble = None
     if hechas and relieve and p.cobertura is None and not fija:
         ideal = all(x.factores[0] == 1 and x.factores[1] == 1 for x in hechas)
-        z = optima(relieve, zona.eje, 2 * sum(x.esfuerzo_mn2 for x in hechas), ideal, limite)
+        z = optima(relieve, zona.eje, 2 * sum(x.esfuerzo_mn2 for x in hechas), ideal, solo_mar(limite) if mar else limite)
         doble = z and z.poc * pod(2 * sum(x.esfuerzo_mn2 for x in hechas) / z.area_mn2, ideal)
     return {"unidades": [_busqueda(x) for x in b], "ola": _ola(ola, hechas),
             "area": sum(x.zona.area_mn2 for x in hechas), "zona_area": zona.area_mn2,
             "poc": sum(x.poc for x in hechas), "pos": sum(x.pos for x in hechas),
-            "queda": None if zona.poc is None else max(zona.poc - dentro, 0), "elegida": bool(hechas and relieve and p.cobertura is None and not fija), "respeta_sar": limite is not None, "doble": doble,
+            "queda": None if zona.poc is None else max(zona.poc - dentro, 0), "elegida": bool(hechas and relieve and p.cobertura is None and not fija), "respeta_sar": limite is not None, "sin_tierra": mar, "doble": doble,
             "entera": _entera(hechas[0].entera) if hechas else None,
             "srutxt": srutxt(cabecera, zona, instante, b) if hechas else None}, b
 
