@@ -1,12 +1,13 @@
 """Del formulario al resultado que pinta la pantalla."""
 import threading
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ..buscado import pesca
 from ..caso import Ajustes, Caso, Serie, a_utc, con_horizontes
 from ..datos import preparar
 from ..geo import leer_posicion, texto_posicion
@@ -149,6 +150,16 @@ def _nube_atras(n, muestra=400):
     return {"t0": n.t0.isoformat() + "Z", "horas": n.s.tolist(), "lat": np.round(n.lat[k].T, 4).tolist(), "lon": np.round(n.lon[k].T, 4).tolist()}
 
 
+def _particulas(n, pasadas, atras, muestra=500, pasos=37):
+    """Una muestra de las partículas a lo largo del tiempo, para verlas en el mapa. Lo ya buscado pesa como en las zonas; sin soltar, nulo."""
+    if n is None:
+        return None
+    k = pesca(n.pesos(pasadas)) if pasadas else np.arange(len(n.lat))
+    k, h = k[np.linspace(0, len(k) - 1, min(muestra, len(k))).astype(int)], np.unique(np.linspace(0, len(n.s) - 1, min(pasos, len(n.s))).astype(int))
+    de = lambda m: [[None if x != x else x for x in fila] for fila in np.round(m[k][:, h].T, 4).tolist()]
+    return {"tiempos": [(n.t0 + timedelta(hours=float(-s if atras else s))).isoformat() + "Z" for s in n.s[h]], "lat": de(n.lat), "lon": de(n.lon)}
+
+
 def _corrientes(c):
     return {**c, "tiempos": [t.isoformat() + "Z" for t in c["tiempos"]]}
 
@@ -180,6 +191,7 @@ def resolver(entrada, pasadas=(), mas=()):
     return caso, r, {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(),
             "travesia": caso.travesia and {"viaje": _viaje(entrada.travesia, caso.travesia), "origen": caso.travesia.origen, "destino": caso.travesia.destino, "traza": r.traza and [[[round(la, 4), round(lo, 4)] for la, lo in t] for t, _ in r.traza]}, "parametros": parametros,
             "nube_atras": _nube_atras(r.nube) if caso.ajustes.hacia_atras else None,
+            "particulas": _particulas(r.nube, pasadas, caso.ajustes.hacia_atras),
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),
             "objetos": list(caso.objetos),
             "datums": [{"objeto": objeto, "lado": k, "ruta": [[t.isoformat() + "Z", round(la, 5), round(lo, 5)] for t, la, lo in v]}

@@ -133,16 +133,17 @@ def _medsea_abrir(url):
     return meta["thetao/.zarray"], *(datos._zarr_eje(url, meta, e) for e in ("time", "latitude", "longitude"))
 
 
-def _medsea(t, lat, lon):
+def _medsea_recorte(t, filas, columnas):
+    """(hora, latitudes, longitudes, °C) de un recorte, con NaN en tierra; None si no hay serie a esa hora. `filas` y `columnas`: del eje a sus índices."""
     versiones = datos._una_vez(("copernicus", MEDSEA_SERIE[1]), lambda: datos._versiones(*MEDSEA_SERIE))
     version = next((v for v in versiones if v[0] <= t <= v[1]), None)
     if not version:
         return None
     url = version[3]["timeChunked"]  # cada trozo es el Mediterráneo entero: no dice dónde es el caso
     m, minutos, lats, lons = datos._una_vez(("zarr", url), lambda: _medsea_abrir(url))
-    if not (lats[0] <= lat <= lats[-1] and lons[0] <= lon <= lons[-1]):
+    k, i, j = int(np.abs(minutos - (t - datetime(1900, 1, 1)).total_seconds() / 60).argmin()), filas(lats), columnas(lons)
+    if not len(i) or not len(j):
         return None
-    k, i, j = int(np.abs(minutos - (t - datetime(1900, 1, 1)).total_seconds() / 60).argmin()), _recuadro(lats, lat), _recuadro(lons, lon)
     n = m["chunks"][0]
 
     def bajar():
@@ -150,8 +151,28 @@ def _medsea(t, lat, lon):
         if z is None:
             raise OSError(f"{MEDSEA}: faltan horas")
         z = z[k % n, i[0]:i[-1] + 1, j[0]:j[-1] + 1]
-        return _sin_tierra(np.where(np.abs(z) > 50, np.nan, z))
-    return _interpolar(lats[i], lons[j], datos._una_vez(("agua", url, version[2], k, i[0], j[0]), bajar), lat, lon)
+        return np.where(np.abs(z) > 50, np.nan, z)
+    return (datetime(1900, 1, 1) + timedelta(minutes=float(minutos[k])), lats[i], lons[j],
+            datos._una_vez(("agua", url, version[2], k, i[0], j[0], len(i), len(j)), bajar))
+
+
+def _medsea(t, lat, lon):
+    fuera = []
+
+    def filas(eje, v):
+        fuera.append(not eje[0] <= v <= eje[-1])
+        return _recuadro(eje, v)
+    r = _medsea_recorte(t, lambda e: filas(e, lat), lambda e: filas(e, lon))
+    if not r or any(fuera):
+        return None
+    _, lats, lons, z = r
+    return _interpolar(lats, lons, _sin_tierra(z), lat, lon)
+
+
+def agua_malla(t, sur, norte, oeste, este):
+    """(hora, latitudes, longitudes, °C con NaN en tierra) de la superficie en un recuadro, o None."""
+    entre = lambda a, b: lambda eje: np.flatnonzero((eje >= a) & (eje <= b))
+    return _medsea_recorte(t, entre(sur, norte), entre(oeste, este))
 
 
 def _socib(t, lat, lon):

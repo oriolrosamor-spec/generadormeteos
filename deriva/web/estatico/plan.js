@@ -127,12 +127,12 @@ let aplicada = false, turnoSugerir = 0;
 async function sugerirUnidades() {
   const caja = $("#unidades-sugeridas"), turno = ++turnoSugerir, r = resultado, hs = r.horizontes.map((h, i) => ({ h, i })).filter(({ h }) => h.relieve && h.zonas.length && h.etiqueta[0] === "+");
   aplicada = false; caja.hidden = !hs.length; if (!hs.length) return;
-  const titulo = nodo("h4", "Despliegue sugerido"), boton = (t, f, clase) => { const b = nodo("button", t, clase); b.type = "button"; b.onclick = f; return b; };
+  const titulo = nodo("h4", respuesta.respetar ? "Despliegue sugerido, dentro de la zona SAR de España" : "Despliegue sugerido"), boton = (t, f, clase) => { const b = nodo("button", t, clase); b.type = "button"; b.onclick = f; return b; };
   caja.replaceChildren(titulo, nodo("p", "Probando las unidades…"));
   try {
     await listas;
     const van = flota.filter(u => u.operativa).map(medio);
-    const d = await pedir("sugerir", { unidades: van, aviso: $("#plan-aviso").value + "Z", objetos: r.objetos,
+    const d = await pedir("sugerir", { unidades: van, aviso: $("#plan-aviso").value + "Z", objetos: r.objetos, respetar_sar: respuesta.respetar,
       horizontes: hs.map(({ h }) => ({ zona: h.zonas[0], instante: h.instante, viento_kt: h.viento[1], relieve: h.relieve })) });
     if (turno !== turnoSugerir || r !== resultado) return;
     const abrir = boton("Elegir a mano", () => { $("#plan").open = true; $("#plan").scrollIntoView({ block: "start" }); });
@@ -168,7 +168,7 @@ function planHorizonte() {
 }
 function quitarPlan() {
   const habia = plan; plan = null; parar(); if (habia && resultado) { moverImagen(); simbolos(); } capaPlan.clearLayers(); capaMovil.clearLayers(); capaPropuesta.clearLayers(); terminarEditor();
-  $("#plan-resultado").replaceChildren(); verReloj(); menusCaso();
+  $("#plan-resultado").replaceChildren(); verReloj(); menusCaso(); if (habia && resultado) pintarGraficas();
 }
 const numeroDe = (id, nombre) => {
   const t = $(id).value.trim().replace(",", "."); if (!t) return null;
@@ -189,7 +189,7 @@ $("#desplegar").onclick = async () => {
     const van = flota.filter(u => u.va && u.operativa);
     if (!van.length) throw Error("Marca al menos una unidad");
     const aviso = $("#plan-aviso").value + "Z", visibilidad = numeroDe("#plan-visibilidad", "Visibilidad");
-    const medios = van.map(medio), ajustes = { ola_m: olaPuesta(), visibilidad_mn: visibilidad, cobertura: numeroDe("#plan-cobertura", "Cobertura"), fatiga: +$("#plan-fatiga").value };
+    const medios = van.map(medio), ajustes = { ola_m: olaPuesta(), visibilidad_mn: visibilidad, cobertura: numeroDe("#plan-cobertura", "Cobertura"), fatiga: +$("#plan-fatiga").value, respetar_sar: respuesta.respetar };
     const d = await pedir("desplegar", { zona: z, unidades: medios, instante: h.instante, aviso, viento_kt: h.viento[1], ...ajustes,
       objetos: resultado.objetos, relieve: h.relieve, caso: resultado.caso });
     if (deEste !== elegido || deCaso !== resultado) return;
@@ -229,6 +229,7 @@ function pintarPlan() {
   const total = nodo("section", null, "salida");
   total.append(nodo("h4", "En conjunto"), p(`Cubren ${cifra(plan.area, 1)} ${plan.elegida || plan.propia ? "" : `de ${cifra(plan.zona_area)} `}mn² · POC ${cifra(plan.poc * 100, 1)} % · POS ${cifra(plan.pos * 100, 1)} %`));
   if (plan.elegida) total.append(p(`Tamaño y sitio elegidos por GARBÍ: los que dan más POS con estas unidades.${plan.doble > plan.pos ? ` Con el doble de unidades, la POS sería del ${cifra(plan.doble * 100, 1)} %.` : ""}`));
+  if (plan.respeta_sar) total.append(p(`Límites SAR respetados: toda la búsqueda queda dentro de la zona SAR de España.`));
   if (plan.queda != null) total.append(p(`Si no aparece, en la zona ${plan.zona.nombre || ""} queda un ${cifra(plan.queda * 100, 1)} % de probabilidad.`));
   const ola = plan.ola;
   if (ola?.fuente) total.append(p(`Ola: ${ola.fuente}${ola.pasada ? `, pasada ${hora(ola.pasada)} UTC` : ""}`));
@@ -255,6 +256,7 @@ function pintarPlan() {
   plan.suavizado = (plan.t1 - plan.t0) / duracion() * 1.1;
   const real = posDeriva(plan.t1);
   if (real != null) total.append(p(`Contando que la zona deriva mientras se busca: POS ${cifra(real * 100, 1)} %.`));
+  pintarGraficas();
   $("#tiempo").value = 0;
   verReloj();
   fijo(); mover();
@@ -300,6 +302,7 @@ function moverImagen(t) {
   if (detalle === "fino" && visibles.has("celdas")) imagen?.setOpacity(opaco());
   const h = resultado.horizontes[elegido], r = h.relieve, h0 = Date.parse(h.instante);
   if (r && detalle === "fino") imagen?.setBounds([llevar([r.sur, r.oeste], h0, t ?? h0), llevar([r.norte, r.este], h0, t ?? h0)]);
+  if (!en3d) pintarExtras(t ?? h0);
   if (r && !en3d) contornos(r, plan ? q => llevar(q, h0, t ?? h0) : undefined);
 }
 function dondeEn(tr, t) {
@@ -338,7 +341,7 @@ const duracion = () => {
 const giroRotor = t => (t - plan.t0) / (plan.t1 - plan.t0) * duracion() * 3;
 function fijo() {
   capaPlan.clearLayers();
-  if (!plan.propia) L.polygon(plan.zona.vertices, { color: "#b01226", weight: 2, dashArray: "8 6", fillColor: "#d6283b", fillOpacity: 0.06, interactive: false }).addTo(capaPlan);
+  if (!plan.propia) L.polygon(plan.zona.vertices, { color: "#b01226", weight: 2, dashArray: "8 6", fillColor: "#d6283b", fillOpacity: 0.06, interactive: false, pane: "caso" }).addTo(capaPlan);
   for (const u of plan.van) {
     L.polyline(u.ruta, { color: "#16222b", weight: 2, dashArray: "2 6", interactive: false }).addTo(capaPlan);
     L.polygon(u.vertices, { color: "#16222b", weight: 2, fill: false }).bindTooltip(nodo("span", u.nombre), { sticky: true }).addTo(capaPlan);
@@ -386,7 +389,7 @@ function mover() {
     }
     plan.donde.push({ nombre: u.nombre, aerea: u.aerea, lat: aqui[0], lon: aqui[1], rumbo, barrido: u.barrido, buscando: t >= u.t0 && t <= u.t1 });
     const e = nodo("div", null, "medio");
-    e.innerHTML = plantaUnidad(u.aerea, rumbo * 180 / Math.PI, giroRotor(t) * 180 / Math.PI);
+    e.innerHTML = plantaUnidad(u.tipo, rumbo * 180 / Math.PI, giroRotor(t) * 180 / Math.PI);
     e.append(nodo("span", t >= u.t0 && t <= u.t1 ? `${u.nombre} · huella ${cifra(u.barrido, 2)} mn` : u.nombre));
     L.marker(aqui, { icon: L.divIcon({ html: e, className: "", iconSize: [64, 64] }), interactive: false, zIndexOffset: 1000 }).addTo(capaMovil);
   }
@@ -488,6 +491,7 @@ function escenaDeriva() {
 }
 /** Por dónde ha ido el centro de la nube desde el principio hasta esa hora. */
 function rastro(t) {
+  if (!visibles.has("trackline")) return null;
   const p = resultado.pista, signo = resultado.horizontes[elegido].instante < resultado.caso.inicio ? -1 : 1, puntos = (signo < 0 ? [...p].reverse() : p).filter(x => (Date.parse(x[0]) - t) * signo < 0);
   return [resultado.lkp, ...puntos.slice(1).map(x => [x[1], x[2]]), nubeEn(t)].filter(Boolean).map(x => x.slice(0, 2));
 }
@@ -496,7 +500,7 @@ function moverDeriva() {
   deriva.t = mitad(deriva.t0, deriva.t1, $("#tiempo").value / 1000);
   const h = (deriva.t - deriva.t0) / 36e5;
   $("#estado").textContent = `${h < 0 ? "−" : "+"}${cifra(Math.abs(h), 1)} h · ${hora(deriva.t)} UTC · deriva ${h < 0 ? "hacia atrás" : "hacia delante"}`;
-  en3d ? pintar3d() : dibujarDeriva();
+  seguirHorizonte(deriva.t); en3d ? pintar3d() : dibujarDeriva();
   $("#estado").textContent += deriva?.pico > 1 ? " · concentrada en menos de 1 mn²" : deriva?.pico ? ` · pico ${densidad(deriva.pico)} % por mn²` : "";
 }
 /** La barra de tiempo sale con un despliegue o, sin él, para ver la deriva. */
@@ -598,16 +602,28 @@ function escena3d() {
 }
 
 function parar() { cancelAnimationFrame(andando); andando = null; $("#marcha").textContent = "▶"; $("#marcha").setAttribute("aria-label", "Reproducir"); }
-$("#marcha").onclick = () => {
-  if (andando) return parar();
-  const r = $("#tiempo"); if (+r.value >= 1000) r.value = 0;
-  $("#marcha").textContent = "❚❚"; $("#marcha").setAttribute("aria-label", "Pausar");
+/** `sentido`: 1 hacia delante, -1 marcha atrás. */
+function andar(sentido = 1) {
+  cancelAnimationFrame(andando);
+  const r = $("#tiempo"); if (sentido > 0 && +r.value >= 1000) r.value = 0;
+  $("#marcha").textContent = sentido > 0 ? "❚❚" : "◀"; $("#marcha").setAttribute("aria-label", sentido > 0 ? "Pausar" : "Marcha atrás");
   let antes = performance.now(), v = +r.value;
   const paso = ahora => {
-    if (ahora - antes > 40) { v += (ahora - antes) / duracion() * $("#ritmo").value; antes = ahora; r.value = v; mover(); }
-    if (v >= 1000) return parar();
+    if (ahora - antes > 40) { v = Math.max(0, v + sentido * (ahora - antes) / duracion() * $("#ritmo").value); antes = ahora; r.value = v; mover(); }
+    if (sentido > 0 ? v >= 1000 : v <= 0) return parar();
     andando = requestAnimationFrame(paso);
   };
   r.step = "any"; andando = requestAnimationFrame(paso);
-};
+}
+/* Un toque, adelante o pausa. Mantenido, marcha atrás hasta que se suelta. */
+{
+  const b = $("#marcha"); let espera = null, atras = false;
+  const suelta = () => { clearTimeout(espera); if (atras) parar(); };
+  b.addEventListener("pointerdown", e => { if (e.button) return; atras = false; b.setPointerCapture(e.pointerId); espera = setTimeout(() => { atras = true; andar(-1); }, 350); });
+  b.addEventListener("pointerup", suelta); b.addEventListener("pointercancel", suelta); b.addEventListener("contextmenu", e => e.preventDefault());
+  b.addEventListener("click", () => { if (atras) { atras = false; return; } andando ? parar() : andar(); });
+  // Con el teclado, la flecha izquierda.
+  b.addEventListener("keydown", e => { if (e.key === "ArrowLeft" && !e.repeat) andar(-1); }); b.addEventListener("keyup", e => { if (e.key === "ArrowLeft") parar(); });
+  b.title = "Reproducir. Mantener pulsado: marcha atrás";
+}
 $("#tiempo").addEventListener("input", () => { parar(); mover(); });

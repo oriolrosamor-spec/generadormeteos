@@ -25,7 +25,7 @@ class Eleccion(unittest.TestCase):
         self.assertFalse(any(x["a_mano"] for x in f.values()))
 
     def test_caso_de_hace_horas_cuenta_desde_ahora(self):
-        self.assertEqual(elegir(hace=19.4)[0].ajustes.horizontes_h, (20, 26, 32, 44, 68))
+        self.assertEqual(elegir(hace=19.4)[0].ajustes.horizontes_h, (20, 24, 30, 42, 66))
         for hace in (-2, 6, 400):
             self.assertEqual(elegir(hace=hace)[0].ajustes.horizontes_h, Ajustes().horizontes_h)
         self.assertEqual(elegir({"hacia_atras": True}, hace=19)[0].ajustes.horizontes_h, Ajustes().horizontes_h)

@@ -209,6 +209,7 @@
     <canvas id="monte" tabindex="0" role="img" aria-label="Probabilidad en tres dimensiones. Flechas para girar, más y menos para acercar." hidden></canvas>
     <div id="tirador" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ancho del menú" title="Arrastrar para cambiar el ancho del menú"></div>
     <button type="button" id="izquierda-boton" aria-label="Esconder el menú" title="Esconder el menú" aria-expanded="true">‹</button>
+    <div id="tirador-derecho" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ancho del panel" title="Arrastrar para cambiar el ancho del panel" hidden></div>
     <button type="button" id="derecha-boton" aria-controls="resultado" hidden></button>
     <div id="vistas" role="group" aria-label="Ir a">
       <button type="button" data-vista="general">Baleares</button><button type="button" data-vista="zona" data-pide="resultado">Zona</button><button type="button" data-vista="unidades" data-pide="unidades">Unidades</button>
@@ -217,6 +218,7 @@
     <button type="button" id="boton3d" aria-pressed="false" hidden>3D</button>
     <button type="button" id="aclarar" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="lleno" d="M12 3c4 5 6.5 8 6.5 11.500a6.5 6.5 0 0 1-13 0C5.500 11 8 8 12 3z"/><path class="medio" d="M5.600 13.500h12.800A6.500 6.500 0 0 1 5.600 13.500z"/><path d="M12 3c4 5 6.500 8 6.500 11.500a6.500 6.500 0 0 1-13 0C5.500 11 8 8 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
     <p id="lectura" hidden></p>
+    <p id="tapado" role="status" hidden></p>
     <button type="button" id="limpio" aria-pressed="false" aria-label="Limpiar el mapa" title="Limpiar el mapa" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20 20 4"/></svg></button>
     <button type="button" id="compas" aria-pressed="false" aria-label="Medir y dibujar en la carta" title="Medir y dibujar en la carta"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.500" r="2"/><path d="M11 6.300 5 21M13 6.300 19 21M7.500 15a9 9 0 0 0 9 0"/></svg></button>
     <button type="button" id="pantalla" aria-pressed="false" aria-label="Solo el mapa, a pantalla completa" title="Solo el mapa, a pantalla completa"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
@@ -230,6 +232,30 @@
       <button type="button" id="util-cerrar">Cerrar</button>
     </div>
     <div id="mover" role="group" aria-label="Mover el mapa"><button type="button" data-mover="0,-1" aria-label="Arriba">▲</button><button type="button" data-mover="-1,0" aria-label="Izquierda">◀</button><button type="button" data-mover="1,0" aria-label="Derecha">▶</button><button type="button" data-mover="0,1" aria-label="Abajo">▼</button></div>
+    <div id="ajustes" role="dialog" aria-label="Ajustes" hidden>
+      <div id="ajustes-cab"><div role="group" aria-label="Qué ajustes"><button type="button" data-ajustes="mapa">Ajustes del mapa</button><button type="button" data-ajustes="respuesta">Ajustes de la respuesta</button></div><button type="button" id="ajustes-cerrar" aria-label="Cerrar">×</button></div>
+      <div id="ajustes-mapa">
+    <div id="capas"></div>
+    <div id="ajuste-prob">
+      <div id="escala"><span>Menos probable</span><i></i><span>Más</span></div>
+      <label for="opacidad">Opacidad <output id="opacidad-valor">80 %</output></label>
+      <input id="opacidad" type="range" min="0" max="100" step="5" value="80">
+      <div class="fila" id="detalle" role="group" aria-label="Detalle">
+        <button type="button" data-detalle="fino" aria-pressed="true">Degradado fino</button>
+        <button type="button" data-detalle="celdas" aria-pressed="false">Celdas con su POC</button>
+      </div>
+    </div>
+      <p id="ajustes-vacio">Las capas del caso salen al calcular las zonas.</p>
+      </div>
+      <div id="ajustes-respuesta">
+      <label class="opcion"><input type="checkbox" id="respetar-sar"><span>Respetar límites SAR<small>Búsqueda solo dentro de la zona SAR de España</small></span></label>
+      <label class="opcion"><input type="checkbox" id="con-vecina"><span>Propuesta para la zona SAR adyacente<small>Instrucciones de búsqueda para el MRCC vecino. No se envía a nadie</small></span></label>
+      <div class="dos"><label>Cobertura (C)<input id="plan-cobertura" inputmode="decimal" placeholder="automática"></label>
+      <label>Tripulación<select id="plan-fatiga"><option value="1">Descansada</option><option value="0.9">Fatigada</option></select></label></div>
+      <label>Visibilidad, en mn<input id="plan-visibilidad" inputmode="decimal" placeholder="automática"></label>
+      <label>Altura de ola, en m<input id="plan-ola" inputmode="decimal" placeholder="automática"></label>
+      </div>
+    </div>
     <div id="arranque">
       <button type="button" data-modo="emergencia" aria-label="EMERGENCIA. Caso real"><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 2 22.5 20.5h-21z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 8.5v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.3" fill="currentColor"/></svg><span><b>EMERGENCIA</b>Caso real</span></button>
       <button type="button" data-modo="simulacion" aria-label="SIMULACIÓN. Prácticas, no operativo"><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M7.5 2h4.4v14.6h6.600V20.500H7.500z" fill="currentColor"/></svg><span><b>SIMULACIÓN</b>Prácticas, no operativo</span></button>
@@ -286,31 +312,15 @@
         <div class="fila"><button type="button" id="unidad-nueva">Añadir unidad</button><button type="button" id="flota-inicial">Restaurar lista</button></div>
         </div></div>
       </details>
-      <details class="pliegue">
-      <summary>Cobertura, visibilidad y ola</summary>
-      <div class="dos"><label>Cobertura (C)<input id="plan-cobertura" inputmode="decimal" placeholder="automática"></label>
-      <label>Tripulación<select id="plan-fatiga"><option value="1">Descansada</option><option value="0.9">Fatigada</option></select></label></div>
-      <label>Visibilidad, en mn<input id="plan-visibilidad" inputmode="decimal" placeholder="automática"></label>
-      <label>Altura de ola, en m<input id="plan-ola" inputmode="decimal" placeholder="automática"></label>
-      </details>
+      <p id="respuesta-puesta" class="supuesto" hidden></p>
+      <p id="respuesta-nota" class="ojo" role="status" hidden></p>
       <button type="button" id="desplegar" class="principal">Desplegar unidades</button>
       <p id="plan-error" role="alert" hidden></p>
       <div id="plan-resultado"></div>
     </details>
+    <section id="vecina" class="propuesta" role="status" hidden></section>
+    <details id="graficas" open hidden><summary>Gráficas de la búsqueda</summary><div id="graficas-cuerpo"></div></details>
     <details id="elegidos" hidden><summary></summary><div id="elegidos-lista"></div></details>
-    <details id="capas-caso">
-    <summary>Capas y colores del caso</summary>
-    <div id="capas"></div>
-    <div id="ajuste-prob">
-      <div id="escala"><span>Menos probable</span><i></i><span>Más</span></div>
-      <label for="opacidad">Opacidad <output id="opacidad-valor">80 %</output></label>
-      <input id="opacidad" type="range" min="0" max="100" step="5" value="80">
-      <div class="fila" id="detalle" role="group" aria-label="Detalle">
-        <button type="button" data-detalle="fino" aria-pressed="true">Degradado fino</button>
-        <button type="button" data-detalle="celdas" aria-pressed="false">Celdas con su POC</button>
-      </div>
-    </div>
-    </details>
   </div>
   <details id="diario">
     <summary>Registro de guardia e informes</summary>
@@ -345,6 +355,8 @@
 <script src="accion.js"></script>
 <script src="ais.js"></script>
 <script src="reporte.js"></script>
+<script src="horizontes.js"></script>
+<script src="respuesta.js"></script>
 <script src="inicio.js"></script>
 <script src="dibujos.js"></script>
 <script src="metricas.js"></script>

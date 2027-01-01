@@ -10,6 +10,7 @@ const DEL_MAR = {
   corriente: { texto: "Corriente", fuentes: ["socib", "medsea", "smoc"], si: true },
   ola: { texto: "Oleaje", fuentes: ["sapo", "mfwam"], si: false },
   radares: { texto: "Radares de corriente", fuentes: ["radar", "radar_ebro"], si: false },
+  agua: { texto: "Temperatura del mar", fuentes: [], si: false },
   boyas: { texto: "Boyas", fuentes: ["boyas", "boyas_puertos"], si: true } };
 const DEL_CASO = ["viento", "corriente"];  // con un caso calculado mandan los suyos, que son de otra hora
 const encendidas = { ...Object.fromEntries(Object.entries(DEL_MAR).map(([k, c]) => [k, c.si])), marino: true, fondo: "carta", bases: true, sar_es: false, sar_dz: false, ...ajustes.leer(PREFERENCIAS, {}) };
@@ -32,17 +33,20 @@ const seVe = k => encendidas[k] && !limpio && !(resultado && DEL_CASO.includes(k
 async function verCapa(k) {
   const c = DEL_MAR[k];
   if (!seVe(k)) { c.grupo.clearLayers(); if (!encendidas[k]) c.fila.nota(""); return; }
-  if (c.datos && Date.now() - c.leido < 6e5) return pintarCapa(k);
+  // Con un caso delante, el agua es la de su hora; lo demás es de ahora.
+  const ruta = "api/mapa/" + k + (k === "agua" && resultado ? "?hora=" + resultado.horizontes[elegido].instante : "");
+  if (c.datos && c.ruta === ruta && Date.now() - c.leido < 6e5) return pintarCapa(k);
   if (c.bajando) return;
   c.bajando = true; if (!c.datos) c.fila.nota("Bajando…");
   try {
-    const r = await fetch("api/mapa/" + k), d = await r.json().catch(() => ({}));
+    const r = await fetch(ruta), d = await r.json().catch(() => ({}));
     if (!r.ok) throw Error(d.error || "El motor ha fallado al leerla");
-    c.datos = d; c.leido = Date.now();
+    c.datos = d; c.leido = Date.now(); c.ruta = ruta;
     c.fila.nota(k === "radares" ? d.radares.map(x => `${x.nombre.replace("Radar HF de", "").replace(/^l /, "").trim()}, ${horaCorta(x.hora)}`).join(" · ")
       : k === "boyas" ? `${d.boyas.length} boyas: pulsa una para ver qué mide` : `${d.nombre}, ${horaCorta(d.hora)}`);
   } catch (x) { c.datos = null; c.fila.nota(x instanceof SyntaxError || x instanceof TypeError ? "No se ha podido leer" : x.message); }
   c.bajando = false;
+  if (k === "agua" && resultado && c.datos && !c.ruta.endsWith(resultado.horizontes[elegido].instante)) return verCapa(k);   // se ha cambiado de hora mientras bajaba
   pintarCapa(k);
 }
 /** Menos símbolos cuanto más lejos, y solo los que se ven. */
@@ -58,6 +62,7 @@ const ESCALAR = { viento: ([, , u, v]) => [barba(Math.hypot(u, v), (aRumbo([u, v
 function pintarCapa(k) {
   const c = DEL_MAR[k]; c.grupo.clearLayers();
   if (!seVe(k) || !c.datos) return;
+  if (k === "agua") return pintarAgua(c);
   if (k === "radares") for (const r of c.datos.radares) for (const [la, lo, u, v] of aclarar(r.puntos)) {
     const e = nodo("div", null, "medido"); e.innerHTML = flecha(Math.hypot(u, v), aRumbo([u, v]));
     simbolo(c.grupo, la, lo, e, `${r.nombre}, ${horaCorta(r.hora)}: hacia ${grados(aRumbo([u, v]))} · ${cifra(Math.hypot(u, v), 1)} kt`);
@@ -104,14 +109,15 @@ ponerCapa(marino, "marino");
    el mapa no las cierra por tierra. Las dos comparten la frontera; la argelina va a trazos para que se vean ambas. */
 const FRONTERA = [[39, 4 + 40 / 60], [38 + 20 / 60, 3.75], [36.25, -1.5], [35 + 50 / 60, -2.1]];
 const LIMITES_SAR = {
-  sar_es: { texto: "Zona SAR de España", nota: "Mediterráneo y golfo de Cádiz, según el Manual SAR", rotulo: "SAR ESPAÑA", color: "#b3261e", donde: [[38.62, 3.55], [36.5, -2.6]],
+  sar_es: { texto: "Zona SAR de España", nota: "Mediterráneo y golfo de Cádiz, según el Manual SAR", tierra: [[38, -7], [40, -6], [42.43, -1]], rotulo: "SAR ESPAÑA", color: "#b3261e", donde: [[38.62, 3.55], [36.5, -2.6]],
     linea: [[42.437, 3.177], [42, 4 + 40 / 60], ...FRONTERA, [35 + 50 / 60, -7.383], [35.967, -7.383], [37.17, -7.425]] },
-  sar_dz: { texto: "Zona SAR de Argelia", nota: "La que dibuja el Manual SAR; sin contrastar con fuente argelina", rotulo: "SAR ARGELIA", color: "#1b6e3c", trazos: "7 7", donde: [[37.75, 3.55], [36.35, 0.1]],
+  sar_dz: { texto: "Zona SAR de Argelia", nota: "Según el Manual SAR", tierra: [[33, 8.6], [33, -2.2]], rotulo: "SAR ARGELIA", color: "#1b6e3c", trazos: "7 7", donde: [[37.75, 3.55], [36.35, 0.1]],
     linea: [[35.1, -2.21], ...[...FRONTERA].reverse(), [39, 8], [36.95, 8.64]] } };
 for (const [k, z] of Object.entries(LIMITES_SAR)) {
   const capa = L.layerGroup([L.polyline(z.linea, { color: z.color, weight: 1.6, opacity: 0.9, dashArray: z.trazos, interactive: false }),
     ...z.donde.map(p => { const e = nodo("span", z.rotulo, "limite"); e.style.color = z.color; return L.marker(p, { icon: L.divIcon({ html: e, className: "", iconSize: [110, 16] }), interactive: false, keyboard: false, zIndexOffset: 1200 }); })]);
-  casilla("#capas-carta", z.texto, encendidas[k], si => { encendidas[k] = si; recordar(); ponerCapa(capa, k); }, z.nota);
+  z.poner = si => { encendidas[k] = z.control.checked = si; recordar(); ponerCapa(capa, k); };
+  z.control = casilla("#capas-carta", z.texto, encendidas[k], z.poner, z.nota).control;
   ponerCapa(capa, k);
 }
 const capaBases = L.layerGroup(), sitios = {};
@@ -253,10 +259,32 @@ $("#pantalla").onclick = () => {
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) soloMapa(false); mapa.invalidateSize(); });
 addEventListener("keydown", e => { if (e.key === "Escape" && !document.fullscreenElement && document.body.classList.contains("solo-mapa")) soloMapa(false); });
 
+/* La columna de la derecha, igual: se arrastra su borde y por debajo de 130 px se esconde. */
+function ponerAnchoDer(px) {
+  const fuera = px != null && px < 130;
+  if (!fuera) vista.anchoDer = px == null ? null : Math.round(Math.min(Math.max(px, 240), Math.max(240, innerWidth * 0.5)));
+  if (vista.anchoDer) document.body.style.setProperty("--der", vista.anchoDer + "px"); else document.body.style.removeProperty("--der");
+  if (fuera !== derechaCerrada) { derechaCerrada = fuera; acomodar(); } else mapa.invalidateSize();
+}
+const recordarDer = () => recordarVista({ anchoDer: vista.anchoDer }), derAhora = () => derechaCerrada ? 0 : $("#resultado").getBoundingClientRect().width;
+$("#tirador-derecho").addEventListener("pointerdown", e => {
+  if (e.button) return;
+  const t = e.currentTarget; t.setPointerCapture(e.pointerId); document.body.classList.add("arrastrando"); e.preventDefault();
+  const antes = vista.anchoDer, mueve = x => ponerAnchoDer(innerWidth - x.clientX), fin = () => {
+    if (derechaCerrada && antes !== vista.anchoDer) { ponerAnchoDer(antes); ponerAnchoDer(0); }   // al volver a abrirla, como estaba
+    t.removeEventListener("pointermove", mueve); document.body.classList.remove("arrastrando"); recordarDer(); };
+  t.addEventListener("pointermove", mueve); t.addEventListener("lostpointercapture", fin, { once: true });
+});
+$("#tirador-derecho").addEventListener("dblclick", () => { ponerAnchoDer(null); recordarDer(); });
+$("#tirador-derecho").addEventListener("keydown", e => {
+  const d = { ArrowLeft: 20, ArrowRight: -20 }[e.key]; if (!d) return;
+  e.preventDefault(); const a = derAhora(); ponerAnchoDer(d > 0 && !a ? 240 : d < 0 && a <= 240 ? 0 : a + d); recordarDer();
+});
+
 function acomodar() {
   document.body.classList.toggle("en-inicio", !modo);
   document.body.classList.toggle("sin-derecha", derechaCerrada || !(modo || informesAbiertos));
-  const d = $("#derecha-boton"); d.hidden = !(modo || informesAbiertos); d.textContent = derechaCerrada ? "‹" : "›"; d.title = derechaCerrada ? "Mostrar el panel" : "Esconder el panel"; d.setAttribute("aria-label", d.title); d.setAttribute("aria-expanded", !derechaCerrada);
+  const d = $("#derecha-boton"); d.hidden = $("#tirador-derecho").hidden = !(modo || informesAbiertos); d.textContent = derechaCerrada ? "‹" : "›"; d.title = derechaCerrada ? "Mostrar el panel" : "Esconder el panel"; d.setAttribute("aria-label", d.title); d.setAttribute("aria-expanded", !derechaCerrada);
   document.body.dataset.modo = modo ?? "";
   $("#arranque").hidden = !!modo; $("#menu-ajustes").hidden = !modo; $("#modo").hidden = !modo;
   $("#modo").textContent = $("#modo-nota").textContent = modo === "emergencia" ? "EMERGENCIA" : modo ? "SIMULACIÓN" : "";
@@ -275,14 +303,14 @@ function casillasCaso() {
 }
 /** Una zona apagada en otra sesión no puede pasar por una zona que no existe. */
 function pintarOcultas() {
-  const p = $("#ocultas"), no = resultado ? Object.keys(CAPAS).filter(c => !visibles.has(c) && $(`#capas [data-capa=${c}]`)).map(c => CAPAS[c]) : [];
+  const p = $("#ocultas"), no = resultado ? Object.keys(CAPAS).filter(c => !visibles.has(c) && !OPCIONALES.includes(c) && $(`#capas [data-capa=${c}]`)).map(c => CAPAS[c]) : [];
   if (resultado && !opacidad && visibles.has("celdas")) no.unshift("Tinte del área de probabilidades");
   p.hidden = !no.length; p.textContent = no.length ? `Sin mostrar en el mapa: ${no.join(", ")}.` : "";
 }
 function hayResultado() {
   for (const k of DEL_CASO) DEL_MAR[k].grupo.clearLayers();
   casillasCaso(); $("#limpio").hidden = false;
-  $("#capas-mar-nota").hidden = false; menusCaso();
+  $("#capas-mar-nota").hidden = false; menusCaso(); verCapa("agua");
 }
 
 /* ---------- Casos ---------- */
@@ -291,13 +319,15 @@ function limpiar() {
   if (modo) ponerDibujos([]);   // los hechos antes de empezar el caso se quedan
   abrirUtiles(false); parar(); plan = null; deriva = null; resultado = null; elegido = 0; guardado = true; pintarLed();
   for (const c of [capa, capaFlujo, capaDeriva, capaCentro, capaDatums, capaCurvas, capaPlan, capaMovil, capaPropuesta, capaAis]) c.clearLayers();
+  limpiarRespuesta();
   capaDeriva.activa = false; imagen = null; marca?.remove(); marca = null;
   form.reset(); elige("ia"); for (const m of form.querySelectorAll(".consejo")) m.remove();
   ponerHora(0); error(); $("#posicion-nota").textContent = "Escríbela o pulsa en el mapa."; $("#posicion-nota").className = "";
   ponerObjetos(["persona"]);
   // Ni la ola, ni la visibilidad, ni las unidades marcadas de otro caso pueden colarse en este.
   for (const id of ["#plan-ola", "#plan-visibilidad", "#plan-cobertura", "#plan-aviso"]) $(id).value = "";
-  $("#plan-fatiga").value = "1"; $("#plan").open = false; abiertos.clear(); planError();
+  $("#capas").replaceChildren(); $("#ajuste-prob").hidden = true; $("#ajustes-vacio").hidden = false; cerrarAjustes();
+  $("#plan-fatiga").value = "1"; decirRespuesta(); $("#plan").open = false; abiertos.clear(); planError();
   for (const u of flota) { u.va = false; delete u.tocada; delete u.eta; } pintarFlota();
   $("#plan-resultado").replaceChildren(); $("#pestanas").replaceChildren();
   $("#lleno").hidden = $("#viejo").hidden = $("#boton3d").hidden = $("#aclarar").hidden = true; $("#vacio").hidden = false;
@@ -408,6 +438,7 @@ for (const d of document.querySelectorAll("#panel-capas details[id]")) {
   d.addEventListener("toggle", () => { if (vista.pliegues[d.id] !== d.open) recordarVista({ pliegues: { ...vista.pliegues, [d.id]: d.open } }); });
 }
 $("#ritmo").value = vista.ritmo; $("#ritmo").addEventListener("change", e => recordarVista({ ritmo: e.target.value }));
+if (vista.anchoDer) ponerAnchoDer(vista.anchoDer);
 const escondido = vista.menuFuera;
 verPanel("capas"); if (escondido) ponerAncho(0);
 if (vista.mapa) mapa.setView(vista.mapa.slice(0, 2), vista.mapa[2], { animate: false });

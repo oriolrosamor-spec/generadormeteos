@@ -6,7 +6,7 @@ const ajustes = (() => {
   const turnos = {}, enviar = (clave, valor) => fetch("api/ajustes", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clave, valor }), keepalive: true }).catch(() => {});
   const copia = (clave, valor) => { try { valor == null ? localStorage.removeItem(clave) : localStorage.setItem(clave, JSON.stringify(valor)); } catch { /* sin almacén en el navegador */ } };
   // Lo que ya tenía el navegador de versiones anteriores pasa al fichero la primera vez.
-  for (const clave of ["garbi-capas", "garbi-vista", "deriva-menu", "deriva-fuentes", "deriva-unidades", "deriva-unidades-vistas", "deriva-accion", "garbi-metricas"]) {
+  for (const clave of ["garbi-capas", "garbi-vista", "deriva-menu", "deriva-fuentes", "deriva-unidades", "deriva-unidades-vistas", "deriva-accion", "garbi-metricas", "garbi-respuesta"]) {
     if (clave in hay) copia(clave, hay[clave]);
     else try { const v = JSON.parse(localStorage.getItem(clave)); if (v != null) { hay[clave] = v; enviar(clave, v); } } catch { /* estropeado: los de fábrica */ }
   }

@@ -96,6 +96,7 @@ class Peticion(BaseModel):
     fatiga: float = 1
     ola_m: float | None = None
     visibilidad_mn: float | None = None
+    respetar_sar: bool = False
     viento_kt: float = 0           # lo pone el cálculo nuevo
 
 

@@ -6,8 +6,9 @@ import numpy as np
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from .. import datos, oleaje
+from .. import datos, oleaje, supervivencia
 from .capas import Importar, importar
+from .plan import _utc
 
 ruta = APIRouter()
 CENTRO = 39.4, 2.2         # cada fuente baja los grados enteros de alrededor: de 37° a 42° N y de 0° a 5° E
@@ -134,7 +135,17 @@ def boyas():
     return {"hora": t, "nombre": "Boyas", "boyas": salida}
 
 
-CAPAS = {"viento": viento, "corriente": corriente, "ola": ola, "radares": radares, "boyas": boyas}
+def agua(t=None):
+    """Temperatura de la superficie del mar, a la hora del caso si lo hay. Siempre la zona entera: no dice dónde es."""
+    r = supervivencia.agua_malla(t or _hora(), 36, 42.5, -2, 6)
+    if r:
+        hora, lats, lons, z = r
+        z, lats, lons = z[::2, ::2], lats[::2], lons[::2]
+        return {"hora": hora, "nombre": supervivencia.MEDSEA, "lats": [round(float(x), 4) for x in lats], "lons": [round(float(x), 4) for x in lons],
+                "grados": [[None if np.isnan(x) else round(float(x), 1) for x in fila] for fila in z]}
+
+
+CAPAS = {"viento": viento, "corriente": corriente, "ola": ola, "radares": radares, "boyas": boyas, "agua": agua}
 
 
 class _Nada(Exception):
@@ -172,17 +183,20 @@ def costa():
 
 
 @ruta.get("/api/mapa/{capa}")
-def ahora(capa: str):
+def ahora(capa: str, hora: datetime | None = None):
     if capa not in CAPAS:
         return JSONResponse({"error": f"No existe la capa «{capa}»"}, 404)
 
+    # Solo la temperatura del mar se pide a otra hora: las demás son de ahora.
+    t = _utc(hora).replace(minute=0, second=0, microsecond=0) if hora and capa == "agua" else None
+
     def leer():
-        valor = CAPAS[capa]()
+        valor = CAPAS[capa](t) if t else CAPAS[capa]()
         if not valor:
             raise _Nada  # sin guardar: el próximo intento vuelve a pedirla
         return _iso(valor)
     try:
-        return datos._una_vez(("mapa", capa, _hora()), leer, VALE_S)
+        return datos._una_vez(("mapa", capa, t or _hora()), leer, VALE_S)
     except (_Nada, OSError, datos.SinDatos):
         return JSONResponse({"error": "Ahora mismo no hay datos"}, 503)
 

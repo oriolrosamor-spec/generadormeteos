@@ -22,6 +22,10 @@ OLA_DUDA_M = 0.12        # error mediano del modelo frente a las boyas: ver vali
 DESLUMBRA_ALTURA, DESLUMBRA_ANGULO = 30, 30
 
 
+class FueraDeLimite(ValueError):
+    """No queda probabilidad que buscar donde se permite."""
+
+
 @dataclass(frozen=True)
 class Encargo:
     """Lo que se le pide a una unidad. Lo que falte se calcula."""
@@ -179,12 +183,13 @@ def _deslumbra(altura, azimut, eje):
 
 
 def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_persona=True, pequeno=True,
-              cobertura=None, fatiga=1.0, ideal=None, ola=None, cielo=None, centro=None, fija=False):
+              cobertura=None, fatiga=1.0, ideal=None, ola=None, cielo=None, centro=None, fija=False, dentro=None):
     """Reparte `zona` (del horizonte `instante`) entre los encargos. `aviso`: cuándo se moviliza, UTC.
 
     `cobertura`: con ella, el trozo central de la zona que dé el esfuerzo. Sin ella, y con mapa de probabilidad, el tamaño y el sitio que
     dan más POS, aunque se salga de `zona`, que entonces solo pone la hora y el eje (`tamano.optima`). `centro`: a dónde se navega.
     `fija`: la zona entera, tal cual, sin buscarle otro tamaño ni otro sitio: la cobertura es la que salga.
+    `dentro`: función (lat, lon) -> dónde se puede buscar, por ejemplo la zona SAR de España; la zona cabe entera ahí. No mira el tránsito.
     `ola`: función (desde, hasta) -> altura media en metros, o None si no se sabe.
     `cielo`: función (desde, hasta) -> `visibilidad.Cielo`; sin ella no se corrige por visibilidad."""
     if cobertura is not None and not 0.1 <= cobertura <= 5:
@@ -193,6 +198,10 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         raise ValueError("El factor de fatiga tiene que estar entre 0 y 1")
     if not encargos:
         raise ValueError("Elige al menos una unidad")
+    if dentro is not None and not relieve:
+        raise ValueError("Para respetar los límites SAR hace falta el mapa de probabilidad (método Monte Carlo)")
+    if fija and dentro is not None and not _cabe(zona, dentro):
+        raise ValueError("La zona personalizada sobrepasa el límite de la zona SAR de España: moverla o desactivar «Respetar límites SAR»")
     busquedas, destino = [], centro or (zona.lat, zona.lon)
     fuera = [e for e in encargos if e.posicion]
     viajes = llegadas([replace(e.unidad, lat=e.posicion[0], lon=e.posicion[1]) if e.posicion else e.unidad for e in encargos], destino)
@@ -252,13 +261,22 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
     activas = [b for b in busquedas if not b.aviso]
     ideales = {id(b): b.factores[0] == 1 and fatiga == 1 if ideal is None else ideal for b in activas}
     if activas:
-        mejor = optima(relieve, zona.eje, sum(b.esfuerzo_mn2 for b in activas), all(ideales.values())) if relieve and cobertura is None and not fija else None
+        mejor = None
+        if relieve and not fija and (cobertura is None or dentro is not None):
+            mejor = optima(relieve, zona.eje, sum(b.esfuerzo_mn2 for b in activas), all(ideales.values()), dentro, cobertura)
+            if not mejor and dentro is not None:
+                raise FueraDeLimite("A esta hora no queda probabilidad que buscar dentro de la zona SAR de España: coordinar con el MRCC vecino o desactivar «Respetar límites SAR»")
         if mejor and not centro and distancia([destino, (mejor.lat, mejor.lon)]) > 1:   # otra vez, con el viaje hasta donde se va a buscar
-            return desplegar(encargos, zona, instante, aviso, relieve, viento_kt, es_persona, pequeno, None, fatiga, ideal, ola, cielo, (mejor.lat, mejor.lon))
+            return desplegar(encargos, zona, instante, aviso, relieve, viento_kt, es_persona, pequeno, cobertura, fatiga, ideal, ola, cielo, (mejor.lat, mejor.lon), dentro=dentro)
         _repartir(activas, *((mejor, None) if mejor else (zona, None if fija else cobertura or 1.0)))
     for b in activas:
         _rematar(b, relieve, ideales[id(b)])
     return busquedas
+
+
+def _cabe(zona, dentro, n=40):
+    l, t = (m.ravel() for m in np.meshgrid(np.linspace(-.5, .5, n), np.linspace(-.5, .5, n)))
+    return bool(dentro(*a_geo(*desgirar(l * zona.largo_mn, t * zona.ancho_mn, zona.eje), zona.lat, zona.lon)).all())
 
 
 def _repartir(activas, zona, cobertura):

@@ -7,13 +7,15 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
 from ..areas import Relieve, Zona
-from ..despliegue import DE_NOCHE, Encargo, desplegar, poc_en, pod
+from ..despliegue import DE_NOCHE, Encargo, barrido_defecto, desplegar, poc_en, pod
 from ..geo import KT, leer_posicion, texto_posicion
+from ..limites import ADYACENTES, conocido, repartida
+from ..limites import dentro as en_sar
 from ..objetos import NOMBRES, propiedades, tabla
 from ..oleaje import Automatico
 from ..srutxt import srutxt
 from ..sugerir import elegir
-from ..tamano import optima
+from ..tamano import optima, que_contenga
 from ..unidades import FLOTA, TIPOS, Unidad, distancia, horizonte_mn, llegadas
 from ..visibilidad import Automatica, Cielo
 
@@ -80,7 +82,16 @@ class Plan(Llegadas):
     ola_m: float | None = None    # a mano; si falta, se baja
     visibilidad_mn: float | None = None    # a mano; si falta, se baja
     caso: dict = {}
+    respetar_sar: bool = False       # buscar solo dentro de la zona SAR de España
     fija: bool = False               # la zona la ha puesto una persona: se busca entera
+
+
+def _limite(respetar, lat, lon):
+    if not respetar:
+        return None
+    if not conocido(lat, lon):
+        raise ValueError("No están cargados los límites SAR de esta zona: solo los del Mediterráneo y el golfo de Cádiz. Desactivar «Respetar límites SAR»")
+    return en_sar
 
 
 def _utc(t):
@@ -148,6 +159,7 @@ class Peticion(BaseModel):
     unidades: list[Medio]
     aviso: datetime
     objetos: list[str]
+    respetar_sar: bool = False
 
 
 @ruta.post("/api/sugerir")
@@ -166,7 +178,8 @@ def sugerir_unidades(p: Peticion):
         faltan = []
     momentos = [(Zona(h.zona.lat, h.zona.lon, h.zona.largo, h.zona.ancho, h.zona.eje, h.zona.poc), _utc(h.instante), _leer_relieve(h.relieve), h.viento_kt,
                  Automatico(h.zona.lat, h.zona.lon), Automatica(h.zona.lat, h.zona.lon)) for h in p.horizontes]
-    r = elegir(encargos, momentos, _utc(p.aviso), es_persona=persona, pequeno=any(c.startswith(PEQUENOS) for c in claves))
+    limite = _limite(p.respetar_sar, momentos[0][0].lat, momentos[0][0].lon) if momentos else None
+    r = elegir(encargos, momentos, _utc(p.aviso), dentro=limite, es_persona=persona, pequeno=any(c.startswith(PEQUENOS) for c in claves))
     fuera = [{"nombre": n, "por": "falta su ancho de barrido para este objeto"} for n in faltan]
     if not r:
         return {"horizonte": None, "elegidas": [], "fuera": fuera, "pos": 0}
@@ -177,11 +190,46 @@ def sugerir_unidades(p: Peticion):
             "fuera": [{"nombre": encargos[i].unidad.nombre, "por": por} for i, por in r["fuera"].items()] + fuera}
 
 
+class Vecina(BaseModel):
+    zona: Rectangulo
+    relieve: Densidad
+    objetos: list[str]
+
+
+@ruta.post("/api/vecina")
+def vecina(p: Vecina):
+    """Búsqueda sugerida para la zona SAR de al lado, con la probabilidad que cae en ella. No se manda a nadie: es un texto para revisar."""
+    if not conocido(p.zona.lat, p.zona.lon):
+        return []
+    relieve, claves, salida = _leer_relieve(p.relieve), _claves(p.objetos), []
+    partes, persona = repartida(relieve), bool(claves) and all(c.startswith("PIW") for c in claves)
+    for cual, suya in ADYACENTES.items():
+        if partes[cual] < 0.02:
+            continue
+        # La frontera corta la nube en diagonal: se prueban varios ejes, y de los que llegan, la zona más pequeña.
+        ejes = [que_contenga(relieve, (p.zona.eje + g) % 180, 0.7, suya) for g in range(0, 180, 30)]
+        ejes = [z for z in ejes if z]
+        if not ejes:
+            continue
+        llegan = [z for z in ejes if z.poc >= 0.7 * partes[cual] * 0.999]
+        z = min(llegan, key=lambda z: z.area_mn2) if llegan else max(ejes, key=lambda z: z.poc)
+        salida.append({"cual": cual, "parte": partes[cual], **_entera(z), "poc": z.poc, "vertices_texto": [texto_posicion(*v) for v in z.vertices],
+                       "barrido": {"superficie": barrido_defecto(_Sin(False), True), "aerea": barrido_defecto(_Sin(True), True)} if persona else None})
+    return salida
+
+
+class _Sin:
+    """Una unidad de la que solo se sabe si vuela."""
+    def __init__(self, aerea):
+        self.aerea = aerea
+
+
 def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
     """(lo que ve la pantalla, [Busqueda]). `p`: aviso, viento, cobertura, fatiga, ola y visibilidad."""
     fija = getattr(p, "fija", False)
     if fija and relieve:
         zona = replace(zona, poc=poc_en(zona, relieve))
+    limite = _limite(getattr(p, "respetar_sar", False), zona.lat, zona.lon)
     persona = bool(claves) and all(c.startswith("PIW") for c in claves)
     if p.ola_m is not None and not 0 <= p.ola_m <= 20:
         raise ValueError("La altura de ola tiene que estar entre 0 y 20 m")
@@ -190,18 +238,18 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
         raise ValueError("La visibilidad tiene que estar entre 0 y 50 mn")
     cielo = Automatica(zona.lat, zona.lon) if p.visibilidad_mn is None else lambda *_: Cielo(p.visibilidad_mn, "puesta a mano")
     b = desplegar(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, persona,
-                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola, cielo=cielo, fija=fija)
+                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola, cielo=cielo, fija=fija, dentro=limite)
     hechas = [x for x in b if not x.aviso]
     dentro = sum(poc_en(x.zona, relieve, zona) * x.pod for x in hechas) if relieve else 0
     doble = None
     if hechas and relieve and p.cobertura is None and not fija:
         ideal = all(x.factores[0] == 1 and x.factores[1] == 1 for x in hechas)
-        z = optima(relieve, zona.eje, 2 * sum(x.esfuerzo_mn2 for x in hechas), ideal)
-        doble = z.poc * pod(2 * sum(x.esfuerzo_mn2 for x in hechas) / z.area_mn2, ideal)
+        z = optima(relieve, zona.eje, 2 * sum(x.esfuerzo_mn2 for x in hechas), ideal, limite)
+        doble = z and z.poc * pod(2 * sum(x.esfuerzo_mn2 for x in hechas) / z.area_mn2, ideal)
     return {"unidades": [_busqueda(x) for x in b], "ola": _ola(ola, hechas),
             "area": sum(x.zona.area_mn2 for x in hechas), "zona_area": zona.area_mn2,
             "poc": sum(x.poc for x in hechas), "pos": sum(x.pos for x in hechas),
-            "queda": None if zona.poc is None else max(zona.poc - dentro, 0), "elegida": doble is not None, "doble": doble,
+            "queda": None if zona.poc is None else max(zona.poc - dentro, 0), "elegida": bool(hechas and relieve and p.cobertura is None and not fija), "respeta_sar": limite is not None, "doble": doble,
             "entera": _entera(hechas[0].entera) if hechas else None,
             "srutxt": srutxt(cabecera, zona, instante, b) if hechas else None}, b
 

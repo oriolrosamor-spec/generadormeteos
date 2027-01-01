@@ -36,17 +36,22 @@ def redondeo_mn(texto):
     return por_paso * 0.5 * 10.0 ** -decimales
 
 
+def _redondos(ahora, horas):
+    """El primero, el de ahora; los demás, al múltiplo de 6 h más próximo desde la última posición: 12, 18, 24 h…"""
+    return tuple(float(x) for x in (ahora + horas[0], *(6 * int((ahora + h) / 6 + 0.5) for h in horas[1:])))
+
+
 def _del_caso(caso, texto, ahora):
     """{ajuste: (valor recomendado, motivo)} con lo que se sabe antes de bajar datos."""
     a, r = caso.ajustes, {}
     hace = (ahora - caso.t1) / HORA
     if caso.travesia and 0 <= hace <= RECIENTE_H:
-        r["horizontes_h"] = tuple(float(ceil(hace - 0.1) + h) for h in HORIZONTES_TRAVESIA), "Desde ahora, +1, +6, +12, +24 y +48 h"
+        r["horizontes_h"] = _redondos(ceil(hace - 0.1), HORIZONTES_TRAVESIA), "Dentro de una hora y, en horas redondas, unas 6, 12, 24 y 48 h después"
     elif a.hacia_atras or not RECIENTE_H < hace <= ANTIGUO_H:
         r["horizontes_h"] = DE_SERIE.horizontes_h, ("Los habituales; hacia atrás está comprobado con boyas hasta 5 días" if a.hacia_atras
                                                     else "Los habituales; pasadas 48 h no está comprobado con boyas")
     else:
-        r["horizontes_h"] = tuple(float(ceil(hace) + h) for h in HORIZONTES_AHORA), "Ahora mismo y, desde ahora, +6, +12, +24 y +48 h"
+        r["horizontes_h"] = _redondos(ceil(hace), HORIZONTES_AHORA), "Ahora mismo y, en horas redondas, unas 6, 12, 24 y 48 h después"
     r["metodos"] = ((("montecarlo",), "El área IAMSAR no se aplica a una derrota") if caso.es_derrota
                     else (DE_SERIE.metodos, "Manda Monte Carlo, que ve la costa; IAMSAR contrasta"))
     # Repetidos cuatro veces un caso normal y una derrota: 1,5 % de variación con 5.000 y 1,3 % con 10.000, que tarda casi el doble.

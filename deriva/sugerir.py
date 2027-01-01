@@ -4,7 +4,7 @@ Se busca en el primer horizonte al que alguna llega a tiempo: con el tiempo la z
 """
 from datetime import timedelta
 
-from .despliegue import desplegar
+from .despliegue import FueraDeLimite, desplegar
 
 MAXIMO = 4
 AEREAS = 1           # de cada tipo: un helicóptero y un avión; las demás se quedan cubriendo su zona o de relevo; quien coordina puede sumarlas
@@ -34,7 +34,11 @@ def elegir(encargos, horizontes, aviso, **comun):
 
         fuera, solas = {}, {}
         for i in range(len(encargos)):
-            b = probar([i])[0]
+            try:
+                b = probar([i])[0]
+            except FueraDeLimite:
+                fuera[i] = "sin probabilidad que buscar dentro de la zona SAR de España"
+                continue
             if b.aviso:
                 fuera[i] = b.aviso
             elif b.entrada + (b.fin - b.entrada) / 2 - instante > timedelta(hours=A_TIEMPO_H):

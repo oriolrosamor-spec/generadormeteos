@@ -6,17 +6,20 @@ const ESTILO = {
   prioritaria: { color: "#16222b", weight: 2.4, fill: false },
   iamsar: { color: "#6a4ce2", weight: 1.6, dashArray: "7 5", fill: false },
 };
-const CAPAS = { celdas: "Mapa de probabilidad", prioritaria: "Zona prioritaria", amplia: "Zona amplia", iamsar: "Área IAMSAR y dátums",
-  combinaciones: "Centro según cada combinación", viento: "Viento", corriente: "Corriente" };
-const vista = { ocultas: [], opacidad: 80, detalle: "fino", ritmo: "1", menuFuera: false, pliegues: {}, mapa: null, ...ajustes.leer("garbi-vista", {}) };  // cómo se ve, de una sesión a otra
+const CAPAS = { celdas: "Mapa de probabilidad", curvas: "Curvas de nivel", porcentajes: "% de probabilidad en números", particulas: "Partículas (Monte Carlo)",
+  prioritaria: "Zona prioritaria", amplia: "Zona amplia", iamsar: "Área IAMSAR", datums: "Tres dátums", superficie: "Superficie en mn²", combinaciones: "Centro según cada combinación",
+  trackline: "Línea de deriva y ruta", anillos: "Anillos de distancia al LKP", viento: "Viento", corriente: "Corriente" };
+const GRUPOS = { "Probabilidad": ["celdas", "curvas", "porcentajes", "particulas"], "Zonas": ["prioritaria", "amplia", "iamsar", "datums", "superficie", "combinaciones"], "Deriva": ["trackline", "anillos"], "Mar": ["viento", "corriente"] };
+const OPCIONALES = ["porcentajes", "particulas", "superficie", "anillos"];  // apagadas hasta que se piden
+const vista = { ocultas: [], pedidas: [], sarExt: false, anchoDer: null, opacidad: 80, detalle: "fino", ritmo: "1", menuFuera: false, pliegues: {}, mapa: null, ...ajustes.leer("garbi-vista", {}) };  // cómo se ve, de una sesión a otra
 const recordarVista = d => { Object.assign(vista, d); ajustes.guardar("garbi-vista", vista); };
-const visibles = new Set(Object.keys(CAPAS).filter(c => !vista.ocultas.includes(c)));
+const visibles = new Set(Object.keys(CAPAS).filter(c => OPCIONALES.includes(c) ? vista.pedidas.includes(c) : !vista.ocultas.includes(c)));
 let limpio = false;  // mapa sin símbolos: solo el caso
 const seVen = c => visibles.has(c) && !limpio;
 /** Quita o pone una capa del caso, se pulse donde se pulse. */
 function ponerVisible(c, si) {
   si ? visibles.add(c) : visibles.delete(c);
-  recordarVista({ ocultas: Object.keys(CAPAS).filter(x => !visibles.has(x)) });
+  recordarVista({ ocultas: Object.keys(CAPAS).filter(x => !visibles.has(x) && !OPCIONALES.includes(x)), pedidas: OPCIONALES.filter(x => visibles.has(x)) });
   if (si && limpio && DEL_CASO.includes(c)) limpiarMapa(false);
   casillasCaso(); dibujar(resultado.horizontes[elegido]); if (plan) mover();
 }
@@ -51,6 +54,7 @@ escala._updateMetric = function (metros) {
 };
 escala.addTo(mapa);
 const capa = L.layerGroup().addTo(mapa);
+mapa.createPane("caso").style.zIndex = 390;   // lo que se puede tapar fuera de la zona SAR: debajo de las unidades y de los dibujos
 
 function marcar(lat, lon) {
   marca?.remove();
@@ -58,8 +62,10 @@ function marcar(lat, lon) {
     .bindTooltip("LKP", { permanent: true, direction: "left", offset: [-6, 0], className: "lkp" }).addTo(mapa);
 }
 mapa.on("click", e => {
+  if (cerrarConToque()) return;
   if (editor) return;  // soltar un asa de la zona no es elegir posición
   if (herramienta) return tocarUtil(e);
+  if (resultado && !(campoMapa && esTravesia() && !form.hidden)) return abrirFicha(e.latlng.wrap());  // con zonas en pantalla, un toque pregunta; no cambia el caso
   if (form.hidden) return;  // sin el formulario a la vista, un toque en el mapa no puede cambiar el caso
   const { lat, lng } = e.latlng.wrap();
   if (esTravesia()) return tocarTravesia(lat, lng);
@@ -337,13 +343,7 @@ function mostrar(encuadrar) {
   const h = resultado.horizontes[elegido];
   $("#vacio").hidden = true; $("#lleno").hidden = false;
   hayResultado();
-  $("#pestanas").replaceChildren(...resultado.horizontes.map((x, i) => {
-    const b = nodo("button"); b.type = "button"; b.setAttribute("aria-pressed", i === elegido);
-    b.append(nodo("b", x.etiqueta), nodo("span", utc(x.instante, { weekday: "short", hour: "2-digit", minute: "2-digit" })));
-    b.onclick = () => { elegido = i; mostrar(true); $("#pestanas").children[i].focus(); };
-    if (i === elegido) setTimeout(() => b.scrollIntoView({ block: "nearest", inline: "nearest" }));
-    return b;
-  }));
+  pintarHorizontes();
   mapa.invalidateSize();
   $("#titulo").textContent = `${h.etiqueta} · ${utc(h.instante, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} UTC`;
   const dato = (nombre, sentido, [dir, kt], dec) => {
@@ -360,24 +360,26 @@ function mostrar(encuadrar) {
   if (h.varadas >= 0.005 && elegido < resultado.horizontes.length - 1) textos.unshift(`${porcentaje(h.varadas)} de la probabilidad ${h.etiqueta.startsWith("-") ? "estaba pegada a la costa" : "está ya en la costa"} a las ${h.etiqueta}.`);
   $("#avisos").replaceChildren(...(textos.length ? [pliegueAvisos("avisos", textos)] : []));
   pintarCalidad(); pintarParametros(); pintarFrio(); pintarInformeDeriva(); pintarAis();
-  const hay = new Set([...(h.combinaciones.length ? ["combinaciones"] : []), "viento", "corriente", ...h.zonas.map(z => z.capa), ...(h.celdas.length ? ["celdas"] : [])]);
+  const hay = new Set([...(h.combinaciones.length ? ["combinaciones"] : []), "viento", "corriente", "trackline", "anillos", ...h.zonas.map(z => z.capa), ...(h.zonas.length ? ["superficie"] : []), ...(resultado.datums?.length ? ["datums"] : []),
+    ...(h.celdas.length ? ["celdas"] : []), ...(h.relieve ? ["curvas", "porcentajes"] : []), ...(resultado.particulas ? ["particulas"] : [])]);
   $("#ajuste-prob").hidden = !hay.has("celdas");
   $("#boton3d").hidden = !h.relieve;
   $("#aclarar").hidden = en3d;
   if (!h.relieve) ver3d(false);
-  $("#capas").replaceChildren(...Object.entries(CAPAS).filter(([c]) => hay.has(c)).map(([c, t]) => {
-    const l = nodo("label"), i = document.createElement("input");
+  const fila = c => {
+    const t = CAPAS[c], l = nodo("label"), i = document.createElement("input");
     i.type = "checkbox"; i.checked = visibles.has(c); i.dataset.capa = c;
     i.onchange = () => ponerVisible(c, i.checked);
     l.append(i);
     if (c === "viento" || c === "corriente") {
       const m = nodo("span", null, "muestra simbolo"); m.innerHTML = c === "viento" ? barba(15, 90) : flecha(0.5, 90); l.append(m);
-    } else if (c !== "celdas") l.append(nodo("span", null, "muestra " + c));
+    } else if (["prioritaria", "amplia", "iamsar"].includes(c)) l.append(nodo("span", null, "muestra " + c));
     l.append(t);
     return l;
-  }));
+  };
+  $("#capas").replaceChildren(...Object.entries(GRUPOS).flatMap(([t, cs]) => { const si = cs.filter(c => hay.has(c)); return si.length ? [nodo("h4", t), ...si.map(fila)] : []; }), ...casillaSarExt()); $("#ajustes-vacio").hidden = true;
   dibujar(h);
-  planHorizonte();
+  planHorizonte(); pintarGraficas(); pedirVecina();
   if (encuadrar) mapa.fitBounds(L.latLngBounds([resultado.lkp, ...h.zonas.flatMap(z => z.vertices)]), { padding: [24, 24], maxZoom: 14, animate: false });
 }
 
@@ -450,7 +452,7 @@ const capaFlujo = L.layerGroup().addTo(mapa), capaDeriva = L.layerGroup().addTo(
 const DATUM = { izquierda: "Dátum izquierdo", centro: "Dátum centro", derecha: "Dátum derecho" };
 /** Los tres dátums IAMSAR a una hora, con el camino hecho hasta ahí. Izquierda y derecha, mirando a sotavento. */
 function datumsEn(t) {
-  if (!visibles.has("iamsar")) return [];
+  if (!visibles.has("datums")) return [];
   return (resultado.datums ?? []).map(d => {
     const ts = d.ms ??= d.ruta.map(x => Date.parse(x[0])), signo = ts.at(-1) < ts[0] ? -1 : 1, k = ts.findIndex(x => (x - t) * signo >= 0);
     const ruta = d.ruta.slice(0, k < 0 ? undefined : k).map(x => x.slice(1));
@@ -475,7 +477,7 @@ function sitiosLetra(puntos, cajas = []) {
 /** En el mapa, el punto y su letra: I, C y D. El nombre entero sale al pasar por encima. */
 function ponerDatums(t, centro) {
   capaDatums.clearLayers(); capaDatums.t = t; capaDatums.c = centro;
-  const ds = datumsEn(t), px = p => { const { x, y } = mapa.latLngToContainerPoint(p); return [x, y]; }, c = centro && px([centro.lat, centro.lon]);
+  const ds = datumsEn(t).filter(d => !tapado(d)), px = p => { const { x, y } = mapa.latLngToContainerPoint(p); return [x, y]; }, c = centro && px([centro.lat, centro.lon]);
   const sitios = sitiosLetra(ds.map(d => px([d.lat, d.lon])), c ? [[c[0] - 9, c[1] - 9, c[0] + 9, c[1] + 9], plan ? [c[0] - 200, c[1] - 18, c[0] - 9, c[1] + 18] : [c[0] + 9, c[1] - 18, c[0] + 200, c[1] + 18]] : []);
   ds.forEach((d, k) => {
     const e = nodo("div", null, "datum"), s = sitios[k];
@@ -498,7 +500,8 @@ function apartarFlechas() {
 function ponerCentro(t, sim) {
   capaCentro.clearLayers(); capaDatums.clearLayers();
   const c = centroEn(t, sim); if (!c) return ponerDatums(t);
-  if (!resultado.hasta) for (const [color, weight] of [["#fff", 4], ["#0b7a3e", 2]]) L.polyline([resultado.lkp, [c.lat, c.lon]], { color, weight, dashArray: "6 7", interactive: false }).addTo(capaCentro);
+  if (!resultado.hasta && visibles.has("trackline")) for (const [color, weight] of [["#fff", 4], ["#0b7a3e", 2]]) L.polyline([resultado.lkp, [c.lat, c.lon]], { color, weight, dashArray: "6 7", interactive: false, pane: "caso" }).addTo(capaCentro);
+  if (tapado(c)) { apartarFlechas(); return ponerDatums(t); }
   L.circleMarker([c.lat, c.lon], { radius: 7, color: "#fff", weight: 2.5, fillColor: "#0b7a3e", fillOpacity: 1, interactive: false }).addTo(capaCentro);
   const e = nodo("div", null, "centro" + (plan ? " izquierda" : "")); e.append(...c.textos.map(x => nodo("p", x)));
   L.marker([c.lat, c.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [300, 36], iconAnchor: [plan ? 313 : -13, 18] }), interactive: false, zIndexOffset: 1500 }).addTo(capaCentro);
@@ -580,6 +583,7 @@ $("#detalle").addEventListener("click", e => {
 mapa.on("mousemove", e => {
   const r = resultado?.horizontes[elegido].relieve, p = $("#lectura");
   if (!r || detalle !== "fino" || !visibles.has("celdas")) return;
+  if (tapado({ lat: e.latlng.lat, lon: e.latlng.lng })) { p.hidden = true; return; }
   const i = Math.floor((e.latlng.lat - r.sur) / (r.norte - r.sur) * r.filas), j = Math.floor((e.latlng.lng - r.oeste) / (r.este - r.oeste) * r.columnas);
   const v = i >= 0 && j >= 0 && i < r.filas && j < r.columnas ? r.valores[i * r.columnas + j] / 1000 : 0;
   p.hidden = v < 0.01;
@@ -615,7 +619,7 @@ const capaCurvas = L.layerGroup().addTo(mapa), curvasDe = new WeakMap();
 /** Las mismas curvas de nivel que en 3D, a filo: el % es la probabilidad que encierra cada una. Con unidades desplegadas van sin letra y `mueve` las lleva con el agua. */
 function contornos(r, mueve = q => q) {
   capaCurvas.clearLayers();
-  if (!visibles.has("celdas")) return;
+  if (!visibles.has("curvas")) return;
   if (!curvasDe.has(r)) curvasDe.set(r, curvas(r));
   const puestos = [], lkp = resultado && mapa.latLngToContainerPoint(resultado.lkp);
   const centro = resultado && !plan && !capaDeriva.activa && centroEn(Date.parse(resultado.horizontes[elegido].instante)), rotulo = centro && mapa.latLngToContainerPoint([centro.lat, centro.lon]);
@@ -623,10 +627,10 @@ function contornos(r, mueve = q => q) {
   curvasDe.get(r).forEach(({ parte, lineas }, k) => {
     const l = lineas.map(l => l.map(([i, j]) => [r.sur + (i + .5) / r.filas * (r.norte - r.sur), r.oeste + (j + .5) / r.columnas * (r.este - r.oeste)]).map(mueve)); if (!l.length) return;
     const dashArray = NIVELES[k].trazo.join(" ") || null;
-    for (const [color, weight, opacity] of [["#5a1e08", 1.7, .4], ["#fff", .9, .82]]) L.polyline(l, { color, weight, opacity, dashArray, lineCap: "butt", interactive: false }).addTo(capaCurvas);
+    for (const [color, weight, opacity] of [["#5a1e08", 1.7, .4], ["#fff", .9, .82]]) L.polyline(l, { color, weight, opacity, dashArray, lineCap: "butt", interactive: false, pane: "caso" }).addTo(capaCurvas);
     if (plan) return;
     // El % va al sur de su curva, sin pisar otro, ni el LKP, ni el centro.
-    const p = l.flat().sort((a, b) => a[0] - b[0]).find(q => libre(mapa.latLngToContainerPoint(q)));
+    const p = l.flat().sort((a, b) => a[0] - b[0]).find(q => !tapado({ lat: q[0], lon: q[1] }) && libre(mapa.latLngToContainerPoint(q)));
     if (!p) return;
     puestos.push(mapa.latLngToContainerPoint(p));
     L.marker(p, { icon: L.divIcon({ html: nodo("span", `${parte * 100} %`, "nivel"), className: "", iconSize: [36, 16] }), interactive: false, zIndexOffset: 1300 }).addTo(capaCurvas);
@@ -640,17 +644,17 @@ function dibujarDeriva() {
   const { r } = sim, marco = [[r.sur, r.oeste], [r.norte, r.este]];
   if (!capaDeriva.activa) {
     capaDeriva.activa = true; capa.clearLayers();
-    imagen = L.imageOverlay(degradado(r), marco).addTo(capa);
+    imagen = L.imageOverlay(degradado(r), marco, { pane: "caso" }).addTo(capa);
     if (!mapa.getBounds().contains(marco)) mapa.fitBounds(marco, { animate: false });
   } else imagen.setUrl(degradado(r));
   imagen.setOpacity(visibles.has("celdas") ? opaco() : 0);
   deriva.vista = r; contornos(r);
-  if (sim.rastro) for (const [color, weight] of [["#fff", 3.5], ["#0b7a3e", 1.8]]) L.polyline(sim.rastro, { color, weight, interactive: false }).addTo(capaDeriva);
+  if (sim.rastro) for (const [color, weight] of [["#fff", 3.5], ["#0b7a3e", 1.8]]) L.polyline(sim.rastro, { color, weight, interactive: false, pane: "caso" }).addTo(capaDeriva);
   for (const u of sim.van ?? []) {
-    const e = nodo("div", null, "medio"); e.innerHTML = plantaUnidad(false, u.rumbo * 180 / Math.PI, 0); e.append(nodo("span", u.nombre));
+    const e = nodo("div", null, "medio"); e.innerHTML = plantaUnidad("buscado", u.rumbo * 180 / Math.PI, 0); e.append(nodo("span", u.nombre));
     L.marker([u.lat, u.lon], { icon: L.divIcon({ html: e, className: "", iconSize: [64, 64] }), interactive: false }).addTo(capaDeriva);
   }
-  simbolos(); ponerCentro(deriva.t, sim);
+  simbolos(); ponerCentro(deriva.t, sim); pintarExtras(deriva.t);
 }
 function dibujar(h) {
   // Cambiar una capa a media simulación no la saca de su hora.
@@ -661,7 +665,7 @@ function dibujar(h) {
   if (en3d) pintar3d();
   if (visibles.has("celdas") && h.relieve && detalle === "fino") {
     imagen = L.imageOverlay(degradado(h.relieve), [[h.relieve.sur, h.relieve.oeste], [h.relieve.norte, h.relieve.este]],
-      { opacity: opaco() }).addTo(capa);
+      { opacity: opaco(), pane: "caso" }).addTo(capa);
   } else if (visibles.has("celdas") && h.celdas.length) {
     const max = h.celdas[0].poc;
     // Las celdas sueltas del último 1 % ensucian el mapa sin ayudar a decidir.
@@ -669,7 +673,7 @@ function dibujar(h) {
     for (const c of h.celdas) {
       if (suma > 0.99) break;
       suma += c.poc;
-      L.polygon(c.vertices, { stroke: false, fillColor: `rgb(${tono(c.poc / max)})`, fillOpacity: opaco() })
+      L.polygon(c.vertices, { stroke: false, fillColor: `rgb(${tono(c.poc / max)})`, fillOpacity: opaco(), pane: "caso" })
         .bindTooltip(`${cifra(c.poc * 100, 1)} % en esta celda`, { sticky: true }).addTo(capa);
     }
   }
@@ -677,15 +681,15 @@ function dibujar(h) {
   for (const z of [...h.zonas].reverse()) {
     if (!visibles.has(z.capa)) continue;
     // Borde blanco debajo para que la línea se lea sobre cualquier color.
-    L.polygon(z.vertices, { color: "#fff", weight: ESTILO[z.capa].weight + 1.8, opacity: .75, fill: false, interactive: false }).addTo(capa);
-    L.polygon(z.vertices, ESTILO[z.capa]).bindTooltip(nodo("span", z.nombre), { sticky: true }).addTo(capa);
+    L.polygon(z.vertices, { color: "#fff", weight: ESTILO[z.capa].weight + 1.8, opacity: .75, fill: false, interactive: false, pane: "caso" }).addTo(capa);
+    L.polygon(z.vertices, { ...ESTILO[z.capa], pane: "caso" }).bindTooltip(nodo("span", z.nombre), { sticky: true }).addTo(capa);
   }
-  if (visibles.has("combinaciones")) for (const c of h.combinaciones) {
+  if (visibles.has("combinaciones")) for (const c of h.combinaciones.filter(c => !tapado(c))) {
     L.circleMarker([c.lat, c.lon], { radius: 4 + 6 * Math.sqrt(c.peso), color: "#fff", weight: 2, fillColor: "#0b7a75", fillOpacity: 1 })
       .bindTooltip(nodo("span", `${c.nombre} · peso ${porcentaje(c.peso)}`)).addTo(capa);
   }
-  simbolos();
-  if (resultado.travesia) dibujarRuta(resultado.travesia, resultado.derrota); else marcar(...resultado.lkp);
+  simbolos(); if (!plan) pintarExtras(Date.parse(h.instante));
+  if (resultado.travesia) { dibujarRuta(resultado.travesia, resultado.derrota); if (!visibles.has("trackline")) capaRuta.remove(); } else marcar(...resultado.lkp);
   if (resultado.hasta && !resultado.travesia) L.polyline([resultado.lkp, resultado.hasta], { color: "#dc3c3d", weight: 3 }).bindTooltip(nodo("span", resultado.derrota || "Derrota")).addTo(capa);
 }
 
