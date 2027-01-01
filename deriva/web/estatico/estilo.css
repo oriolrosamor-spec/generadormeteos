@@ -399,3 +399,6 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #metricas { border-top: 1px solid var(--linea); margin-top: 8px; padding: 4px 0; } #metricas > summary { font-weight: 700; padding: 8px 0; cursor: pointer; }
 #metricas p { margin: 4px 0 8px; } #metricas small { display: block; } #metricas-hacer { width: 100%; margin: 10px 0 4px; }
 .metricas-fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; } .metricas-fechas input { width: 100%; }
+/* Menú de la izquierda: filas juntas con ratón; con el dedo, algo más altas */
+#panel-capas > .pliegue { padding: 0; } #panel-capas > .pliegue > summary { padding: 7px 0; } #panel-capas > .pliegue[open] { padding-bottom: 8px; }
+@media (pointer: coarse) { #panel-capas > .pliegue > summary { padding: 11px 0; } }

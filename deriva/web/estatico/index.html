@@ -37,6 +37,11 @@
 
 <section id="panel-capas" class="panel" aria-label="Capas">
   <button type="button" id="volver-caso" class="principal" hidden>Volver al caso</button>
+  <details class="pliegue" id="pliegue-dibujos"><summary>Herramientas<small id="dibujos-cuantos"></small></summary>
+  <div id="capas-dibujos"></div></details>
+  <details class="pliegue" id="pliegue-mias"><summary>Mis capas</summary>
+  <div id="capas-mias"></div>
+  <button type="button" id="importar" data-menu="importar">Importar SHP, KML, KMZ o GPX</button></details>
   <details class="pliegue" id="pliegue-mar"><summary>Datos oceanográficos</summary>
   <div id="capas-mar"></div>
   <small id="capas-mar-nota" hidden>Con un caso calculado, son el viento y la corriente de su hora. Se quitan y se ponen aquí.</small>
@@ -55,13 +60,8 @@
   </details>
   <details class="pliegue" id="pliegue-carta"><summary>Carta <small id="fondo-cual"></small></summary>
   <div id="capas-carta"></div></details>
-  <details class="pliegue" id="pliegue-dibujos"><summary>Herramientas<small id="dibujos-cuantos"></small></summary>
-  <div id="capas-dibujos"></div></details>
   <details class="pliegue" id="pliegue-medios"><summary>Medios</summary>
   <div id="capas-medios"></div></details>
-  <details class="pliegue" id="pliegue-mias"><summary>Mis capas</summary>
-  <div id="capas-mias"></div>
-  <button type="button" id="importar" data-menu="importar">Importar SHP, KML, KMZ o GPX</button></details>
   <p id="capas-error" role="alert" hidden></p>
 </section>
 
