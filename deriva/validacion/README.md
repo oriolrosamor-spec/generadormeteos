@@ -335,6 +335,24 @@ Un barco inventado pasa por donde estaba de verdad la boya hace unas horas, esco
 - Las boyas y el mar son reales; el tráfico, no. El de verdad va por rutas y se amontona: puede salir peor. Son solo 6 fechas, de las 23 posibles.
 - Se supone que el barco bueno lleva AIS y no lo apagó.
 
+## Métricas por semanas y aprendizaje
+
+Octubre a diciembre de 2026, primeras 24 h de cada pasada tal como salió. Corriente frente al radar de Ibiza (45 puntos, 22.586 tramos de 3 h, aciertos a
+0,3 nudos); viento frente a las boyas de SOCIB (4.863 horas, aciertos a 5 nudos). Fallo mediano del desplazamiento en 24 h, en millas.
+
+| | Acierto | Millas | Días de precisión alta / media / baja / nula |
+|---|---|---|---|
+| Suponer que no hay corriente | 41 % | 7,1 | - |
+| SOCIB | 47 % | 6,6 | 2 / 42 / 45 / 11 % |
+| SMOC | 31 % | 8,4 | 0 / 4 / 53 / 43 % |
+| Mezcla a partes iguales | 46 % | 6,7 | 2 / 34 / 59 / 5 % |
+| Mezcla que aprende de los 30 días anteriores | 51 % | 6,2 | 1 / 52 / 47 / 0 % |
+| Viento: AROME / ARPEGE / ECMWF / media | 64 / 61 / 55 / 64 % | - | - |
+
+- Aprender ahorra 0,48 millas de media a la mezcla en las primeras 24 h (margen del 95 %, por semanas: 0,17 a 0,79). Se probaron diez variantes y todas mejoraron.
+- Lo que aprende, sobre todo, es a dar menos fuerza a la corriente: los pesos suman menos de uno. **No está en el motor.**
+- Solo está medido en el canal de Ibiza y sin MEDSEA, cuyas previsiones antiguas no se conservan. Desde que se guarden (`l1_bajar.py hoy`, `garbi-previsiones.yml`) se podrá medir la mezcla de la app.
+
 ## Límites
 
 - La corriente es la previsión de SOCIB de ese día, pero el viento es ERA5, un reanálisis: mejor que el que habría de guardia.
@@ -355,6 +373,7 @@ Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
 Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`, `figura7.py`.
 Disponibilidad: `d1_puntualidad.py`, `d2_cobertura.py`, `d3_informe.py`; todo en gráficas, `d4_visual.py`.
 Oleaje: `o1_boyas.py`, `o2_sapo.py`, `o3_oleaje.py`, `o4_viento_u_ola.py`, `o5_otras_olas.py`.
+Métricas por semanas: `l1_bajar.py atras`, `w1_archivo.py`, `l2_metricas.py`, `l3_informe.py salida.pdf`.
 `resultados.csv` guarda cada salida.
 
 Datos: boyas, corriente WMOP y radar de [SOCIB](https://thredds.socib.es); ERA5 y SMOC de Copernicus, por el archivo de Open-Meteo; HYCOM de hycom.org.

@@ -1,0 +1,43 @@
+# Guarda cada día la corriente prevista de todo Baleares, para compararla después con lo medido. Solo datos públicos y un recuadro fijo: ningún caso.
+# Los horarios de GitHub solo funcionan desde la rama principal.
+name: GARBI guarda previsiones
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "52 14 * * *"
+    - cron: "17 20 * * *"   # por si la primera falla o el dato llega tarde; lo ya guardado no se repite
+permissions:
+  contents: write
+concurrency: garbi-previsiones
+env:
+  RAMA: garbi-previsiones
+jobs:
+  guardar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: claude/kind-dijkstra-12pxzf, path: codigo, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: datos }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r codigo/deriva/requirements.txt netCDF4
+      - name: La rama de datos, aparte del código
+        working-directory: datos
+        run: |
+          if git fetch --depth 1 origin "$RAMA"; then git checkout -B "$RAMA" FETCH_HEAD
+          else git checkout --orphan "$RAMA"; git rm -rfq .; fi
+      - name: Bajar
+        id: bajar
+        continue-on-error: true
+        run: python codigo/deriva/validacion/l1_bajar.py hoy datos
+      - name: Guardar
+        working-directory: datos
+        run: |
+          echo "Previsiones de corriente para medir a GARBÍ. MEDSEA y SMOC: E.U. Copernicus Marine Service Information; SMOC, vía Open-Meteo (CC BY 4.0). Nudos por mil." > LEEME.txt
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A; git diff --cached --quiet || { git commit -qm "Previsiones del $(date -u +%F)"; git push origin "HEAD:$RAMA"; }
+      - name: Avisar si algo no llegó
+        if: steps.bajar.outcome == 'failure'
+        run: exit 1
