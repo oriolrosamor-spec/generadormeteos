@@ -56,7 +56,7 @@ def llega(x,d):
     return (t[-1]-d)/H
 def dia(i):
     try: return leer(f'deriva_{i}.pkl')
-    except FileNotFoundError: return dejar(f'deriva_{i}.pkl',un_dia(i))
+    except FileNotFoundError: r=un_dia(i); return dejar(f'deriva_{i}.pkl',r) if r else r   # un día sin nada se repite: puede que el dato llegue después
 def un_dia(i):
     d=DIAS[i]; F=_R['f']; r=[]
     if any(d not in F[n] for n in ('SOCIB','SMOC')): return r

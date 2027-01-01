@@ -60,6 +60,35 @@ class Ajustes(unittest.TestCase):
             self.assertTrue(t.return_value.start.called)
 
 
+class InformeDeMetricas(unittest.TestCase):
+    def pedir(self, desde, hasta, apartados=("aprendizaje",)):
+        return TestClient(app).put("/api/metricas", json={"desde": str(desde), "hasta": str(hasta), "apartados": list(apartados)})
+
+    def test_fechas_y_apartados(self):
+        from datetime import timedelta
+        from deriva.web import metricas
+        ayer = metricas._ayer()
+        with mock.patch.object(metricas.subprocess, "Popen") as p:
+            self.assertIn("ayer", self.pedir(ayer - timedelta(days=30), ayer + timedelta(days=1)).json()["error"])
+            self.assertIn("Ahora son 5", self.pedir(ayer - timedelta(days=4), ayer).json()["error"])
+            self.assertIn("121", self.pedir(ayer - timedelta(days=120), ayer).json()["error"])
+            self.assertEqual(self.pedir(ayer - timedelta(days=30), ayer, ()).status_code, 422)
+            self.assertEqual(self.pedir(ayer - timedelta(days=30), ayer, ("--otro",)).status_code, 422)
+            self.assertFalse(p.called)
+        self.assertEqual(TestClient(app).get("/api/metricas/pdf").status_code, 404)
+
+    def test_control_de_calidad(self):
+        from deriva.metricas import control
+        z = np.full(40, 10 + 0j) + np.arange(40) * 0.1
+        z[5], z[12], z[20:25], z[30], z[36] = np.nan, 60, 9 + 2j, 800, 70
+        q, fallos = control.revisar(z, "viento")
+        self.assertEqual([q[i] for i in (2, 4, 5, 6, 12)], [control.BUENO, control.CASI, control.FALTA, control.CASI, control.MALO])
+        self.assertTrue((q[20:25] == control.MALO).all())
+        self.assertEqual((q[30], fallos["intervalo global"], fallos["valor fijo"]), (control.MALO, 1, 5))
+        self.assertTrue(np.isnan(control.limpiar(z, q)[[5, 12, 22, 30]]).all())
+        self.assertEqual(sum(control.cuentas(q).values()), 40)
+
+
 class Posicion(unittest.TestCase):
     def test_formatos(self):
         for texto in ("39 10.0 N 002 20.0 E", "39 10 2 20", "39°10,0'N 002°20,0'E", "N 39 10 E 2 20", "N39°10' E2°20'",

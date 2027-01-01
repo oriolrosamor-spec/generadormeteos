@@ -1,4 +1,4 @@
-"""Previsiones para comparar luego con lo medido. `atras`: las de SOCIB y SMOC y el radar, de octubre a diciembre de 2026, para l2_metricas.py.
+"""Previsiones para comparar luego con lo medido. `atras`: las de SOCIB y SMOC y el radar, de octubre a diciembre de 2026 (ahora lo hace deriva/metricas/bajar.py).
 `hoy carpeta`: la previsión de MEDSEA y de SMOC tal como está ahora, de todo Baleares, porque después se corrige o se borra."""
 import sys,os,pickle,numpy as np; from pathlib import Path; sys.path.insert(0,str(Path(__file__).resolve().parents[2])); from deriva import datos as D
 from omfiles import OmFileReader; from datetime import datetime,timedelta; from concurrent.futures import ThreadPoolExecutor as T; H=timedelta(hours=1)

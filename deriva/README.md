@@ -142,6 +142,12 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 - **Error de la posición**: el de la navegación o medio paso de la última cifra escrita, lo mayor («39 10 N» son 0,5 mn).
 - Los errores del viento y la corriente no cambian con la calidad del dato: ensanchar así la zona [no mejoró](validacion/README.md).
 
+### Informe de métricas
+
+- En Datos oceanográficos: fechas (de 21 a 120 días) y apartados. Compara lo que se previó con lo que midieron el radar de Ibiza y las boyas, y da un PDF. Va en otro proceso (`web/metricas.py`, `deriva/metricas`).
+- Las medidas pasan antes por un control con los códigos, las pruebas y las fórmulas de SeaDataNet; los umbrales de viento y corriente son propios (`metricas/control.py`). No es una certificación. El control es solo del informe: el motor no lo usa todavía.
+- Las previsiones de viento y de SMOC se borran a los tres meses. Lo descargado queda en `~/GARBI/metricas`.
+
 ### Unidades y despliegue
 
 - **Los tres dátums**: izquierda y derecha, mirando a sotavento, y centro, el punto medio. Se ven con su ruta en el mapa y en 3D y se
