@@ -662,6 +662,8 @@ NOMBRES = {"socib": WMOP, "medsea": MEDSEA}  # las que no son un `Modelo`
 # Para cuando el fino ya no llega.
 LARGOS = {"viento": ("ecmwf", "arpege"), "corriente": ("smoc", "ecmwf_mar")}
 OBSERVADO = "observado"  # medidas, no modelos: el radar corrige la corriente y las boyas contrastan el viento
+# SOCIB WMOP exagera la corriente frente a las boyas a la deriva de 2018, 2023 y 2026: sin otra con que mezclarla, a la mitad. En la mezcla no hace falta.
+FUERZA_SOCIB_SOLA = 0.5
 PESOS = {"fiable": 2.0, "normal": 1.0, "dudosa": 0.5, "no_usar": 0.0}
 
 
@@ -785,8 +787,12 @@ def preparar(caso, combinar="corriente", experiencia=None, bajados=None):
                 enteros.pop("ecmwf_mar", None)
             cambios[magnitud] = Conjunto(tuple(enteros.values()), tuple(peso(k) for k in enteros))
         elif len(valen) == 1:
-            solo = next(iter(valen.values())).nombre
-            avisos.append(f"{magnitud.capitalize()} solo de {solo}: sin contraste disponible")
+            clave, campo = next(iter(valen.items()))
+            avisos.append(f"{magnitud.capitalize()} solo de {campo.nombre}: sin contraste disponible")
+            # Si las demás las ha descartado el operador o la corrige el radar, se deja como viene.
+            if clave == "socib" and cambios[magnitud] is campo and not any(c for k, c in todos.items() if k != clave):
+                cambios[magnitud] = replace(campo, u=campo.u * FUERZA_SOCIB_SOLA, v=campo.v * FUERZA_SOCIB_SOLA)
+                avisos.append("La corriente de SOCIB, sola, entra a la mitad de fuerza: frente a las boyas a la deriva exagera")
         elif magnitud == "corriente":
             avisos += _contrastar(*list(valen.values())[:2], caso)
     return replace(caso, **cambios), avisos, campos

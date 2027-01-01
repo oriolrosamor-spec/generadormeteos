@@ -161,6 +161,12 @@ class Automatico(unittest.TestCase):
         self.assertIn("costa", self.plan("OS", r)[0].aviso)
         self.assertIn("derrota", self.plan("TSR", r)[0].aviso)
 
+    def test_tramos_demasiado_juntos(self):
+        """En una zona pequeña, la aeronave repite con tramos más separados: la misma cobertura total."""
+        b, = desplegar([Encargo(DE["Helimer Palma (AW139)"])], Zona(*CENTRO, 1.5, 1.5, 0, .5), DIA + timedelta(hours=2), DIA, nube(*CENTRO, .4), fija=True)
+        self.assertLess(b.separacion_mn, 0.1)
+        self.assertTrue(any("Con la misma cobertura total: " in a and "pasadas con tramos cada 0,1" in a for a in b.avisos), b.avisos)
+
     def test_paralelos_a_lo_largo_y_transversal_a_lo_ancho(self):
         z, r = Zona(*CENTRO, 8, 3, 90, .5), nube(CENTRO[0], CENTRO[1] + .06, 2)
         ps, cs = (desplegar([Encargo(DE["Salvamar Mimosa"], patron=p)], z, DIA + timedelta(hours=2), DIA, r, fija=True)[0] for p in ("PS", "CS"))

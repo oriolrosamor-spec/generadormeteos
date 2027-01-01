@@ -353,6 +353,32 @@ Octubre a diciembre de 2026, primeras 24 h de cada pasada tal como salió. Corri
 - Lo que aprende, sobre todo, es a dar menos fuerza a la corriente: los pesos suman menos de uno. **No está en el motor.**
 - Solo está medido en el canal de Ibiza y sin MEDSEA, cuyas previsiones antiguas no se conservan. Desde que se guarden (`l1_bajar.py hoy`, `garbi-previsiones.yml`) se podrá medir la mezcla de la app.
 
+## Fuerza de la corriente y boya próxima
+
+**La corriente de SOCIB, sola, exagera** (`x1_fuerza.py`, tramos de boyas a la deriva; el factor se ajusta sin la semana que se prueba):
+
+| | Tramos y semanas | Factor | Error medio (kt) | Acierta | Mejora, con su 95 % (kt) |
+|---|---|---|---|---|---|
+| SOCIB, 2018 | 214, 4 | 0,35 | 0,45 → 0,35 | 25 → 46 % | 0,105 [0,060 a 0,207] |
+| SOCIB, 2023 | 3865, 17 | 0,45 | 0,43 → 0,37 | 35 → 44 % | 0,060 [0,029 a 0,087] |
+| SOCIB, 2026 | 1561, 11 | 0,50 | 0,38 → 0,33 | 42 → 51 % | 0,046 [0,024 a 0,074] |
+| MEDSEA, 2026 | 1558, 11 | 0,68 | 0,33 → 0,31 | 52 → 54 % | 0,013 [-0,003 a 0,026] |
+| Mezcla de las tres, 2026 | 1558, 11 | 0,85 | 0,30 → 0,30 | 59 → 59 % | 0,002 [-0,004 a 0,007] |
+
+En el motor (`x3_fuerza_motor.py`), SOCIB a toda su fuerza → a la mitad:
+
+| | Derivas | Centro a +24 h (mn) | Centro a +48 h (mn) | Amplia a +24 h | Prioritaria a +24 h | IAMSAR a +24 h |
+|---|---|---|---|---|---|---|
+| 2023 | 55 | 6,1 → 4,8 | 11,7 → 9,1 | 93 → 96 % | 65 → 73 % | 80 → 85 % |
+| 2026 | 24 | 5,0 → 4,1 | 8,6 → 8,9 | 92 → 92 % | 54 → 67 % | 67 → 83 % |
+
+- **En el motor**: si no hay otra corriente ni radar, la de SOCIB entra a la mitad y se avisa. Si el operador ha descartado las demás, entra como viene.
+- **La mezcla se queda como está**: ni bajarle la fuerza ni dar a cada modelo su peso mejora de forma que se distinga de la casualidad. Combinar ya hace ese trabajo.
+- Es un promedio: en un chorro fuerte de verdad, la mitad se quedará corta. En 2018 son solo 5 derivas en el motor; apuntan a lo mismo.
+
+**Corregir el viento con la boya próxima no compensa** (`x2_viento_boya.py`, AROME, previsiones de octubre a diciembre de 2026). Restarle lo que ha fallado en las 6 h anteriores
+ahorra, en la propia boya, de 0,1 a 0,8 nudos las 3 primeras horas y casi nada después. En otra boya, unas décimas o nada. La boya sigue contrastando, sin tocar el cálculo.
+
 ## Límites
 
 - La corriente es la previsión de SOCIB de ese día, pero el viento es ERA5, un reanálisis: mejor que el que habría de guardia.
@@ -374,6 +400,7 @@ Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_mem
 Disponibilidad: `d1_puntualidad.py`, `d2_cobertura.py`, `d3_informe.py`; todo en gráficas, `d4_visual.py`.
 Oleaje: `o1_boyas.py`, `o2_sapo.py`, `o3_oleaje.py`, `o4_viento_u_ola.py`, `o5_otras_olas.py`.
 Métricas por semanas: ya no están aquí, sino en `deriva/metricas` y en la pantalla (Datos oceanográficos, Informe de métricas). A mano: `GARBI_DESDE=2026-10-01 GARBI_HASTA=2026-12-31 python -m deriva.metricas salida.pdf`; lo descargado queda en `GARBI_METRICAS` o en `~/GARBI/metricas`. SARMAP y SAROPS son aproximaciones a su método con este motor, no resultados de esos programas.
+Fuerza de la corriente y corrección con boya: `x1_fuerza.py`, `x2_viento_boya.py`, `x3_fuerza_motor.py` (`0 12`, `1 12`, `2 12` y sin nada, la tabla).
 `resultados.csv` guarda cada salida.
 
 Datos: boyas, corriente WMOP y radar de [SOCIB](https://thredds.socib.es); ERA5 y SMOC de Copernicus, por el archivo de Open-Meteo; HYCOM de hycom.org.

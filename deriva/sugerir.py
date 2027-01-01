@@ -10,7 +10,7 @@ from datetime import timedelta
 import numpy as np
 
 from . import patrones
-from .despliegue import HORAS_EN_ZONA, FueraDeLimite, _mitades, comparten, conjunto, desplegar
+from .despliegue import HORAS_EN_ZONA, FueraDeLimite, _mitades, comparten, conjunto, desplegar, separacion_minima
 from .geo import a_plano
 
 MAXIMO = 4
@@ -274,7 +274,7 @@ def con_patrones(encargos, zona, instante, aviso, relieve=None, *resto, es_ruta=
         if i in elegido or b.patron == "CS":
             continue
         (p1, _), (p2, _) = _mitades(b.zona, relieve)
-        if max(p1, p2) >= 0.65 * max(p1 + p2, 1e-9) and b.zona.ancho_mn >= patrones.TRAMO_MINIMO.get(b.unidad.tipo, 0.5) and b.zona.largo_mn > 1.3 * b.zona.ancho_mn:
+        if max(p1, p2) >= 0.65 * max(p1 + p2, 1e-9) and b.zona.ancho_mn >= patrones.TRAMO_MINIMO.get(b.unidad.tipo, 0.5) and b.zona.largo_mn > 1.3 * b.zona.ancho_mn and b.separacion_mn >= separacion_minima(b.unidad):
             cambia[i] = max(p1, p2) / (p1 + p2)
     if cambia:
         nueva = probar({**elegido, **{i: "CS" for i in cambia}})

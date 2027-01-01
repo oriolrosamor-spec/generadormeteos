@@ -467,7 +467,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .medio-propuesto { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--linea); } .medio-propuesto > :not(:nth-child(-n + 2)) { grid-column: 1 / -1; }
 .medio-propuesto b { font-size: 16.5px; } .medio-propuesto small { display: block; color: var(--tinta2); } .medio-propuesto label { display: flex; align-items: center; gap: 8px; font-size: 14.5px; margin-top: 4px; } .medio-propuesto select { flex: 1; min-width: 0; }
 .medio-propuesto p { font-size: 14.5px; } .medio-propuesto.espera { color: var(--tinta2); } #centro-medios > select { width: 100%; margin: 10px 0 4px; } #centro-medios.rehaciendo { opacity: .55; }
-.porque > summary { font-size: 14.5px; } .porque p { font-size: 14px; margin: 4px 0; }
+.porque > summary { font-size: 14.5px; } .porque b { display: inline !important; } .porque p { font-size: 14px; margin: 4px 0; }
 #centro-volver { position: fixed; z-index: 1150; left: 50%; bottom: 84px; transform: translateX(-50%); padding: 10px 18px; font-weight: 600; background: var(--accion); color: var(--sobre-accion); border: 0; border-radius: 22px; box-shadow: 0 4px 16px #0004; }
 .sistemas { border: 1px solid var(--linea); border-radius: 6px; padding: 6px 10px; margin: 6px 0; grid-column: 1 / -1; min-width: 0; } .sistemas label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; margin: 4px 0; font-size: 14px; }
 @media (max-width: 760px) { #centro { top: auto; bottom: 8px; transform: translateX(-50%); max-height: calc(100dvh - 70px); } #centro-volver { bottom: 20px; } }

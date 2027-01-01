@@ -146,6 +146,7 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 - **Horizontes**: si han pasado menos de 120 horas, el primero es dentro de dos, cuando las primeras unidades ya están buscando, y los demás, en horas redondas (múltiplos de 6), unas 8, 14, 26 y 50 h después. Si no, los habituales.
 - **Método**: en una derrota, solo Monte Carlo. **Partículas**: 5.000 siempre; con 10.000, ni en una derrota sale una zona más estable (varía un 1,3 % en vez de un 1,5 %).
 - **Error de la posición**: el de la navegación o medio paso de la última cifra escrita, lo mayor («39 10 N» son 0,5 mn).
+- **Corriente de SOCIB sola**, sin otro modelo ni radar: entra a la mitad de fuerza y se avisa. Frente a las boyas a la deriva [exagera](validacion/README.md).
 - Los errores del viento y la corriente no cambian con la calidad del dato: ensanchar así la zona [no mejoró](validacion/README.md).
 
 ### Informe de métricas

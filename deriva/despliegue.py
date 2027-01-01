@@ -336,6 +336,11 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
     return busquedas
 
 
+def separacion_minima(unidad):
+    """Por debajo, los tramos no se siguen bien. Cifra propia."""
+    return 0.1 if unidad.aerea else 0.05
+
+
 def comparten(busquedas):
     """Parejas de aeronaves con parte de sus zonas en común a la vez."""
     vuelan = [b for b in busquedas if b.unidad.aerea and b.visto]
@@ -506,8 +511,11 @@ def _repasar(b):
         b.avisos.append(f"{DE_NOCHE}{luz}: el ancho de barrido visual solo es válido con luz diurna" + _ojos(b.unidad))
     if b.cobertura < 0.5 and b.patron != "OS":
         b.avisos.append("Cobertura inferior a 0,5: el manual recomienda reducir la zona")
-    if b.separacion_mn < (0.1 if b.unidad.aerea else 0.05):
-        b.avisos.append(f"Tramos cada {b.separacion_mn:.3f} mn: navegación de difícil ejecución, valorar una cobertura menor".replace(".", ",", 1))
+    if b.separacion_mn < (minima := separacion_minima(b.unidad)):
+        # Con la misma longitud de traza, N pasadas N veces más separadas dan la misma cobertura total.
+        n = int(np.ceil(minima / b.separacion_mn))
+        b.avisos.append(f"Tramos cada {b.separacion_mn:.3f} mn: navegación de difícil ejecución".replace(".", ",", 1)
+                        + (". Con la misma cobertura total: " + f"{n} pasadas con tramos cada {b.separacion_mn * n:.2f} mn".replace(".", ",") if b.patron in patrones.DE_AREA else ", valorar una cobertura menor"))
     if not b.unidad.aerea and _tierra(*np.array(b.puntos).T).any():
         b.avisos.append("Algún tramo atraviesa tierra: ajustar manualmente")
     if horizonte_mn(b.unidad.altura_m) < b.barrido_mn / 2:

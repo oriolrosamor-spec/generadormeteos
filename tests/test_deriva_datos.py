@@ -262,6 +262,22 @@ class Completar(unittest.TestCase):
         self.assertEqual(mezcla(None), ["SMOC", "ECMWF"])
         self.assertIn("ECMWF", mezcla(c("SOCIB x"), {"ecmwf_mar": "fiable"}))
 
+    def test_socib_sola_a_media_fuerza(self):
+        w, c = campo(lambda *_: 20, lambda *_: 0), lambda n: campo(lambda *_: 0.5, lambda *_: 0, nombre=n)
+
+        def corriente(otra=None, experiencia=None):
+            todo = {(datos.ECMWF.clave, datos.VIENTO): w, (datos.SMOC.clave, datos.CORRIENTE): otra}
+            with mock.patch.object(datos, "descargar", lambda m, v, *_: todo.get((m.clave, v))), mock.patch.object(datos, "descargar_wmop", lambda *_: c("SOCIB x")):
+                caso, avisos, campos = datos.preparar(self.caso, experiencia=experiencia)
+            return caso, " ".join(avisos), campos
+        caso, avisos, campos = corriente()
+        self.assertAlmostEqual(float(caso.corriente.u.max()), 0.25)
+        self.assertIn("a la mitad de fuerza", avisos)
+        self.assertTrue(next(f for f in semaforo.valorar(caso, campos) if f["clave"] == "socib")["usada"])
+        caso, avisos, _ = corriente(c("SMOC x"), {"smoc": "no_usar"})       # elegida por el operador: como viene
+        self.assertAlmostEqual(float(caso.corriente.u.max()), 0.5)
+        self.assertNotIn("mitad", avisos)
+
     def test_antes_de_2024_manda_el_reanalisis(self):
         viejo, w = Caso(LAT, LON, HORA - timedelta(days=2000), ajustes=MEDIO), campo(lambda *_: 1, lambda *_: 0)
         w = replace(w, tiempos=tuple(t - timedelta(days=2000) for t in w.tiempos))

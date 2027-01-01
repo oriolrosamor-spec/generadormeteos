@@ -198,7 +198,8 @@ def _valorar_boya(boya, distancia, ahora):
 
 def _usa(fuente, campo):
     partes = [p.modelo if isinstance(p, ConRadar) else p for p in _partes(fuente)]
-    return any(p is campo or isinstance(p, Relevo) and (p.fino is campo or p.largo is campo) for p in partes)
+    mismo = lambda p: p is campo or not isinstance(p, Relevo) and (getattr(p, "nombre", None), getattr(p, "pasada", None)) == (campo.nombre, campo.pasada)
+    return any(mismo(p) or isinstance(p, Relevo) and (p.fino is campo or p.largo is campo) for p in partes)
 
 
 def sugerir(caso, campos, experiencia=None):

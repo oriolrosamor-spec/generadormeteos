@@ -166,7 +166,7 @@ def _leer_relieve(d):
 
 def _encargos(p):
     hasta, desde = _utc(getattr(p, "hasta", None)), _utc(getattr(p, "desde", None))
-    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn, patron="OS" if m.solo_costa else m.patron) for m in p.unidades]
+    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn, patron="auto" if m.solo_costa else m.patron) for m in p.unidades]
     if hasta:
         encargos = [en_ventana(e, desde or _utc(p.aviso), hasta) for e in encargos]
     if any((e.horas is not None and e.horas <= 0) or (e.barrido_mn is not None and e.barrido_mn <= 0) for e in encargos):
