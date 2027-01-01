@@ -81,7 +81,6 @@
     <textarea id="hipotesis" name="hipotesis" rows="4" maxlength="4000" aria-describedby="hipotesis-nota" placeholder="Hombre al agua visto por última vez a las 17:30, 5 millas al sur de Cabrera. No se sabe si llevaba chaleco."></textarea>
     <small id="hipotesis-nota">Cuéntalo con tus palabras, sin nombres ni teléfonos. Las horas, en hora local salvo que pongas UTC. Sugerencia lo lee en este ordenador; Claude, con tu cuenta y por internet.</small>
     <div class="dos"><button type="button" id="sugerir">Sugerencia</button><button type="button" id="a-claude">Preguntar a Claude</button></div>
-    <div id="sugerido" role="status" hidden></div>
   </div>
   <div class="campo" id="tipo-caso" role="group" aria-label="Qué se sabe">
     <button type="button" data-tipo-caso="punto" aria-pressed="true">Última posición</button><button type="button" data-tipo-caso="travesia" aria-pressed="false">Salió y no llegó</button><button type="button" data-tipo-caso="baliza" aria-pressed="false">Radiobaliza</button>
@@ -339,6 +338,15 @@
   </details>
   <p id="pie">Apoyo y formación, sin validar con casos reales. No sustituye a los procedimientos en vigor.</p>
 </aside>
+<section id="centro" role="dialog" aria-labelledby="centro-titulo" hidden>
+  <header><h2 id="centro-titulo">Propuesta</h2><button type="button" id="centro-mapa" title="Recoger la ventana y ver el mapa">Ver el mapa</button><button type="button" id="centro-cerrar" aria-label="Cerrar">×</button></header>
+  <div id="centro-cuerpo">
+    <div id="centro-hipotesis"><p id="centro-dicho"></p><div id="sugerido" role="status" hidden></div></div>
+    <div id="centro-medios" role="status" hidden></div>
+  </div>
+  <footer id="centro-pie"></footer>
+</section>
+<button type="button" id="centro-volver" hidden></button>
 <dialog id="cerrado"><h2>GARBÍ cerrado</h2><p>Ajustes guardados. Ya se puede cerrar esta pestaña.</p></dialog>
 <script src="ajustes.js"></script>
 <script src="leaflet/leaflet.js"></script>
@@ -352,6 +360,7 @@
 <script src="informes.js"></script>
 <script src="supervivencia.js"></script>
 <script src="travesia.js"></script>
+<script src="centro.js"></script>
 <script src="hipotesis.js"></script>
 <script src="accion.js"></script>
 <script src="ais.js"></script>

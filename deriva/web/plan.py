@@ -1,22 +1,24 @@
 """Rutas de unidades y despliegue. No guarda nada: la pantalla manda la zona y las unidades."""
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 import numpy as np
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..areas import Relieve, Zona
-from ..despliegue import DE_NOCHE, Encargo, barrido_defecto, desplegar, poc_en, pod, solo_mar
+from ..despliegue import DE_NOCHE, Encargo, barrido_defecto, conjunto, poc_en, pod, solo_mar
 from ..geo import KT, leer_posicion, texto_posicion
 from ..limites import ADYACENTES, conocido, repartida
 from ..limites import dentro as en_sar
 from ..objetos import NOMBRES, propiedades, tabla
 from ..oleaje import Automatico
 from ..srutxt import srutxt
-from ..sugerir import elegir
+from ..patrones import NOMBRES as PATRONES
+from ..sugerir import AJENA_MIN, con_patrones, elegir, en_ventana
 from ..tamano import optima, que_contenga
-from ..unidades import FLOTA, TIPOS, Unidad, distancia, horizonte_mn, llegadas
+from ..unidades import FLOTA, SISTEMAS, TIPOS, Unidad, distancia, horizonte_mn, llegadas
 from ..visibilidad import Automatica, Cielo
 
 ruta = APIRouter()
@@ -35,14 +37,22 @@ class Medio(BaseModel):
     autonomia_h: float
     altura_m: float
     alistamiento_min: float = 0
+    alistamiento_noche_min: float | None = None
     alcance_mn: float | None = None
+    organismo: str = Field("", max_length=60)
+    solo_costa: bool = False
+    confirmar: str = Field("", max_length=200)
+    sistemas: dict[str, Literal["si", "no"]] = {}
+    patron: Literal["auto", "PS", "CS", "SS", "VS", "TSR", "TSN", "OS"] | None = None
     barrido_mn: float | None = None
     horas: float | None = None
     entrada: datetime | None = None
 
     def unidad(self):
         return Unidad(self.nombre.strip() or "Unidad", self.tipo, self.base, *leer_posicion(self.posicion), self.velocidad_kt,
-                      self.busqueda_kt, self.autonomia_h, self.altura_m, self.alistamiento_min, alcance_mn=self.alcance_mn)
+                      self.busqueda_kt, self.autonomia_h, self.altura_m, self.alistamiento_min, alcance_mn=self.alcance_mn,
+                      alistamiento_noche_min=self.alistamiento_noche_min, organismo=self.organismo.strip(), solo_costa=self.solo_costa, confirmar=self.confirmar,
+                      sistemas=tuple((k, v) for k, v in self.sistemas.items() if k in SISTEMAS))
 
 
 class Rectangulo(BaseModel):
@@ -70,6 +80,10 @@ class Densidad(BaseModel):
 class Llegadas(BaseModel):
     zona: Rectangulo
     unidades: list[Medio]
+    aviso: datetime | None = None
+
+
+Punto = tuple[float, float]
 
 
 class Plan(Llegadas):
@@ -86,6 +100,13 @@ class Plan(Llegadas):
     respetar_sar: bool = False       # buscar solo dentro de la zona SAR de España
     sin_tierra: bool = True          # no buscar sobre tierra
     fija: bool = False               # la zona la ha puesto una persona: se busca entera
+    hasta: datetime | None = None    # fin de la ventana común de la propuesta: cada una busca desde que llega hasta entonces
+    desde: datetime | None = None
+    linea: list[Punto] = Field([], max_length=400)      # la derrota, si el caso es una
+    es_ruta: bool = True             # si no, es la línea de deriva y solo se sigue si se pide a mano
+    costa: list[Punto] = Field([], max_length=500)      # partículas pegadas a tierra
+    varadas: float = Field(0, ge=0, le=1)
+    viento_de: float | None = None
 
 
 def _limite(respetar, lat, lon):
@@ -110,16 +131,17 @@ def _claves(objetos):
 
 @ruta.get("/api/unidades")
 def unidades():
-    return {"tipos": TIPOS, "flota": [
+    return {"tipos": TIPOS, "sistemas": SISTEMAS, "patrones": PATRONES, "flota": [
         {**{k: getattr(u, k) for k in ("nombre", "tipo", "base", "velocidad_kt", "busqueda_kt", "autonomia_h", "altura_m",
-                                       "alistamiento_min", "alcance_mn", "operativa", "revisar")}, "posicion": texto_posicion(u.lat, u.lon)}
+                                       "alistamiento_min", "alistamiento_noche_min", "alcance_mn", "operativa", "revisar", "organismo", "solo_costa", "confirmar")}, "sistemas": dict(u.sistemas), "posicion": texto_posicion(u.lat, u.lon)}
         for u in FLOTA]}
 
 
 @ruta.post("/api/llegadas")
 def llegar(p: Llegadas):
     lista = [m.unidad() for m in p.unidades]
-    return [None if v is None else {"millas": v[1], "horas": u.alistamiento_min / 60 + v[2]}
+    aviso = _utc(p.aviso or datetime.now(timezone.utc))
+    return [None if v is None else {"millas": v[1], "horas": u.respuesta(aviso).total_seconds() / 3600 + v[2]}
             for u, v in zip(lista, llegadas(lista, (p.zona.lat, p.zona.lon)))]
 
 
@@ -143,7 +165,10 @@ def _leer_relieve(d):
 
 
 def _encargos(p):
-    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn) for m in p.unidades]
+    hasta, desde = _utc(getattr(p, "hasta", None)), _utc(getattr(p, "desde", None))
+    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn, patron="OS" if m.solo_costa else m.patron) for m in p.unidades]
+    if hasta:
+        encargos = [en_ventana(e, desde or _utc(p.aviso), hasta) for e in encargos]
     if any((e.horas is not None and e.horas <= 0) or (e.barrido_mn is not None and e.barrido_mn <= 0) for e in encargos):
         raise ValueError("Las horas en zona y el ancho de barrido tienen que ser mayores que cero")
     return encargos
@@ -154,6 +179,9 @@ class Momento(BaseModel):
     instante: datetime
     viento_kt: float
     relieve: Densidad
+    viento_de: float | None = None
+    costa: list[Punto] = Field([], max_length=500)
+    varadas: float = Field(0, ge=0, le=1)
 
 
 class Peticion(BaseModel):
@@ -163,6 +191,7 @@ class Peticion(BaseModel):
     objetos: list[str]
     respetar_sar: bool = False
     sin_tierra: bool = True
+    linea: list[Punto] = Field([], max_length=400)
 
 
 @ruta.post("/api/sugerir")
@@ -176,21 +205,45 @@ def sugerir_unidades(p: Peticion):
         faltan = [e.unidad.nombre for e in encargos if not e.barrido_mn]
         encargos = [e for e in encargos if e.barrido_mn]
         if not encargos:
-            return {"falta_barrido": True}
+            return _por_llegada(p)
     else:
         faltan = []
     momentos = [(Zona(h.zona.lat, h.zona.lon, h.zona.largo, h.zona.ancho, h.zona.eje, h.zona.poc), _utc(h.instante), _leer_relieve(h.relieve), h.viento_kt,
                  Automatico(h.zona.lat, h.zona.lon), Automatica(h.zona.lat, h.zona.lon)) for h in p.horizontes]
     limite = _limite(p.respetar_sar, momentos[0][0].lat, momentos[0][0].lon) if momentos else None
-    r = elegir(encargos, momentos, _utc(p.aviso), dentro=limite, mar=p.sin_tierra, es_persona=persona, pequeno=any(c.startswith(PEQUENOS) for c in claves))
+    r = elegir(encargos, momentos, _utc(p.aviso), dentro=limite, mar=p.sin_tierra, es_persona=persona, pequeno=any(c.startswith(PEQUENOS) for c in claves),
+               costa=[(h.costa, h.varadas) for h in p.horizontes], linea=p.linea or None, viento_de=[h.viento_de for h in p.horizontes])
     fuera = [{"nombre": n, "por": "falta su ancho de barrido para este objeto"} for n in faltan]
     if not r:
         return {"horizonte": None, "elegidas": [], "fuera": fuera, "pos": 0}
-    de = {id(b.unidad): b for b in r["busquedas"]}
+    de = dict(zip([i for i, _ in r["elegidas"]], r["busquedas"]))
     return {"horizonte": r["horizonte"], "pos": r["pos"], "area": sum(b.zona.area_mn2 for b in r["busquedas"]),
             "noche": any(a.startswith(DE_NOCHE) for b in r["busquedas"] for a in b.avisos),
-            "elegidas": [{"nombre": encargos[i].unidad.nombre, "sube": sube, "salida": _iso(de[id(encargos[i].unidad)].salida), "entrada": _iso(de[id(encargos[i].unidad)].entrada)} for i, sube in r["elegidas"]],
+            "desde": _iso(r["desde"]), "hasta": _iso(r["hasta"]),
+            "elegidas": [{**_ficha(de[i]), "sube": sube, "primera": n < r["primeras"]} for n, (i, sube) in enumerate(r["elegidas"])],
+            "costeo": [_ficha(b) for _, b in r["costeo"]],
             "fuera": [{"nombre": encargos[i].unidad.nombre, "por": por} for i, por in r["fuera"].items()] + fuera}
+
+
+def _ficha(b):
+    """Una unidad propuesta, en corto."""
+    u = b.unidad
+    return {"nombre": u.nombre, "tipo": u.tipo, "organismo": u.organismo, "confirmar": u.confirmar, "salida": _iso(b.salida), "entrada": _iso(b.entrada), "fin": _iso(b.fin),
+            "patron": b.patron, "patron_nombre": PATRONES[b.patron], "porque": b.porque, "descartados": [{"patron": PATRONES[k], "por": x} for k, x in b.descartados],
+            "pos": b.pos, "area": b.zona.area_mn2, "medida": b.medida, "avisos": b.avisos}
+
+
+def _por_llegada(p):
+    """Sin ancho de barrido no hay POS que comparar: la aérea y las dos de superficie que antes llegan, y el resto por orden."""
+    aviso, z = _utc(p.aviso), p.horizontes[0].zona
+    todas = [m.unidad() for m in p.unidades]
+    lista = [u for u in todas if not u.solo_costa]
+    llegan = sorted(((aviso + u.respuesta(aviso) + timedelta(hours=v[2]), bool(u.organismo), u, v[1]) for u, v in zip(lista, llegadas(lista, (z.lat, z.lon)))
+                     if v and not (u.alcance_mn and v[1] > u.alcance_mn) and 2 * v[2] < u.autonomia_h), key=lambda x: x[0] + timedelta(minutes=AJENA_MIN * x[1]))
+    si = [*[x for x in llegan if x[2].aerea][:1], *[x for x in llegan if not x[2].aerea][:2]]
+    ficha = lambda x: {"nombre": x[2].nombre, "tipo": x[2].tipo, "organismo": x[2].organismo, "confirmar": x[2].confirmar, "salida": _iso(aviso + x[2].respuesta(aviso)), "entrada": _iso(x[0])}
+    return {"falta_barrido": True, "horizonte": 0 if si else None, "elegidas": [ficha(x) for x in sorted(si, key=lambda x: x[0])], "costeo": [], "pos": None,
+            "fuera": [{"nombre": x[2].nombre, "por": f"en zona a las {x[0]:%H:%M} UTC"} for x in llegan if x not in si]}
 
 
 class Vecina(BaseModel):
@@ -241,9 +294,11 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
     if p.visibilidad_mn is not None and not 0 < p.visibilidad_mn <= 50:
         raise ValueError("La visibilidad tiene que estar entre 0 y 50 mn")
     cielo = Automatica(zona.lat, zona.lon) if p.visibilidad_mn is None else lambda *_: Cielo(p.visibilidad_mn, "puesta a mano")
-    b = desplegar(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, persona,
-                  any(c.startswith(PEQUENOS) for c in claves), p.cobertura, p.fatiga, ola=ola, cielo=cielo, fija=fija, dentro=limite, mar=mar)
+    b = con_patrones(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, es_persona=persona, pequeno=any(c.startswith(PEQUENOS) for c in claves),
+                     cobertura=p.cobertura, fatiga=p.fatiga, ola=ola, cielo=cielo, fija=fija, dentro=limite, mar=mar, linea=getattr(p, "linea", None) or None, es_ruta=getattr(p, "es_ruta", True),
+                     costa=getattr(p, "costa", ()), varadas=getattr(p, "varadas", 0.0), viento_de=getattr(p, "viento_de", None))
     hechas = [x for x in b if not x.aviso]
+    poc, pos = conjunto(b, relieve)
     dentro = sum(poc_en(x.zona, relieve, zona) * x.pod for x in hechas) if relieve else 0
     doble = None
     if hechas and relieve and p.cobertura is None and not fija:
@@ -252,7 +307,7 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
         doble = z and z.poc * pod(2 * sum(x.esfuerzo_mn2 for x in hechas) / z.area_mn2, ideal)
     return {"unidades": [_busqueda(x) for x in b], "ola": _ola(ola, hechas),
             "area": sum(x.zona.area_mn2 for x in hechas), "zona_area": zona.area_mn2,
-            "poc": sum(x.poc for x in hechas), "pos": sum(x.pos for x in hechas),
+            "poc": poc, "pos": pos,
             "queda": None if zona.poc is None else max(zona.poc - dentro, 0), "elegida": bool(hechas and relieve and p.cobertura is None and not fija), "respeta_sar": limite is not None, "sin_tierra": mar, "doble": doble,
             "entera": _entera(hechas[0].entera) if hechas else None,
             "srutxt": srutxt(cabecera, zona, instante, b) if hechas else None}, b
@@ -278,7 +333,7 @@ def _ola(ola, hechas):
 
 def _busqueda(b):
     u = b.unidad
-    comun = {"nombre": u.nombre, "tipo": u.tipo, "aerea": u.aerea, "en_curso": b.en_curso, "base": u.base, "altura_m": u.altura_m, "error": b.aviso, "avisos": b.avisos, "llegada": _iso(b.llegada)}
+    comun = {"nombre": u.nombre, "tipo": u.tipo, "aerea": u.aerea, "en_curso": b.en_curso, "base": u.base, "organismo": u.organismo, "confirmar": u.confirmar, "altura_m": u.altura_m, "error": b.aviso, "avisos": b.avisos, "llegada": _iso(b.llegada)}
     if b.aviso:
         return comun
     return {**comun, "salida": _iso(b.salida), "entrada": _iso(b.entrada), "fin": _iso(b.fin), "regreso": _iso(b.regreso),
@@ -286,7 +341,8 @@ def _busqueda(b):
             "visibilidad": b.cielo and {"mn": b.cielo.mn, "fuente": b.cielo.fuente, "techo_ft": b.cielo.techo_ft, "techo_de": b.cielo.techo_de},
             "separacion": b.separacion_mn, "cobertura": b.cobertura, "esfuerzo": b.esfuerzo_mn2, "area": b.zona.area_mn2,
             "poc": b.poc, "pod": b.pod, "pos": b.pos, "horizonte": horizonte_mn(u.altura_m), "ruta": b.ruta, "puntos": b.puntos,
-            "vertices": b.zona.vertices, "comienzo": texto_posicion(*b.puntos[0]),
+            "patron": b.patron, "patron_nombre": PATRONES[b.patron], "medida": b.medida, "porque": b.porque, "descartados": [{"patron": PATRONES[k], "por": x} for k, x in b.descartados],
+            "vertices": b.contorno, "comienzo": texto_posicion(*b.puntos[0]),
             "sol": [[_iso(t), h, az] for t, h, az in b.sol],
             "traza": [[_iso(t), la, lo, fase] for t, la, lo, fase in b.instantes()]}
 

@@ -1,5 +1,6 @@
 """Informe SRU en el mismo formato de texto que saca SARMAP (coma en los lados de la zona, incluida)."""
 from .geo import a_plano, rumbo
+from .patrones import DE_AREA, SARMAP
 from .unidades import distancia
 
 
@@ -51,13 +52,13 @@ def srutxt(caso, zona, instante, busquedas):
               f"{t}Search Speed (knots): {u.busqueda_kt:.2f}",
               f"{t}On-Scene Endurance: {_h((b.fin - b.entrada).total_seconds() / 3600)}",
               f"{t}SRU Coverage Area (NM):{_n(b.zona.area_mn2, 4)}", f"{t}Track Spacing (NM): {b.separacion_mn:.2f}",
-              f"{t}Pattern Type: Parallel Search", f"{t}Leg Length (NM): {_n(tramos[0][0], 4)}",
+              f"{t}Pattern Type: {SARMAP[b.patron]}", f"{t}Leg Length (NM): {_n(tramos[0][0], 4)}",
               f"{t}Angle: {(inicial - 90) % 180:.2f}", f"{t}First Turn: {b.primer_giro}",
               f"{t}Commence Search Course: {inicial:.2f}", f"{t}Probability of Detection (POD): {b.pod:.2%}".replace("%", " %"),
               f"{t}Probability of Containment (POC): {b.poc:.2%}".replace("%", " %"),
               f"{t}Probability of Success (POS): {b.pos:.2%}".replace("%", " %"), t,
               f"{t}SRU Coverage Area (NM):{_n(b.zona.area_mn2, 4)}", f"{t}E  {_pos(*v[0])}"]
         x += [f"{t}{'FGH'[i]}  {_pos(*v[i + 1])} ({_n(distancia(v[i:i + 2]), 4).replace('.', ',')} NM)" for i in range(3)]
-        x += [t, f"{t}Number of Legs: {len(p) // 2}", f"{t}SRU Track Vertices: "] + [f"{t} {_pos(*q)}" for q in p]
+        x += [t, f"{t}Number of Legs: {len(p) // 2 if b.patron in DE_AREA else len(p) - 1}", f"{t}SRU Track Vertices: "] + [f"{t} {_pos(*q)}" for q in p]
         x += [f"{t}Distance, Bearing: "] + [f"{t}{_n(d, 4)} NM , {_n(r, 4)} T" for d, r in tramos] + [" "]
     return "\r\n".join(x) + "\r\n"

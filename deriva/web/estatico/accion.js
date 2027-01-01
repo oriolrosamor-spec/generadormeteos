@@ -34,8 +34,8 @@ function datosAccion(solo) {
     });
     // Más allá de lo calculado la nube no se mueve: mejor callar que decir que no deriva.
     const a = nubeEn(u.t0), b = nubeEn(u.t1), y = a && (b[0] - a[0]) * 60, x = a && (b[1] - a[1]) * 60 * Math.cos(a[0] * Math.PI / 180);
-    const { nombre, tipo, base, altura_m, puntos, vertices, busqueda_kt, separacion, barrido, cobertura, area, poc, pod, pos, avisos } = u;
-    return { nombre, tipo, base, altura_m, puntos, vertices, busqueda_kt, separacion, barrido, cobertura, area, poc, pod, pos, avisos, tiempo, sol: u.sol[1].slice(1),
+    const { nombre, tipo, base, altura_m, puntos, vertices, busqueda_kt, separacion, barrido, cobertura, area, poc, pod, pos, avisos, patron = "PS", medida = "" } = u;
+    return { nombre, tipo, base, altura_m, puntos, vertices, busqueda_kt, separacion, barrido, cobertura, area, poc, pod, pos, patron, medida, equipo: equipo(u).slice(0, 300), avisos, tiempo, sol: u.sol[1].slice(1),
       en_curso: !!u.en_curso, cambios: u.cambios ?? [], horas: { salida: iso(u.salida), entrada: iso(u.entrada), fin: iso(u.fin), regreso: iso(u.regreso) }, deriva: a && u.t1 <= fin ? [Math.hypot(x, y), aRumbo([x, y])] : null };
   });
   return { caso: accion.nombre.trim() || "Caso " + hora(resultado.caso.inicio), objetos: resultado.objetos, lkp: resultado.lkp, hasta: resultado.hasta, inicio: resultado.caso.inicio,

@@ -143,7 +143,7 @@ lo que se deja vacío lo sigue eligiendo GARBÍ, y lo escrito lleva una luz: ver
 aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 
 - **Fuentes**: se combinan las corrientes; los vientos, solo si difieren de media más de 3,5 nudos.
-- **Horizontes**: si han pasado de 6 a 120 horas, el primero es ahora y los demás, en horas redondas (múltiplos de 6), unas 6, 12, 24 y 48 h después. Si no, los habituales.
+- **Horizontes**: si han pasado menos de 120 horas, el primero es dentro de dos, cuando las primeras unidades ya están buscando, y los demás, en horas redondas (múltiplos de 6), unas 8, 14, 26 y 50 h después. Si no, los habituales.
 - **Método**: en una derrota, solo Monte Carlo. **Partículas**: 5.000 siempre; con 10.000, ni en una derrota sale una zona más estable (varía un 1,3 % en vez de un 1,5 %).
 - **Error de la posición**: el de la navegación o medio paso de la última cifra escrita, lo mayor («39 10 N» son 0,5 mn).
 - Los errores del viento y la corriente no cambian con la calidad del dato: ensanchar así la zona [no mejoró](validacion/README.md).
@@ -165,6 +165,19 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
   801 Escuadrón. Base de las lanchas, velocidades, autonomías y alcance son provisionales y salen como «por revisar». Cada unidad se dibuja con su forma y su librea.
 - **Ajustes de la respuesta** (botón derecho en el mapa): «No buscar sobre tierra», marcado de serie; «Respetar límites SAR», para buscar solo en la zona de
   España; propuesta para el MRCC vecino, que GARBÍ no envía. Si cerca no hay hueco solo de agua, se busca igual y se avisa. El tránsito no cuenta.
+- **Ventana central** (`web/estatico/centro.js`): en PROPUESTA IA, la hipótesis, el cálculo y el despliegue salen en el centro. Se quitan y se añaden unidades, se cambia el
+  patrón y las cifras se rehacen. Al aceptar, pasa todo a la columna derecha. En CÁLCULO MANUAL la sugerencia sigue en la columna.
+- **Qué unidades** (`sugerir.py`): primero, la aeronave y la embarcación que antes llegan; después, las que más POS suman, si pasan del 10 %. Las que llegan con
+  la búsqueda avanzada quedan de relevo, con su hora. Las de otro organismo cuentan 15 minutos más, por el aviso: cifra propia, sin medir.
+- **Alistamiento** según la hora local, de 9 a 17 h y de 17 a 9 h (Manual SAR I, cap. 2): Salvamar 20 y 30 min, buques 20, helicóptero 15, avión 60. El de Cruz Roja, el Cuco y el 801 es provisional.
+- **Patrones** (`patrones.py`, Manual SAR II, 5.6): paralelos (PS), barrido transversal (CS), cuadro expansivo (SS), sectores (VS), por la derrota de ida y vuelta (TSR) o
+  solo de ida (TSN) y costeo (OS). En automático, cada unidad dice cuál y por qué, y por qué no los otros: la derrota, si desapareció en ruta; sectores, con la mitad de la
+  probabilidad a menos de 0,6 mn del dátum; cuadro, a menos de 3 mn. Esos topes son propios. Si dan bastante menos POS que los paralelos, se descartan. La POD del cuadro, los sectores y
+  la derrota se integra sobre la traza con la curva del manual. Faltan los coordinados entre buque y aeronave.
+- **Costeo** (experimental): se propone si hay un 5 % o más de las partículas en la costa, varadas o resbalando por ella. La ruta va por el agua, por donde más hay. Las lanchas de
+  Cruz Roja solo costean, y siempre con el aviso de confirmar si salen.
+- **Sistemas a bordo**: cámara térmica, visor nocturno, foco, radar, radiogoniómetro, AIS, grúa y otros, cada uno operativo, no disponible o por confirmar. De noche se avisa según lo que lleve
+  cada una. Salen en el plan de acción. No cambian la POD: no hay tabla de barrido nocturno propia.
 - **Llegada**: alistamiento más tránsito. Los barcos rodean la costa por una malla de 0,01°. Es una estimación,
   no una derrota: no conoce sondas ni tráfico.
 - **Teoría** (Manual SAR II, cap. 4): `W = Wu·fw·ff·fv`, `Z = V·T·W` con T = 85 % del tiempo en zona, `C = W/S`,
@@ -252,9 +265,7 @@ Pendiente: casos de hasta 10 días con animación cada
 15 o 20 minutos, corriente de arrastre calculada con el viento de
 48 h, dos lugares de siniestro en un mismo caso, wet/dry y escenario aeronáutico.
 
-Pendiente, para más adelante: elegir el tipo de búsqueda. Hoy solo se reparten trayectorias paralelas (PS). Faltan los demás
-patrones del Manual SAR II: sectores (VS), cuadrado expansivo (SS), transversal (CS), derrota (TS), contorno (OS) y los
-coordinados entre buque y aeronave, cada uno con su separación, cobertura, POD, traza y plan de acción.
+Pendiente: los patrones coordinados entre buque y aeronave, y los nocturnos con bengalas.
 
 Pendiente, del apéndice N del IAMSAR II: qué fila de la tabla toca a cada objeto y su tamaño, con el ×4 de quien lleva chaleco a 150 m; el factor de búsqueda
 óptimo (figuras N-5 y N-6) para proponer el tamaño de zona según el esfuerzo.

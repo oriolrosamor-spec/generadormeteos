@@ -20,13 +20,13 @@ def elegir(manual=None, texto="39 10.0 N 2 20.0 E", hace=1, combinar="auto", cam
 class Eleccion(unittest.TestCase):
     def test_caso_reciente_usa_lo_habitual(self):
         c, f = elegir()
-        self.assertEqual(c.ajustes, Ajustes(error_posicion_mn=0.1, costa_deslizante=False))
+        self.assertEqual(c.ajustes, Ajustes(error_posicion_mn=0.1, costa_deslizante=False, horizontes_h=(3, 12, 18, 30, 54)))
         self.assertEqual({x["luz"] for x in f.values()}, {"buena"})
         self.assertFalse(any(x["a_mano"] for x in f.values()))
 
     def test_caso_de_hace_horas_cuenta_desde_ahora(self):
-        self.assertEqual(elegir(hace=19.4)[0].ajustes.horizontes_h, (20, 24, 30, 42, 66))
-        for hace in (-2, 6, 400):
+        self.assertEqual(elegir(hace=19.4)[0].ajustes.horizontes_h, (22, 30, 36, 48, 72))
+        for hace in (-2, 400):
             self.assertEqual(elegir(hace=hace)[0].ajustes.horizontes_h, Ajustes().horizontes_h)
         self.assertEqual(elegir({"hacia_atras": True}, hace=19)[0].ajustes.horizontes_h, Ajustes().horizontes_h)
 

@@ -15,7 +15,7 @@ from .objetos import NOMBRES
 
 DE_SERIE = Ajustes()
 RECIENTE_H, ANTIGUO_H = 6, 120  # entre medias, los horizontes se cuentan desde ahora
-HORIZONTES_AHORA = (0, 6, 12, 24, 48)
+HORIZONTES_AHORA = (2, 8, 14, 26, 50)     # dos horas: lo que tardan las primeras unidades en llegar y llevar media búsqueda
 HORIZONTES_TRAVESIA = (1, 6, 12, 24, 48)  # la zona de ahora es la que se busca, aunque la última hora posible sea ahora mismo
 METODOS = {("montecarlo", "iamsar"): "Monte Carlo e IAMSAR", ("montecarlo",): "Solo Monte Carlo", ("iamsar",): "Solo IAMSAR"}
 COMBINACIONES = {"corriente": "Combinar las corrientes", "todo": "Combinar corrientes y vientos", "nada": "Una sola fuente"}
@@ -47,11 +47,11 @@ def _del_caso(caso, texto, ahora):
     hace = (ahora - caso.t1) / HORA
     if caso.travesia and 0 <= hace <= RECIENTE_H:
         r["horizontes_h"] = _redondos(ceil(hace - 0.1), HORIZONTES_TRAVESIA), "Dentro de una hora y, en horas redondas, unas 6, 12, 24 y 48 h después"
-    elif a.hacia_atras or not RECIENTE_H < hace <= ANTIGUO_H:
+    elif a.hacia_atras or not 0 <= hace <= ANTIGUO_H:
         r["horizontes_h"] = DE_SERIE.horizontes_h, ("Los habituales; hacia atrás está comprobado con boyas hasta 5 días" if a.hacia_atras
                                                     else "Los habituales; pasadas 48 h no está comprobado con boyas")
     else:
-        r["horizontes_h"] = _redondos(ceil(hace), HORIZONTES_AHORA), "Ahora mismo y, en horas redondas, unas 6, 12, 24 y 48 h después"
+        r["horizontes_h"] = _redondos(ceil(hace - 0.1), HORIZONTES_AHORA), "Dentro de dos horas, con las primeras unidades ya buscando, y, en horas redondas, unas 8, 14, 26 y 50 h después"
     r["metodos"] = ((("montecarlo",), "El área IAMSAR no se aplica a una derrota") if caso.es_derrota
                     else (DE_SERIE.metodos, "Manda Monte Carlo, que ve la costa; IAMSAR contrasta"))
     # Repetidos cuatro veces un caso normal y una derrota: 1,5 % de variación con 5.000 y 1,3 % con 10.000, que tarda casi el doble.

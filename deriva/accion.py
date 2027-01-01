@@ -14,6 +14,7 @@ import numpy as np
 from . import supervivencia as frio_
 from .geo import a_geo, a_plano, rumbo, texto_posicion
 from .informe import HORA, _horas, _n, _pct, local
+from .patrones import DE_AREA, NOMBRES
 from .sol import orto_ocaso
 from .unidades import AEREAS, TIPOS, _tierra
 
@@ -71,6 +72,9 @@ class Unidad:
     deriva: tuple | None = None    # (mn, hacia) del centro de la probabilidad mientras busca
     en_curso: bool = False         # ya estaba fuera de base al actualizar: la primera hora es la del cambio de zona
     cambios: tuple = ()
+    patron: str = "PS"
+    medida: str = ""               # lo que define la traza, si no son tramos de una zona
+    equipo: str = ""               # sistemas operativos y los que no
 
     def __post_init__(self):
         if self.tipo not in TIPOS:
@@ -428,7 +432,7 @@ def _mapa(ancho, alto, caso, unidades, una=None):
     if una:
         vs = np.array(q(una.vertices)).reshape(-1, 2)
         medio = vs.mean(axis=0)
-        for letra, v in zip("ABCD", vs):
+        for letra, v in zip("ABCD", vs if una.patron in DE_AREA | {"SS"} else ()):
             f = (v - medio) / (np.hypot(*(v - medio)) or 1) * 11
             d.add(String(v[0] + f[0], v[1] + f[1] - 3, letra, fontName="Inter-Bold", fontSize=8, fillColor=HexColor(TIPO[una.tipo][0][0]), textAnchor="middle"))
         x, y = q([una.puntos[0]])
@@ -655,6 +659,10 @@ def _general(caso, unidades):
             "lema": f"{caso.objeto} · {len(unidades)} {'unidades' if len(unidades) > 1 else 'unidad'}", "partes": partes}
 
 
+RUMBOS = {**dict.fromkeys(("PS", "CS"), "{r} / {vuelta} verdadero\nEl primero, al {r}"), "SS": "El primero, al {r} verdadero\nVirajes de 90° a estribor",
+          "VS": "El primero, al {r} verdadero\nVirajes siempre a estribor", **dict.fromkeys(("TSR", "TSN"), "El primero, al {r} verdadero\nSegún la derrota"), "OS": "Siguiendo la costa"}
+
+
 def _de_unidad(caso, u, unidades):
     color, ingles = TIPO[u.tipo]
     f = lambda k: str(caso.campos.get(k) or "").strip() or FALTA
@@ -662,10 +670,12 @@ def _de_unidad(caso, u, unidades):
     media = (ANCHO - 10) / 2
     alturas = caso.campos.get("alturas") or {}
     altura = str(alturas.get(u.nombre) or "").strip()
-    instrucciones = [("Waypoint de entrada", f"{texto_posicion(*u.puntos[0])}\n{_hl(u.horas[1])}"), ("Traza", f"Tramos paralelos\n{n} de {_n(largo)} mn"),
-                     ("Rumbos", f"{_grados(r)} / {_grados(r + 180)} verdadero\nEl primero, al {_grados(r)}"), ("Separación", f"{_fino(u.separacion_mn)} mn"), ("Velocidad", f"{_n(u.busqueda_kt, 0)} kt")]
+    instrucciones = [("Waypoint de entrada", f"{texto_posicion(*u.puntos[0])}\n{_hl(u.horas[1])}"), ("Patrón", f"{NOMBRES[u.patron]} ({u.patron})\n" + (f"{n} tramos de {_n(largo)} mn" if u.patron in DE_AREA else u.medida)),
+                     ("Rumbos", RUMBOS[u.patron].format(r=_grados(r), vuelta=_grados(r + 180))), ("Separación", f"{_fino(u.separacion_mn)} mn"), ("Velocidad", f"{_n(u.busqueda_kt, 0)} kt")]
     if u.aerea:
         instrucciones.append(("Altura", altura or f"{FALTA} (cálculo: {_n(u.altura_m, 0)} m)"))
+    if u.equipo:
+        instrucciones.append(("Equipo", u.equipo))
     partes = [_fichas([(f"{local(t):%H:%M}", a, b) for t, a, b in zip(u.horas, ("Cambia de zona" if u.en_curso else "Sale de base", "Entra en zona", "Deja la zona", "En base"), ("Diverted" if u.en_curso else "Departure", "On scene", "Off scene", "Back at base"))]), *_version(caso, u.cambios),
               _titulo(1, "Entrada y traza", "Entry point and search pattern", color),
               _par(_mapa(290, 172, caso, unidades, u), _datos(instrucciones, color, ANCHO - 300, 0.4), 290)]
@@ -675,7 +685,12 @@ def _de_unidad(caso, u, unidades):
     from reportlab.platypus import Spacer
     if avisos:
         partes += [Spacer(1, 7), _ojo(avisos)]
-    vertices = [(f"Vértice {a}", texto_posicion(*v)) for a, v in zip("ABCD", u.vertices)]
+    if u.patron in DE_AREA | {"SS"}:
+        vertices = [(f"Vértice {a}", texto_posicion(*v)) for a, v in zip("ABCD", u.vertices)]
+    elif u.patron == "VS":
+        vertices = [("Dátum", texto_posicion(*u.puntos[0])), ("Radio", f"{_n(u.tramos[1])} mn")]
+    else:
+        vertices = [("Comienzo", texto_posicion(*u.puntos[0]))]
     partes += [_par([_titulo(2, "Zona asignada", "Assigned area", color, media), _datos([*vertices, ("Fin de la traza", texto_posicion(*u.puntos[-1]))], color, media, 0.36)],
                     [_titulo(3, "Resultado esperado", "Expected result", color, media),
                      _datos([("Superficie", f"{_n(u.area_mn2)} mn²"), ("Ancho de barrido", f"{_fino(u.barrido_mn)} mn"), ("Cobertura", _n(u.cobertura)), ("POD", _pct(u.pod)), ("POC · POS", f"{_pct(u.poc)} · {_pct(u.pos)}")], color, media, 0.42)], media)]

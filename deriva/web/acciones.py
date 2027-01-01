@@ -1,6 +1,6 @@
 """SAR Action en PDF. No guarda nada: la pantalla manda el despliegue y lo que ha escrito quien coordina."""
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -43,7 +43,7 @@ class Medio(BaseModel):
     altura_m: float
     horas: Horas
     puntos: list[Punto] = Field(max_length=5000)
-    vertices: list[Punto] = Field(max_length=20)
+    vertices: list[Punto] = Field(max_length=1000)
     busqueda_kt: float
     separacion: float
     barrido: float
@@ -58,6 +58,9 @@ class Medio(BaseModel):
     deriva: tuple[float, float] | None = None
     en_curso: bool = False
     cambios: list[Texto] = Field([], max_length=10)
+    patron: Literal["PS", "CS", "SS", "VS", "TSR", "TSN", "OS"] = "PS"
+    medida: Texto = ""
+    equipo: Texto = ""
 
     def unidad(self):
         horas = self.horas.tupla()
@@ -66,7 +69,7 @@ class Medio(BaseModel):
         return Unidad(self.nombre, self.tipo, self.base, self.altura_m, horas, tuple(self.puntos), tuple(self.vertices), self.busqueda_kt, self.separacion, self.barrido,
                       self.cobertura, self.area, self.poc, self.pod, self.pos, tuple(self.avisos), self.sol or (),
                       tuple((_utc(m.hora), m.viento_desde, m.viento_kt, m.corriente_hacia, m.corriente_kt) for m in self.tiempo), self.deriva,
-                      self.en_curso, tuple(self.cambios))
+                      self.en_curso, tuple(self.cambios), self.patron, self.medida, self.equipo)
 
 
 class Campos(BaseModel):

@@ -181,7 +181,7 @@ def resolver(entrada, pasadas=(), mas=()):
             zonas.append({**_zona(f"IAMSAR · {objeto}", "iamsar", m["zona"]), "datums": m["datums"],
                           "error": m["error_probable_mn"], "tres": {k: texto_posicion(*v[-1][1:]) for k, v in m["tres"].items()}})
         horizontes.append({
-            "etiqueta": _etiqueta(signo, h.horas), "instante": h.instante.isoformat() + "Z", "varadas": h.varadas,
+            "etiqueta": _etiqueta(signo, h.horas), "instante": h.instante.isoformat() + "Z", "varadas": h.varadas, "pegadas": h.pegadas,
             "viento": h.viento, "corriente": h.corriente, "zonas": zonas,
             "separacion": h.separacion_mn,
             "combinaciones": [{"nombre": n, "peso": p, "lat": la, "lon": lo} for n, p, la, lo in h.combinaciones], "gpx": gpx(h, signo),

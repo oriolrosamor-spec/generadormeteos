@@ -2,18 +2,30 @@
 /* Unidades, despliegue y simulación en el tiempo. La lista de unidades se guarda en este ordenador. */
 const CLAVE = "deriva-unidades", CAMPOS = { base: ["Base", "t", 1], posicion: ["Posición de la base", "t", 1],
   velocidad_kt: ["Tránsito, kt"], busqueda_kt: ["Búsqueda, kt"], autonomia_h: ["Autonomía útil, h"], altura_m: ["Altura de vuelo u ojos, m"],
-  alistamiento_min: ["Alistamiento, min"], alcance_mn: ["Alcance desde la base, mn", "n", 0, "sin límite"], horas: ["Horas en zona", "n", 0, "4"], barrido_mn: ["Ancho de barrido sin corregir, mn", "n", 1, "del manual, si es persona"],
+  alistamiento_min: ["Alistamiento de 9 a 17 h, min"], alistamiento_noche_min: ["De 17 a 9 h, min", "n", 0, "el mismo"], alcance_mn: ["Alcance desde la base, mn", "n", 0, "sin límite"], horas: ["Horas en zona", "n", 0, "4"], barrido_mn: ["Ancho de barrido sin corregir, mn", "n", 1, "del manual, si es persona"],
+  organismo: ["De otro organismo", "t", 1, "propia de Salvamento Marítimo"], confirmar: ["Antes de contar con ella", "t", 1, "nada que confirmar"],
   entrada: ["Entrada en zona (UTC)", "h", 1] };
+let sistemas = {}, patrones = {};
 let flota = [], inicial = [], tipos = {}, plan = null, turnoLlegada = 0, andando = null;
 const capaPlan = L.layerGroup().addTo(mapa), capaMovil = L.layerGroup().addTo(mapa);
 const hora = iso => utc(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const guardar = () => { pintarBases(); ajustes.guardar(CLAVE, flota.map(({ eta, entrada, ...u }) => u)); };
+const guardar = () => { pintarBases(); ajustes.guardar(CLAVE, flota.map(({ eta, entrada, patron, ...u }) => u)); };
 const planError = t => { $("#plan-error").textContent = t || ""; $("#plan-error").hidden = !t; };
 
 const listas = fetch("api/unidades").then(r => r.json()).then(d => {
-  tipos = d.tipos; inicial = d.flota;
+  tipos = d.tipos; sistemas = d.sistemas; patrones = d.patrones; inicial = d.flota;
   const mia = ajustes.leer(CLAVE);
   flota = Array.isArray(mia) ? mia : structuredClone(inicial);
+  // Las listas guardadas antes de tener horario, organismo y sistemas: se completan, y solo se cambia el alistamiento que nadie había tocado.
+  let puestas = false;
+  for (const u of flota) {
+    if ("sistemas" in u) continue;
+    const de = inicial.find(x => x.nombre === u.nombre); puestas = true;
+    if (!de) { u.sistemas = {}; continue; }
+    if (+u.alistamiento_min === 30 && ["avion", "helicoptero"].includes(u.tipo)) u.alistamiento_min = de.alistamiento_min;
+    for (const k of ["alistamiento_noche_min", "organismo", "solo_costa", "confirmar", "sistemas"]) u[k] = structuredClone(de[k]);
+  }
+  if (puestas) guardar();
   // Las que GARBÍ trae nuevas se suman a la lista guardada una sola vez: si alguien las quita, no vuelven.
   let vistas = ajustes.leer(CLAVE + "-vistas");
   vistas ??= inicial.map(u => u.nombre).filter(n => !n.startsWith("SASEMAR 10"));
@@ -25,13 +37,13 @@ const listas = fetch("api/unidades").then(r => r.json()).then(d => {
 
 const zonaPlan = () => resultado?.horizontes[elegido].zonas[$("#plan-zona").value || 0];
 function medio(u) {
-  const m = { ...u, base: u.base || "" };
+  const m = { ...u, base: u.base || "", organismo: u.organismo || "", confirmar: u.confirmar || "", sistemas: u.sistemas ?? {}, patron: u.patron || "auto" };
   for (const [k, [nombre, tipo]] of Object.entries(CAMPOS)) {
     if (tipo === "t") continue;
     if (tipo === "h") { m[k] = u[k] ? u[k] + "Z" : null; continue; }
     const t = String(u[k] ?? "").trim().replace(",", ".");
     if (t && isNaN(+t)) throw Error(`${u.nombre}: ${nombre.toLowerCase()} no es un número`);
-    if (!t && !["horas", "barrido_mn", "alcance_mn"].includes(k)) throw Error(`${u.nombre}: falta ${nombre.toLowerCase()}`);
+    if (!t && !["horas", "barrido_mn", "alcance_mn", "alistamiento_noche_min"].includes(k)) throw Error(`${u.nombre}: falta ${nombre.toLowerCase()}`);
     m[k] = t ? +t : null;
   }
   return m;
@@ -52,7 +64,7 @@ function pintarFlota() {
     const caja = nodo("div", null, "unidad"), fila = nodo("div"), c = nodo("input"), l = nodo("label"), eta = nodo("span", null, "eta");
     c.type = "checkbox"; c.id = "u" + i; c.checked = !!u.va; c.disabled = !u.operativa;
     c.onchange = () => { u.va = c.checked; u.tocada = true; };
-    l.htmlFor = c.id; l.append(nodo("b", u.nombre), nodo("small", u.operativa ? u.base : "No operativa"));
+    l.htmlFor = c.id; l.append(nodo("b", u.nombre), nodo("small", u.operativa ? [u.base, u.organismo].filter(Boolean).join(" · ") : "No operativa"));
     if (u.operativa && u.eta !== undefined) eta.textContent = u.eta == null ? "sin paso" : `${Math.floor(u.eta)} h ${String(Math.floor(u.eta % 1 * 60)).padStart(2, "0")} min`;
     c.addEventListener("change", contarVan);
     eta.title = "Desde la movilización hasta el centro de la zona";
@@ -64,13 +76,21 @@ function pintarFlota() {
       const x = nodo("input"); x.value = tipo === "n" ? String(u[k] ?? "").replace(".", ",") : u[k] ?? "";
       if (tipo === "h") x.type = "datetime-local"; else if (tipo === "n") x.inputMode = "decimal";
       if (pista) x.placeholder = pista;
-      x.onchange = () => { u[k] = x.value.trim(); u.revisar = ""; guardar(); if (["posicion", "velocidad_kt", "alistamiento_min", "nombre"].includes(k)) { pintarFlota(); llegadas(); } };
+      x.onchange = () => { u[k] = x.value.trim(); u.revisar = ""; guardar(); if (["posicion", "velocidad_kt", "alistamiento_min", "alistamiento_noche_min", "organismo", "nombre"].includes(k)) { pintarFlota(); llegadas(); } };
       return x;
     };
     campo("Nombre", entrada("nombre", "t"), 1);
     const s = nodo("select"); s.append(...Object.entries(tipos).map(([v, t]) => new Option(t, v, false, v === u.tipo)));
     s.onchange = () => { u.tipo = s.value; guardar(); llegadas(); }; campo("Tipo", s, 1);
     for (const [k, [t, tipo, ancho, pista]] of Object.entries(CAMPOS)) campo(t, entrada(k, tipo || "n", pista), ancho);
+    campo("Patrón de búsqueda", elegirPatron(u), 1);
+    const sc = nodo("select"); sc.append(new Option("Área y costa", "", false, !u.solo_costa), new Option("Solo costeo", "1", false, !!u.solo_costa)); sc.onchange = () => { u.solo_costa = !!sc.value; guardar(); }; campo("Qué búsquedas hace", sc, 1);
+    const ss = nodo("fieldset", null, "sistemas ancho"); ss.append(nodo("legend", "Sistemas a bordo"));
+    for (const [k, t] of Object.entries(sistemas)) {
+      const l = nodo("label", t), x = nodo("select"); x.append(...[["", "Por confirmar"], ["si", "Operativo"], ["no", "No lleva o fuera de servicio"]].map(([v, n]) => new Option(n, v, false, v === (u.sistemas?.[k] ?? ""))));
+      x.onchange = () => { u.sistemas = { ...u.sistemas }; if (x.value) u.sistemas[k] = x.value; else delete u.sistemas[k]; guardar(); }; l.append(x); ss.append(l);
+    }
+    datos.append(ss);
     const b = nodo("button", u.operativa ? "Marcar no operativa" : "Marcar operativa"), q = nodo("button", "Quitar");
     b.type = q.type = "button";
     b.onclick = () => { u.operativa = !u.operativa; if (!u.operativa) u.va = false; guardar(); pintarFlota(); llegadas(); };
@@ -82,6 +102,13 @@ function pintarFlota() {
     return caja;
   }));
 }
+/** «Automático» deja que GARBÍ lo elija y lo justifique. Vale para este caso: no se guarda con la unidad. */
+function elegirPatron(u, tras, puesto) {
+  const s = nodo("select"); s.setAttribute("aria-label", `Patrón de búsqueda de ${u.nombre}`);
+  s.append(new Option(puesto && (u.patron || "auto") === "auto" ? `Automático: ${puesto}` : "Automático", "auto"), ...Object.entries(patrones).filter(([k]) => !u.solo_costa || k === "OS").map(([k, n]) => new Option(`${n} (${k})`, k)));
+  s.value = u.solo_costa ? "OS" : u.patron || "auto"; s.disabled = !!u.solo_costa; s.onchange = () => { u.patron = s.value; tras?.(); };
+  return s;
+}
 /** Con la lista cerrada se sigue viendo quién va. */
 function contarVan() {
   const van = flota.filter(u => u.va && u.operativa);
@@ -89,7 +116,7 @@ function contarVan() {
 }
 $("#unidad-nueva").onclick = () => {
   flota.push({ nombre: "Nueva unidad", tipo: "salvamar", base: "", posicion: zonaPlan()?.centro || "", velocidad_kt: 25, busqueda_kt: 15, autonomia_h: 10,
-    altura_m: 3, alistamiento_min: 20, operativa: true, revisar: "todos los datos" });
+    altura_m: 3, alistamiento_min: 20, alistamiento_noche_min: 30, sistemas: {}, operativa: true, revisar: "todos los datos" });
   guardar(); pintarFlota();
   const d = $("#flota").lastChild.querySelector("details"); d.open = true; d.querySelector("input").focus();
 };
@@ -105,13 +132,13 @@ async function llegadas() {
   planError();
   try {
     const lista = flota.filter(u => u.operativa);
-    const r = await pedir("llegadas", { zona: z, unidades: lista.map(medio) });
+    const r = await pedir("llegadas", { zona: z, unidades: lista.map(medio), ...($("#plan-aviso").value && { aviso: $("#plan-aviso").value + "Z" }) });
     if (turno !== turnoLlegada) return;
     lista.forEach((u, i) => { u.eta = r[i] && r[i].horas; });
     flota.sort((a, b) => (a.operativa ? a.eta ?? 1e6 : 1e7) - (b.operativa ? b.eta ?? 1e6 : 1e7));
     // Sin sugerencia aplicada: la aérea y las dos de superficie que antes llegan. En cuanto se toca, manda la persona.
     if (!aplicada && !flota.some(u => u.tocada)) {
-      const aerea = u => ["helicoptero", "avion"].includes(u.tipo), van = flota.filter(u => u.operativa && u.eta != null);
+      const aerea = u => ["helicoptero", "avion"].includes(u.tipo), van = flota.filter(u => u.operativa && !u.solo_costa && u.eta != null);
       const si = new Set([...van.filter(aerea).slice(0, 1), ...van.filter(u => !aerea(u)).slice(0, 2)]);
       flota.forEach(u => { u.va = si.has(u); });
     }
@@ -123,35 +150,59 @@ $("#plan-zona").addEventListener("change", () => { quitarPlan(); llegadas(); });
 
 /* ---------- Unidades sugeridas ---------- */
 let aplicada = false, turnoSugerir = 0;
-/** Tras calcular, qué unidades mandar, cuándo entran y qué aporta cada una. No despliega nada: eso lo decide quien coordina. */
+const corta = iso => utc(iso, { hour: "2-digit", minute: "2-digit" });
+const unBoton = (t, f, clase) => { const b = nodo("button", t, clase); b.type = "button"; b.onclick = f; return b; };
+/** Tras calcular, qué unidades mandar, cuándo entran, cómo buscan y qué aporta cada una. En PROPUESTA IA sale en la ventana central, ya
+ *  desplegada en el mapa a falta de aceptarla; en CÁLCULO MANUAL, en la columna y sin desplegar nada. */
 async function sugerirUnidades() {
   const caja = $("#unidades-sugeridas"), turno = ++turnoSugerir, r = resultado, hs = r.horizontes.map((h, i) => ({ h, i })).filter(({ h }) => h.relieve && h.zonas.length && h.etiqueta[0] === "+");
-  aplicada = false; caja.hidden = !hs.length; if (!hs.length) return;
-  const titulo = nodo("h4", respuesta.respetar ? "Despliegue sugerido, dentro de la zona SAR de España" : "Despliegue sugerido"), boton = (t, f, clase) => { const b = nodo("button", t, clase); b.type = "button"; b.onclick = f; return b; };
-  caja.replaceChildren(titulo, nodo("p", "Probando las unidades…"));
+  aplicada = false; ventanaBusqueda = null; caja.hidden = !hs.length; centro.medios(null); if (!hs.length) return centro.cerrar();
+  const central = !manual, titulo = nodo("h4", respuesta.respetar ? "Despliegue sugerido, dentro de la zona SAR de España" : "Despliegue sugerido");
+  const abrir = () => unBoton("Elegir a mano", () => { centro.cerrar(); $("#plan").open = true; $("#plan").scrollIntoView({ block: "start" }); });
+  const dice = (...x) => { caja.replaceChildren(titulo, ...x); if (central) centro.dice(...x.map(y => y.cloneNode(true))); };
+  dice(nodo("p", "Comparando las unidades: salida, tránsito y probabilidad que aporta cada una…"));
   try {
-    await listas;
-    const van = flota.filter(u => u.operativa).map(medio);
-    const d = await pedir("sugerir", { unidades: van, aviso: $("#plan-aviso").value + "Z", objetos: r.objetos, respetar_sar: respuesta.respetar, sin_tierra: respuesta.sinTierra,
-      horizontes: hs.map(({ h }) => ({ zona: h.zonas[0], instante: h.instante, viento_kt: h.viento[1], relieve: h.relieve })) });
+    await listas; for (const u of flota) delete u.patron;
+    const d = await pedir("sugerir", { unidades: flota.filter(u => u.operativa).map(medio), aviso: $("#plan-aviso").value + "Z", objetos: r.objetos, respetar_sar: respuesta.respetar, sin_tierra: respuesta.sinTierra,
+      linea: entorno(hs[0].h).es_ruta ? entorno(hs[0].h).linea : [],
+      horizontes: hs.map(({ h }) => { const { costa, varadas, viento_de } = entorno(h); return { zona: h.zonas[0], instante: h.instante, viento_kt: h.viento[1], relieve: h.relieve, costa, varadas, viento_de }; }) });
     if (turno !== turnoSugerir || r !== resultado) return;
-    const abrir = boton("Elegir a mano", () => { $("#plan").open = true; $("#plan").scrollIntoView({ block: "start" }); });
-    if (d.falta_barrido) return caja.replaceChildren(titulo, nodo("p", "Para este objeto falta el ancho de barrido de cada unidad: sin él no se puede comparar. Ponlo en los datos de la unidad."), abrir);
-    if (!d.elegidas.length) return caja.replaceChildren(titulo, nodo("p", "Ninguna unidad llega a tiempo a estas zonas."), abrir);
-    const { h, i } = hs[d.horizonte], lista = nodo("ol"), corta = iso => utc(iso, { hour: "2-digit", minute: "2-digit" }), fila = nodo("div", null, "fila"), resto = nodo("details");
-    for (const u of d.elegidas) { const l = nodo("li"); l.append(nodo("b", u.nombre), nodo("small", `sale ${corta(u.salida)}, en zona ${corta(u.entrada)} UTC · +${cifra(u.sube * 100, 1)} puntos de POS`)); lista.append(l); }
-    resto.append(nodo("summary", `Las otras ${d.fuera.length}`), ...d.fuera.map(u => nodo("p", `${u.nombre}: ${u.por}`)));
-    fila.append(boton("Ver en el mapa", async e => {
-      e.target.disabled = true;
-      const si = new Set(d.elegidas.map(u => u.nombre)); flota.forEach(u => { u.va = u.operativa && si.has(u.nombre); });
-      aplicada = true; elegido = i; mostrar(true); $("#plan").open = true; $("#plan-zona").value = 0; pintarFlota();
-      await $("#desplegar").onclick(); e.target.disabled = false; $("#plan-resultado").scrollIntoView({ block: "nearest" });
-    }, "principal"), abrir);
-    caja.replaceChildren(titulo, nodo("p", `${h.zonas[0].nombre} ${h.etiqueta} · POS ${cifra(d.pos * 100, 1)} % en ${cifra(d.area)} mn²`), lista,
-      ...(d.noche ? [nodo("p", "⚠ Parte es de noche: la POS está calculada con barrido visual de día y será menor.", "ojo")] : []), ...(d.fuera.length ? [resto] : []), fila);
-  } catch (x) { if (turno === turnoSugerir) caja.replaceChildren(titulo, nodo("p", x.message, "ojo")); }
+    if (!d.elegidas.length) { dice(nodo("p", "Ninguna unidad llega a tiempo a estas zonas.")); caja.append(abrir()); return; }
+    const { i } = hs[d.horizonte], marcar = () => {
+      const si = new Set(d.elegidas.map(u => u.nombre)); for (const u of flota) u.va = u.operativa && si.has(u.nombre);
+      aplicada = true; if (elegido !== i) { elegido = i; mostrar(true); } $("#plan-zona").value = 0;
+      ventanaBusqueda = d.hasta ? { de: r, horizonte: i, desde: d.desde, hasta: d.hasta } : null; pintarFlota();
+    };
+    if (central && !plan) {
+      marcar();
+      if (!d.falta_barrido && !await $("#desplegar").onclick()) throw Error($("#plan-error").textContent || "No se ha podido desplegar la propuesta.");
+      if (turno !== turnoSugerir) return;
+      caja.replaceChildren(titulo, nodo("p", "Propuesta lista, a falta de aceptarla."), unBoton("Ver la propuesta", () => centro.abrir(), "principal"));
+      return centro.medios(d);
+    }
+    caja.replaceChildren(titulo, ...listaSugerida(d, hs[d.horizonte].h, async e => {
+      e.target.disabled = true; marcar(); $("#plan").open = true;
+      if (!d.falta_barrido) await $("#desplegar").onclick();
+      e.target.disabled = false; $(d.falta_barrido ? "#plan" : "#plan-resultado").scrollIntoView({ block: "nearest" });
+    }, abrir()));
+  } catch (x) { if (turno === turnoSugerir) { dice(nodo("p", x.message, "ojo")); caja.append(abrir()); } }
 }
-$("#plan-aviso").addEventListener("change", () => { if (resultado && !plan) sugerirUnidades(); });
+/** La propuesta en la columna derecha, sin desplegar. */
+function listaSugerida(d, h, ver, abrir) {
+  const lista = nodo("ol"), fila = nodo("div", null, "fila"), resto = nodo("details");
+  for (const u of d.elegidas) {
+    const l = nodo("li"); l.append(nodo("b", u.nombre), nodo("small", `sale ${corta(u.salida)}, en zona ${corta(u.entrada)} UTC${u.sube == null ? "" : ` · +${cifra(u.sube * 100, 1)} puntos de POS`}`),
+      ...(u.patron ? [porquePatron(u)] : []), ...(u.organismo ? [nodo("small", `Hay que pedirla: ${u.organismo}`)] : [])); lista.append(l);
+  }
+  resto.append(nodo("summary", `Las otras ${d.fuera.length}`), ...d.fuera.map(u => nodo("p", `${u.nombre}: ${u.por}`)));
+  fila.append(unBoton(d.falta_barrido ? "Marcar estas" : "Ver en el mapa", ver, "principal"), abrir);
+  return [nodo("p", d.falta_barrido ? SIN_BARRIDO : `${h.zonas[0].nombre} ${h.etiqueta} · búsqueda de ${corta(d.desde)} a ${corta(d.hasta)} UTC · POS ${cifra(d.pos * 100, 1)} % en ${cifra(d.area)} mn²`), lista,
+    ...(d.costeo ?? []).map(u => nodo("p", `Costeo, a confirmar: ${u.nombre}, en zona ${corta(u.entrada)} UTC. ${u.porque}.`)),
+    ...(d.noche ? [nodo("p", DE_NOCHE, "ojo")] : []), ...(d.fuera.length ? [resto] : []), fila];
+}
+const SIN_BARRIDO = "Las que antes llegan. Falta el ancho de barrido de cada unidad para este objeto: sin él no hay POD ni POS. Se pone en los datos de la unidad.";
+const DE_NOCHE = "⚠ Parte es de noche: la POS está calculada con barrido visual de día y será menor.";
+$("#plan-aviso").addEventListener("change", () => { ventanaBusqueda = null; if (resultado && !plan) sugerirUnidades(); else llegadas(); });
 
 /* ---------- Despliegue ---------- */
 function planNuevoCaso() {
@@ -181,6 +232,13 @@ const olaPuesta = () => {
   if (!(+t >= 0)) throw Error("Altura de ola: tiene que ser un número, en metros");
   return +t;
 };
+/** Lo que el motor necesita para los patrones que no son un reparto de la zona: la derrota, la costa con partículas y el viento. */
+function entorno(h) {
+  const t = resultado.travesia, ruta = t ? (t.traza?.length === 1 && t.traza[0].length > 1 ? t.traza[0] : []) : resultado.hasta ? [resultado.lkp, resultado.hasta] : [], z = h.zonas[0];
+  const salto = Math.ceil(ruta.length / 300) || 1, linea = ruta.filter((_, i) => i % salto === 0 || i === ruta.length - 1);
+  return { linea: linea.length ? linea : z ? [resultado.lkp, [z.lat, z.lon]] : [], es_ruta: !!linea.length, costa: (h.en_costa ?? []).slice(0, 500), varadas: Math.min(h.pegadas ?? h.varadas ?? 0, 1), viento_de: h.viento[0] };
+}
+let ventanaBusqueda = null;   // { de, horizonte, desde, hasta }: la de la propuesta, para que todas entren en cuanto lleguen
 $("#desplegar").onclick = async () => {
   const b = $("#desplegar"), h = resultado.horizontes[elegido], z = zonaPlan(), deEste = elegido, deCaso = resultado;
   planError(); quitarPlan(); b.disabled = true;
@@ -189,20 +247,33 @@ $("#desplegar").onclick = async () => {
     const van = flota.filter(u => u.va && u.operativa);
     if (!van.length) throw Error("Marca al menos una unidad");
     const aviso = $("#plan-aviso").value + "Z", visibilidad = numeroDe("#plan-visibilidad", "Visibilidad");
-    const medios = van.map(medio), ajustes = { ola_m: olaPuesta(), visibilidad_mn: visibilidad, cobertura: numeroDe("#plan-cobertura", "Cobertura"), fatiga: +$("#plan-fatiga").value, respetar_sar: respuesta.respetar, sin_tierra: respuesta.sinTierra };
+    const medios = van.map(medio), ajustes = { ola_m: olaPuesta(), visibilidad_mn: visibilidad, cobertura: numeroDe("#plan-cobertura", "Cobertura"), fatiga: +$("#plan-fatiga").value, respetar_sar: respuesta.respetar, sin_tierra: respuesta.sinTierra, ...entorno(h),
+      ...(ventanaBusqueda?.de === resultado && ventanaBusqueda.horizonte === elegido && { desde: ventanaBusqueda.desde, hasta: ventanaBusqueda.hasta }) };
     const d = await pedir("desplegar", { zona: z, unidades: medios, instante: h.instante, aviso, viento_kt: h.viento[1], ...ajustes,
       objetos: resultado.objetos, relieve: h.relieve, caso: resultado.caso });
     if (deEste !== elegido || deCaso !== resultado) return;
     plan = { ...d, horizonte: elegido, zona: z, visibilidad, aviso, medios, ajustes, ...resultado.actualizado };
     plan.crudo = JSON.stringify(plan); guardado = false;  // tal como llega: es lo que se guarda con el caso
     plan.van = d.unidades.filter(u => !u.error);
-    pintarPlan();
+    pintarPlan(); return true;
   } catch (x) { planError(x.message); } finally { b.disabled = false; }
 };
 
 /** SARMAP escribe en Latin-1, no en UTF-8. */
 const bajarSru = () => bajarFichero([Uint8Array.from(plan.srutxt, c => c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63)], "text/plain", "SRUreport.txt");
 
+/** Cómo busca una unidad, por qué, y al abrirlo, por qué no de otra manera. */
+function porquePatron(u) {
+  const d = nodo("details", null, "pliegue porque"), c = nodo("summary"); c.append(nodo("b", u.patron_nombre), ` (${u.patron})`);
+  d.append(c, nodo("p", u.porque || ""), ...porqueNo(u));
+  return d;
+}
+const porqueNo = u => (u.descartados ?? []).map(x => { const p = nodo("p"); p.append(nodo("b", `${x.patron}: `), x.por); return p; });
+/** Qué lleva operativo y qué no, según la ficha de la unidad. */
+function equipo(u) {
+  const s = plan.medios?.find(m => m.nombre === u.nombre)?.sistemas ?? {}, de = v => Object.keys(s).filter(k => s[k] === v && sistemas[k]).map(k => sistemas[k]);
+  return [de("si").length && `Operativo: ${de("si").join(", ")}`, de("no").length && `No disponible: ${de("no").join(", ")}`].filter(Boolean).join(". ");
+}
 function pintarPlan() {
   menusCaso();
   const caja = $("#plan-resultado"), p = (t, c) => nodo("p", t, c);
@@ -214,10 +285,11 @@ function pintarPlan() {
     t.append(cab, fila);
     const [, alto, az] = u.sol[1];
     const corta = iso => utc(iso, { hour: "2-digit", minute: "2-digit" });
-    s.append(p(`En zona de ${corta(u.entrada)} a ${corta(u.fin)} UTC`), t);
+    s.append(p(`En zona de ${corta(u.entrada)} a ${corta(u.fin)} UTC`), ...(u.patron ? [porquePatron(u)] : []), ...(u.confirmar ? [p("⚠ " + u.confirmar, "ojo")] : []), t);
     if (u.avisos.length) s.append(pliegueAvisos("avisos " + u.nombre, u.avisos));
     s.append(plegable("detalle " + u.nombre, ["Detalle"], "mas", p(`${u.en_curso ? "Cambia de zona" : "Sale"} ${hora(u.salida)} · entra ${hora(u.entrada)}`), p(`Deja la zona ${hora(u.fin)} · base ${hora(u.regreso)} UTC`),
       p(`Empieza en ${u.comienzo}`),
+      ...(u.medida ? [p(u.medida.replace("\n", ". ") + ".")] : []), ...(equipo(u) ? [p(equipo(u))] : []),
       p(`Tramos cada ${cifra(u.separacion, u.separacion < 0.1 ? 3 : 2)} mn · ${cifra(u.traza_mn)} mn de búsqueda · ${cifra(u.area, 1)} mn²`),
       p(`Barrido ${cifra(u.barrido, u.barrido < 0.1 ? 3 : 2)} mn · cobertura ${cifra(u.cobertura, 1)} · esfuerzo ${cifra(u.esfuerzo, 1)} mn²`),
       p(`${u.ola == null ? "" : `Ola ${cifra(u.ola, 1)} m · `}viento ${cifra(resultado.horizontes[plan.horizonte].viento[1])} kt: ${u.factores[0] < 1 ? `el barrido se queda en el ${cifra(u.factores[0] * 100)} %` : "no reducen el barrido"}`.replace(/^v/, "V")),
@@ -519,40 +591,40 @@ function verReloj(sigue) {
 function prepararEscena() {
   const h = resultado.horizontes[plan.horizonte], r = h.relieve, N = 150, t0 = Date.parse(h.instante);
   if (!r) return null;
-  const [las, los] = [0, 1].map(k => plan.zona.vertices.map(v => v[k])), aire = 0.3;
+  const [las, los] = [0, 1].map(k => [...plan.zona.vertices, ...plan.van.filter(u => u.patron && !["PS", "CS"].includes(u.patron)).flatMap(u => u.vertices)].map(v => v[k])), aire = 0.3;
   const borde = (a, i) => { const [m, M] = [Math.min(...a), Math.max(...a)]; return i ? M + (M - m) * aire : m - (M - m) * aire; };
   const sur = borde(las, 0), norte = borde(las, 1), oeste = borde(los, 0), este = borde(los, 1);
   const cos = Math.cos((sur + norte) / 2 * Math.PI / 180), alto = (norte - sur) * 60, ancho = (este - oeste) * 60 * cos;
   const filas = Math.max(2, Math.round(N * alto / Math.max(alto, ancho))), columnas = Math.max(2, Math.round(N * ancho / Math.max(alto, ancho)));
   const total = filas * columnas, pasadas = Array(total), masa = new Float64Array(total), dentroZona = new Uint8Array(total); let tierra = "";
   const xy = ([la, lo]) => [(lo - oeste) * 60 * cos, (la - sur) * 60];
-  const dentro = (x, y, vs) => { const s = vs.map((a, i) => { const b = vs[(i + 1) % 4]; return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]); }); return s.every(q => q >= 0) || s.every(q => q <= 0); };
+  const dentro = (x, y, vs) => { let si = false; for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) if (vs[i][1] > y !== vs[j][1] > y && x < (vs[j][0] - vs[i][0]) * (y - vs[i][1]) / (vs[j][1] - vs[i][1]) + vs[i][0]) si = !si; return si; };
   const cerca = (x, y, [x0, y0, x1, y1]) => {
     const l2 = (x1 - x0) ** 2 + (y1 - y0) ** 2, f = l2 ? Math.max(0, Math.min(1, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / l2)) : 0;
     return [f, 1 / Math.max(1e-6, (x - x0 - f * (x1 - x0)) ** 2 + (y - y0 - f * (y1 - y0)) ** 2)];
   };
   const van = plan.van.map(u => {
     const b = u.traza.filter(x => x[3] === "busca"), par = (f, a, q) => [...xy(f(a)), ...xy(f(q)), a[0], q[0]];
-    const recta = x => [x[1], x[2]], agua = x => llevar([x[1], x[2]], x[0], t0);
+    const recta = x => [x[1], x[2]], agua = u.patron === "OS" ? recta : x => llevar([x[1], x[2]], x[0], t0);   // lo pegado a tierra no deriva
     return { pod: u.pod, k: u.barrido ** 2 / 4 / Math.PI, suyos: [], vs: u.vertices.map(xy), plano: b.slice(1).map((q, i) => par(recta, b[i], q)),
       tramos: b.slice(1).map((q, i) => {
         // Las distancias se miden cuando pasa la unidad, no a la hora del horizonte.
-        const A = nubeEn(b[i][0]), B = nubeEn(t0), e = A ? A[2] * A[3] / (B[2] * B[3]) : 1;
+        const A = nubeEn(b[i][0]), B = nubeEn(t0), e = A && u.patron !== "OS" ? A[2] * A[3] / (B[2] * B[3]) : 1;
         return [...par(agua, b[i], q), 1 / e];
       }) };
   });
   const zona = plan.zona.vertices.map(xy);
   const punto = c => [sur + (Math.floor(c / columnas) + .5) * (norte - sur) / filas, oeste + (c % columnas + .5) * (este - oeste) / columnas];
   for (let c = 0; c < total; c++) {
-    const p = punto(c), [x, y] = xy(p), u = van.find(w => dentro(x, y, w.vs));
+    const p = punto(c), [x, y] = xy(p);
     dentroZona[c] = +dentro(x, y, zona);
     masa[c] = muestra(r, p) / 1000 * r.maximo * alto * ancho / total;
     tierra += r.tierra[Math.max(0, Math.min(r.filas - 1, Math.floor((p[0] - r.sur) / (r.norte - r.sur) * r.filas))) * r.columnas + Math.max(0, Math.min(r.columnas - 1, Math.floor((p[1] - r.oeste) / (r.este - r.oeste) * r.columnas)))];
-    if (u) u.suyos.push([x, y]);
+    for (const u of van) if (dentro(x, y, u.vs)) u.suyos.push([x, y]);
   }
   // Sin deriva, la media de cada unidad en su parte tiene que ser su POD: con mal tiempo es la normal, menor que la del cubo inverso.
   for (const u of van) {
-    const suma = u.suyos.map(([x, y]) => u.plano.reduce((a, q) => a + cerca(x, y, q)[1], 0)), media = f => suma.reduce((a, v) => a + 1 - Math.exp(-u.k * f * v), 0) / suma.length;
+    const suma = u.suyos.map(([x, y]) => u.plano.reduce((a, q) => a + cerca(x, y, q)[1], 0)), media = f => suma.reduce((a, v) => a + 1 - Math.exp(-u.k * f * v), 0) / (suma.length || 1);
     // Nunca por encima de la curva teórica: con mucha cobertura la POD roza el 100 % y la cuenta se dispararía.
     let a = 1e-3, b = 1;
     for (let n = 0; n < 30; n++) { const m = Math.sqrt(a * b); media(m) < u.pod ? a = m : b = m; }

@@ -1,7 +1,7 @@
 "use strict";
 /* Lo contado con palabras -> los campos. Lo lee GARBÍ en este equipo; la persona lo repasa y pulsa Calcular. */
 $("#sugerir").addEventListener("click", async () => {
-  const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"), b = $("#sugerir"), caso = numeroCaso; caja.hidden = false;
+  const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"), b = $("#sugerir"), caso = numeroCaso; caja.hidden = false; centro.caso();
   if (!texto) { caja.replaceChildren(nodo("p", "Escribe antes qué ha pasado.", "duda")); $("#hipotesis").focus(); return; }
   b.disabled = true;
   try {
@@ -27,6 +27,7 @@ function ponerSugerencia({ campos: c, entendido, falta }) {
     const p = nodo("p"); p.append(nodo("b", LUZ.buena, "luz buena"), ` ${que}: `, nodo("b", valor)); if (porque) p.append(nodo("small", porque)); return p;
   }), ...falta.map(t => { const p = nodo("p", null, "duda"); p.append(nodo("b", LUZ.regular, "luz regular"), " " + t); return p; }),
   nodo("small", "Repásalo antes de calcular. Lo que falta no se ha tocado."));
+  centro.listo();
 }
 
 /* ---------- Claude, sin salir de aquí: GARBÍ llama al programa de Claude de este ordenador, donde cada cual entra con su cuenta ---------- */
@@ -34,7 +35,7 @@ let esperaClaude = 0;
 const espera = ms => new Promise(r => setTimeout(r, ms));
 let charla = null, borrador = "";   // [{ de, texto, respuesta }]; la hipótesis escrita es el primer turno
 $("#a-claude").addEventListener("click", () => {
-  const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"); caja.hidden = false;
+  const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"); caja.hidden = false; centro.caso();
   if (!texto) { esperaClaude++; caja.replaceChildren(nodo("p", "Escribe antes qué ha pasado.", "duda")); $("#hipotesis").focus(); return; }
   charla = []; borrador = ""; decir(texto);
 });
@@ -102,7 +103,7 @@ function tarjetaClaude({ titulo, porque, dudas, campos: c }) {
   const horas = (x, y) => hora(x + "Z") + (y ? ` a ${hora(y + "Z")}` : "") + " UTC";
   const dato = [...(r ? [`de ${r.origen.join("-") || "?"} a ${r.destino.join("-") || "?"}`, r.salida.length ? "salió " + horas(...r.salida) : "sin hora", ...(r.nudos.length ? [r.nudos.join(" a ") + " kt"] : [])]
     : [c.posicion ?? "sin posición", c.hora ? horas(c.hora, c.hora_hasta) : "sin hora"]), c.objetos?.join(" o ") ?? "sin objeto", ...(c.hacia_atras ? ["hacia atrás"] : [])];
-  b.onclick = () => { rellenar(c); for (const x of document.querySelectorAll("#sugerido .usar")) x.textContent = x === b ? "✓ En uso" : "Usar esta"; };
+  b.onclick = () => { rellenar(c); for (const x of document.querySelectorAll("#sugerido .usar")) x.textContent = x === b ? "✓ En uso" : "Usar esta"; centro.listo(); };
   s.append(nodo("h4", titulo), nodo("p", dato.join(" · ")), nodo("p", porque), ...(dudas.length ? [nodo("p", "Por confirmar", "confirmar"), falta] : []), b);
   return s;
 }

@@ -77,7 +77,7 @@ function panelActualizar(filas, cerrar) {
       const iso = v => new Date(v).toISOString(), cuando = t();
       const d = await pedir("actualizar", { caso: { ...(resultado.pedido ?? leerCaso()), experiencia }, ahora: iso(cuando), aviso: plan.aviso, zona: plan.zona.base ?? plan.zona.nombre, hechas: plan.hechas ?? [],
         ...(plan.ajustes ?? { visibilidad_mn: plan.visibilidad }),
-        unidades: filas.map(({ u, medio: m, x }) => ({ ...m, entrada: null, estado: x.estado, sale: iso(x.sale), entra: iso(x.entra), deja: iso(x.deja), puntos: u.puntos, separacion: u.separacion, pod: u.pod, hecho: x.hecho, donde: x.donde, restan_h: x.restan_h })) });
+        unidades: filas.map(({ u, medio: m, x }) => ({ ...m, entrada: null, estado: x.estado, sale: iso(x.sale), entra: iso(x.entra), deja: iso(x.deja), puntos: u.puntos, patron: u.patron ?? "PS", separacion: u.separacion, pod: u.pod, hecho: x.hecho, donde: x.donde, restan_h: x.restan_h })) });
       if (deCaso !== numeroCaso || plan !== delPlan || !s.isConnected) return;
       fila.hidden = true; sale.replaceChildren(...propuesta(d, filas, cuando, cerrar));
       sale.scrollIntoView({ block: "nearest" });

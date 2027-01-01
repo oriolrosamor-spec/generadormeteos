@@ -40,7 +40,8 @@ class Unidades(unittest.TestCase):
         sube = [s for _, s in r["elegidas"]]
         self.assertEqual(r["horizonte"], 0)
         self.assertTrue(1 <= len(sube) <= MAXIMO)
-        self.assertEqual(sube, sorted(sube, reverse=True))
+        refuerzos = sube[r["primeras"] if isinstance(r["primeras"], int) else len(r["primeras"]):]      # delante va la primera respuesta
+        self.assertEqual(refuerzos, sorted(refuerzos, reverse=True))
         self.assertAlmostEqual(sum(sube), r["pos"])
         for tipo in ("helicoptero", "avion"):
             self.assertLessEqual(sum(FLOTA[i].tipo == tipo for i, _ in r["elegidas"]), AEREAS)

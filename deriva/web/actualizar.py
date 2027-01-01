@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..buscado import Pasada, pos
 from ..despliegue import Encargo
 from ..geo import leer_posicion
+from ..patrones import util
 from .acciones import Parte, Punto
 from .calculo import Entrada, resolver
 from .plan import Medio, _cabecera, _claves, _iso, _utc, repartir
@@ -55,21 +56,21 @@ class EnCurso(Medio):
         hasta = min(ahora, _utc(self.deja))
         if self.estado == "base" or not self.hecho or hasta <= _utc(self.entra):
             return []
-        return [Hecha(puntos=self.puntos, desde=self.entra, hasta=hasta, ancho_mn=self.separacion, pod=self.pod, a=self.hecho)]
+        return [Hecha(puntos=util(self.patron or "PS", self.puntos), desde=self.entra, hasta=hasta, ancho_mn=self.separacion, pod=self.pod, a=self.hecho)]
 
     def resto(self, ahora):
         """Lo que le queda si nadie cambia nada."""
         desde, hasta = max(ahora, _utc(self.entra)), _utc(self.deja)
         if self.estado == "fin" or self.hecho >= 1 or hasta <= desde:
             return []
-        return [Pasada(tuple(self.puntos), desde, hasta, self.separacion, self.pod, self.hecho if self.estado == "fuera" else 0)]
+        return [Pasada(tuple(util(self.patron or "PS", self.puntos)), desde, hasta, self.separacion, self.pod, self.hecho if self.estado == "fuera" else 0)]
 
     def busca(self, ahora, aviso):
         """(desde, hasta) aproximados de lo que le queda por buscar, para elegir la hora de la zona."""
         entra, deja = _utc(self.entra), _utc(self.deja)
         if self.estado == "fuera":
             return max(ahora, entra), max(deja, ahora)
-        llega = max(ahora, aviso + timedelta(minutes=self.alistamiento_min)) + (entra - _utc(self.sale))
+        llega = max(ahora, aviso + self.unidad().respuesta(aviso)) + (entra - _utc(self.sale))
         desde = max(entra, llega)
         return desde, desde + (deja - entra)
 
@@ -77,12 +78,12 @@ class EnCurso(Medio):
         u = self.unidad()
         if self.estado == "base":
             return Encargo(u, horas=(_utc(self.deja) - _utc(self.entra)) / HORA, barrido_mn=self.barrido_mn,
-                           listo=max(ahora, aviso + timedelta(minutes=u.alistamiento_min)), no_antes=_utc(self.entra))
+                           listo=max(ahora, aviso + u.respuesta(aviso)), no_antes=_utc(self.entra), patron=self.patron)
         if self.donde is None:
             raise ValueError(f"{self.nombre}: falta dónde está ahora")
         donde = leer_posicion(self.donde) if isinstance(self.donde, str) else self.donde
         queda = u.autonomia_h - max(ahora - _utc(self.sale), 0 * HORA) / HORA if self.restan_h is None else self.restan_h
-        return Encargo(u, barrido_mn=self.barrido_mn, listo=ahora, posicion=tuple(donde), restan_h=queda, hasta=_utc(self.deja))
+        return Encargo(u, barrido_mn=self.barrido_mn, listo=ahora, posicion=tuple(donde), restan_h=queda, hasta=_utc(self.deja), patron=self.patron)
 
 
 class Peticion(BaseModel):
@@ -98,7 +99,12 @@ class Peticion(BaseModel):
     visibilidad_mn: float | None = None
     respetar_sar: bool = False
     sin_tierra: bool = True
-    viento_kt: float = 0           # lo pone el cálculo nuevo
+    viento_kt: float = 0           # esto y lo que sigue lo pone el cálculo nuevo
+    linea: list[Punto] = Field([], max_length=400)
+    es_ruta: bool = True
+    costa: list[Punto] = []
+    varadas: float = 0
+    viento_de: float | None = None
 
 
 @ruta.post("/api/actualizar")
@@ -127,12 +133,13 @@ def actualizar(p: Peticion):
     nombre = next((z["nombre"] for z in zonas if z["nombre"] == p.zona), "Prioritaria")
     # IAMSAR lleva el nombre del objeto; las otras dos salen de las partículas que quedan.
     zona = next((m["zona"] for o, m in hz.iamsar.items() if nombre == f"IAMSAR · {o}"), hz.amplia if nombre == "Amplia" else hz.prioritaria)
-    p.viento_kt, claves = hz.viento[1], _claves(p.caso.objetos)
+    (p.viento_de, p.viento_kt), claves = hz.viento, _claves(p.caso.objetos)
+    p.costa, p.varadas = hz.en_costa, hz.pegadas
     cabecera = _cabecera(_Cabecera(pantalla["caso"], p.aviso), claves)
     plan, busquedas = repartir(p, [u.encargo(ahora, aviso) for u in siguen], zona, hz.relieve, hz.instante, claves, cabecera)
     pesos = r.nube.pesos(pasadas)
     seguir = pos(r.nube, [x for u in siguen for x in u.resto(ahora)], pesos)
-    nuevo = pos(r.nube, [Pasada(tuple(b.puntos), b.entrada, b.fin, b.separacion_mn, b.pod) for b in busquedas if not b.aviso], pesos)
+    nuevo = pos(r.nube, [Pasada(tuple(util(b.patron, b.puntos)), b.entrada, b.fin, b.separacion_mn, b.pod) for b in busquedas if not b.aviso], pesos)
     hecho = float(1 - pesos.mean())
     if hecho > 0:
         pantalla["avisos"].insert(0, f"Las zonas y el mapa ya descuentan lo buscado sin éxito: tenía una POS del {hecho * 100:.0f} %")

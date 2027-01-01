@@ -8,7 +8,7 @@ from math import erf, exp, pi, sqrt
 
 import numpy as np
 
-from . import tablas
+from . import patrones, tablas
 from .areas import Zona
 from .geo import a_geo, a_plano, desgirar, girar
 from .sol import orto_ocaso, sol
@@ -40,6 +40,7 @@ class Encargo:
     posicion: tuple | None = None # si ya está fuera de base
     restan_h: float | None = None # autonomía que le queda, contando la vuelta
     hasta: object = None          # cuándo tenía que dejar la zona
+    patron: str | None = None     # clave de `patrones.NOMBRES`; sin él, paralelos
 
 
 @dataclass
@@ -70,6 +71,12 @@ class Busqueda:
     poc: float = 0
     puntos: list = field(default_factory=list)     # vértices de la traza
     primer_giro: str = ""
+    patron: str = "PS"
+    medida: str = ""              # lo que define la traza, si no son tramos de una zona
+    porque: str = ""              # por qué ese patrón
+    descartados: list = field(default_factory=list)   # [(patrón, por qué no)]
+    contorno: list = field(default_factory=list)      # lo que barre, para dibujarlo
+    visto: object = None          # función (lat, lon) -> POD
     sol: list = field(default_factory=list)        # [(instante, altura, azimut)]
     avisos: list = field(default_factory=list)
 
@@ -167,7 +174,7 @@ def poc_en(zona, relieve, dentro=None):
 
 
 def _tramos(zona, separacion, eje, desde):
-    """Barrido paralelo a `eje` dentro de la zona, empezando por la esquina más cercana a `desde`."""
+    """Barrido paralelo a `eje` dentro de la zona, empezando por la esquina más cercana a `desde`. A lo largo de la zona es PS; a lo ancho, CS."""
     alo_largo = abs((eje - zona.eje + 90) % 180 - 90) < 45
     largo, ancho = (zona.largo_mn, zona.ancho_mn) if alo_largo else (zona.ancho_mn, zona.largo_mn)
     n = max(round(ancho / separacion), 1)
@@ -187,21 +194,36 @@ def _tramos(zona, separacion, eje, desde):
     return [(float(a), float(b)) for a, b in zip(lat, lon)], s, "Right" if (-st) * (-sl) > 0 else "Left"
 
 
+NOCTURNOS = ("flir", "nvg", "foco")
+
+
+def _ojos(unidad):
+    """Con qué cuenta de noche, según el estado de sus sistemas."""
+    de = {k: unidad.lleva(k) for k in NOCTURNOS}
+    if any(de.values()):
+        from .unidades import SISTEMAS
+        return ". Operativo: " + ", ".join(SISTEMAS[k] for k, v in de.items() if v)
+    return ". Sin medios nocturnos operativos" if all(v is False for v in de.values()) else ". Medios nocturnos por confirmar"
+
+
 def _deslumbra(altura, azimut, eje):
     return 0 < altura < DESLUMBRA_ALTURA and abs((azimut - eje + 90) % 180 - 90) < DESLUMBRA_ANGULO
 
 
 def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_persona=True, pequeno=True,
-              cobertura=None, fatiga=1.0, ideal=None, ola=None, cielo=None, centro=None, fija=False, dentro=None, mar=False):
+              cobertura=None, fatiga=1.0, ideal=None, ola=None, cielo=None, centro=None, fija=False, dentro=None, mar=False,
+              linea=None, costa=(), varadas=0.0, viento_de=None):
     """Reparte `zona` (del horizonte `instante`) entre los encargos. `aviso`: cuándo se moviliza, UTC.
 
     `cobertura`: con ella, el trozo central de la zona que dé el esfuerzo. Sin ella, y con mapa de probabilidad, el tamaño y el sitio que
-    dan más POS, aunque se salga de `zona`, que entonces solo pone la hora y el eje (`tamano.optima`). `centro`: a dónde se navega.
+    dan más POS, aunque se salga de `zona`, que entonces solo pone la hora y el eje (`tamano.optima`). `centro`: a dónde navega cada uno.
     `fija`: la zona entera, tal cual, sin buscarle otro tamaño ni otro sitio: la cobertura es la que salga.
     `dentro`: función (lat, lon) -> dónde se puede buscar, por ejemplo la zona SAR de España; la zona cabe entera ahí. No mira el tránsito.
     `mar`: sin buscar sobre tierra; si no cabe ninguna zona solo de agua, se busca igual y se avisa.
     `ola`: función (desde, hasta) -> altura media en metros, o None si no se sabe.
-    `cielo`: función (desde, hasta) -> `visibilidad.Cielo`; sin ella no se corrige por visibilidad."""
+    `cielo`: función (desde, hasta) -> `visibilidad.Cielo`; sin ella no se corrige por visibilidad.
+    Para los patrones que no son un reparto de la zona: `linea`, la derrota, [(lat, lon)]; `costa`, partículas pegadas a tierra, y `varadas`, qué
+    fracción son; `viento_de`, de dónde viene, para el primer tramo."""
     if cobertura is not None and not 0.1 <= cobertura <= 5:
         raise ValueError("El factor de cobertura tiene que estar entre 0,1 y 5")
     if not 0 < fatiga <= 1:
@@ -212,12 +234,12 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         raise ValueError("Para respetar los límites SAR hace falta el mapa de probabilidad (método Monte Carlo)")
     if fija and dentro is not None and not _cabe(zona, dentro):
         raise ValueError("La zona personalizada sobrepasa el límite de la zona SAR de España: moverla o desactivar «Respetar límites SAR»")
-    busquedas, destino = [], centro or (zona.lat, zona.lon)
-    fuera = [e for e in encargos if e.posicion]
-    viajes = llegadas([replace(e.unidad, lat=e.posicion[0], lon=e.posicion[1]) if e.posicion else e.unidad for e in encargos], destino)
-    vueltas = dict(zip(map(id, fuera), llegadas([e.unidad for e in fuera], destino)))
+    busquedas, destinos = [], centro or [_primer_destino(e, zona, costa) for e in encargos]
+    fuera = [(e, d) for e, d in zip(encargos, destinos) if e.posicion]
+    viajes = _viajes([(replace(e.unidad, lat=e.posicion[0], lon=e.posicion[1]) if e.posicion else e.unidad, d) for e, d in zip(encargos, destinos)])
+    vueltas = dict(zip([id(e) for e, _ in fuera], _viajes([(e.unidad, d) for e, d in fuera])))
     for e, viaje in zip(encargos, viajes):
-        u, b = e.unidad, Busqueda(e.unidad)
+        u, b = e.unidad, Busqueda(e.unidad, patron=e.patron or "PS")
         busquedas.append(b)
         volver = vueltas[id(e)] if e.posicion else viaje
         if viaje is None or volver is None:
@@ -229,9 +251,9 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
             continue
         b.en_curso, vuelta_h = e.posicion is not None, volver[2]
         b.vuelta = volver[0][::-1][1:] if b.en_curso else []
-        b.llegada = (e.listo or aviso + timedelta(minutes=u.alistamiento_min)) + timedelta(hours=b.transito_h)
+        b.llegada = (e.listo or aviso + u.respuesta(aviso)) + timedelta(hours=b.transito_h)
         disponible = (u.autonomia_h if e.restan_h is None else e.restan_h) - b.transito_h - vuelta_h
-        pedido = (e.hasta - b.llegada) / timedelta(hours=1) if e.hasta else e.horas or HORAS_EN_ZONA
+        pedido = (e.hasta - max(b.llegada, e.no_antes or b.llegada)) / timedelta(hours=1) if e.hasta else e.horas or HORAS_EN_ZONA
         if pedido < 0.25:
             b.aviso = f"llega a la zona nueva a las {b.llegada:%H:%M} UTC y tenía que dejarla a las {e.hasta:%H:%M}: que siga con su plan, o dale más tiempo"
             continue
@@ -271,28 +293,140 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         if desfase > 3:
             b.avisos.append(f"Búsqueda a {desfase:.0f} h de la hora de validez de la zona: utilizar el horizonte más próximo")
 
-    activas = [b for b in busquedas if not b.aviso]
+    activas, mapa = [b for b in busquedas if not b.aviso], None
     ideales = {id(b): b.factores[0] == 1 and fatiga == 1 if ideal is None else ideal for b in activas}
+    sueltas = [b for b in activas if b.patron not in patrones.DE_AREA]
+    if sueltas:
+        mapa = relieve and patrones.malla(relieve)
+        for b in sueltas:
+            _trazar(b, zona, relieve, mapa, ideales[id(b)], fija, linea, costa, varadas, viento_de, dentro, mar)
+        sueltas = [b for b in sueltas if not b.aviso]
+        activas = [b for b in activas if b.patron in patrones.DE_AREA]
+    # Las que se reparten una zona, sobre lo que dejan sin ver las otras.
+    queda = _sin(relieve, sueltas) if sueltas and relieve else relieve
+    mejor = None
     if activas:
-        mejor = None
         esfuerzo = sum(b.esfuerzo_mn2 for b in activas)
         # Con la cobertura a mano va el trozo central; solo se busca otro sitio si ese pisa lo que no debe.
         mar = mar and relieve is not None and not fija and (cobertura is None or not _cabe(_central(zona, esfuerzo, cobertura), solo_mar()))
         if relieve and not fija and (cobertura is None or dentro is not None or mar):
-            mejor = optima(relieve, zona.eje, esfuerzo, all(ideales.values()), solo_mar(dentro), cobertura) if mar else None
+            mejor = optima(queda, zona.eje, esfuerzo, all(ideales.values()), solo_mar(dentro), cobertura) if mar else None
             if not mejor and (not mar or cobertura is None or dentro is not None):
-                mejor = optima(relieve, zona.eje, esfuerzo, all(ideales.values()), dentro, cobertura)
+                mejor = optima(queda, zona.eje, esfuerzo, all(ideales.values()), dentro, cobertura)
             if mar and mejor and not _cabe(mejor, solo_mar(), 120, 0.01):
                 for b in activas:
                     b.avisos.append(SOBRE_TIERRA)
             if not mejor and dentro is not None:
                 raise FueraDeLimite("A esta hora no queda probabilidad que buscar dentro de la zona SAR de España: coordinar con el MRCC vecino o desactivar «Respetar límites SAR»")
-        if mejor and not centro and distancia([destino, (mejor.lat, mejor.lon)]) > 1:   # otra vez, con el viaje hasta donde se va a buscar
-            return desplegar(encargos, zona, instante, aviso, relieve, viento_kt, es_persona, pequeno, cobertura, fatiga, ideal, ola, cielo, (mejor.lat, mejor.lon), dentro=dentro, mar=mar)
+    if not centro:          # otra vez, con el viaje hasta donde se va a buscar
+        van = [b.puntos[0] if b.puntos else (mejor.lat, mejor.lon) if mejor and not b.aviso and b.patron in patrones.DE_AREA else d for b, d in zip(busquedas, destinos)]
+        if any(distancia([a, d]) > 1 for a, d in zip(van, destinos)):
+            return desplegar(encargos, zona, instante, aviso, relieve, viento_kt, es_persona, pequeno, cobertura, fatiga, ideal, ola, cielo, van, fija=fija, dentro=dentro,
+                             mar=mar, linea=linea, costa=costa, varadas=varadas, viento_de=viento_de)
+    if activas:
         _repartir(activas, *((mejor, None) if mejor else (zona, None if fija else cobertura or 1.0)))
     for b in activas:
-        _rematar(b, relieve, ideales[id(b)])
+        _rematar(b, relieve, ideales[id(b)], dict(zip(map(id, busquedas), encargos))[id(b)].patron)
+    for b in sueltas:
+        _repasar(b)
+        b.entera = activas[0].entera if activas else b.zona
+    for a, b in comparten([b for b in busquedas if not b.aviso]):
+        for x, y in ((a, b), (b, a)):
+            x.avisos.append(f"Comparte zona con {y.unidad.nombre}: fijar separación vertical entre aeronaves")
     return busquedas
+
+
+def comparten(busquedas):
+    """Parejas de aeronaves con parte de sus zonas en común a la vez."""
+    vuelan = [b for b in busquedas if b.unidad.aerea and b.visto]
+    return [(a, b) for i, a in enumerate(vuelan) for b in vuelan[i + 1:] if a.entrada < b.fin and b.entrada < a.fin and (a.patron not in patrones.DE_AREA or b.patron not in patrones.DE_AREA)
+            and (b.visto(*np.array(a.puntos).T).any() or a.visto(*np.array(b.puntos).T).any())]
+
+
+def _primer_destino(e, zona, costa):
+    """El centro de la zona; para costear, la costa con partículas que pilla más cerca."""
+    if e.patron == "OS" and len(costa):
+        aqui = e.posicion or (e.unidad.lat, e.unidad.lon)
+        return tuple(min(costa, key=lambda p: distancia([aqui, p])))
+    return zona.lat, zona.lon
+
+
+def _viajes(pares):
+    """`llegadas`, con un destino por unidad."""
+    salida, grupos = [None] * len(pares), {}
+    for i, (_, d) in enumerate(pares):
+        grupos.setdefault(tuple(d), []).append(i)
+    for d, suyos in grupos.items():
+        for i, v in zip(suyos, llegadas([pares[i][0] for i in suyos], d)):
+            salida[i] = v
+    return salida
+
+
+def _sin(relieve, sueltas):
+    """El mapa de probabilidad con lo que esas trazas no ven."""
+    la, lo = relieve.centros
+    lo, la = np.meshgrid(lo, la)
+    resto = np.ones(la.shape)
+    for b in sueltas:
+        resto *= 1 - b.visto(la, lo)
+    return replace(relieve, densidad=relieve.densidad * resto)
+
+
+def _datum(relieve):
+    """Donde se concentra la probabilidad: el máximo del mapa suavizado con la mitad del radio que encierra el 50 %."""
+    from scipy.ndimage import gaussian_filter
+    _, radio = patrones.radio_mitad(relieve)
+    la, lo = relieve.centros
+    d = gaussian_filter(relieve.densidad, max(radio / 2, 0.05) / ((relieve.norte - relieve.sur) * 60 / len(la)))
+    f, c = np.unravel_index(d.argmax(), d.shape)
+    return float(la[f]), float(lo[c])
+
+
+def _trazar(b, zona, relieve, mapa, ideal, fija, linea, costa, varadas, viento_de, dentro, mar):
+    """La traza de un patrón que no es un reparto de la zona, con todo el esfuerzo de la unidad. Si no se puede hacer, `b.aviso` dice por qué."""
+    u = b.unidad
+    millas, rumbo = b.esfuerzo_mn2 / b.barrido_mn, zona.eje if viento_de is None else viento_de
+    centro = (zona.lat, zona.lon) if fija or relieve is None else _datum(relieve)
+    if b.patron == "SS":
+        z, por = patrones.cuadro(b.barrido_mn, millas, centro, rumbo, mapa, ideal), "demasiado esfuerzo para un cuadro expansivo"
+    elif b.patron == "VS":
+        z = patrones.sectores(b.barrido_mn, millas, centro, rumbo, u.aerea, patrones.TRAMO_MINIMO.get(u.tipo, 0), mapa, ideal)
+        por = "la búsqueda por sectores no da un radio practicable con estas horas"
+    elif b.patron in ("TSR", "TSN"):
+        z = linea and patrones.derrota(b.barrido_mn, millas, linea, b.patron == "TSR", relieve, ideal)
+        por = "no da tiempo a recorrer la derrota" if linea else "no hay derrota que seguir en este caso"
+    elif b.patron == "OS":
+        z = patrones.costeo(b.barrido_mn, millas, costa, varadas, u.aerea, (u.lat, u.lon))
+        por = "sin partículas pegadas a la costa: no hay tramo que costear" if len(costa) < 3 or varadas <= 0 else "no se ha podido trazar la línea de costa"
+    else:
+        raise ValueError(f"Patrón de búsqueda desconocido: {b.patron}")
+    if not z:
+        b.aviso = por
+        return
+    if dentro is not None and not bool(np.all(dentro(*np.array(z.contorno).T))):
+        b.aviso = f"{patrones.NOMBRES[b.patron].lower()}: la traza sale de la zona SAR de España"
+        return
+    b.zona, b.puntos, b.separacion_mn, b.primer_giro, b.medida, b.contorno, b.visto = z.zona, z.puntos, z.separacion_mn, z.giro, z.medida, z.contorno, z.visto
+    b.poc, b.pod, b.cobertura = z.poc, z.pod, b.barrido_mn / z.separacion_mn
+    if b.patron == "OS":
+        b.avisos.append("POD del costeo orientativa: el manual no da ancho de barrido para la costa. Confirmar sonda y resguardo")
+    elif mar and _tierra(*np.array(z.contorno).T).any():
+        b.avisos.append("Parte de la traza queda sobre tierra: ajustar manualmente")
+
+
+def conjunto(busquedas, relieve):
+    """(POC, POS) de todas. Las que se reparten una zona se suman; si hay otros patrones encima, lo visto dos veces no se cuenta dos veces."""
+    hechas = [b for b in busquedas if not b.aviso]
+    if relieve is None or all(b.patron in patrones.DE_AREA for b in hechas):
+        return sum(b.poc for b in hechas), sum(b.pos for b in hechas)
+    mar = [b for b in hechas if b.patron != "OS"]
+    poc, pos = patrones.unidas([b.visto for b in mar], relieve) if mar else (0.0, 0.0)
+    for b in hechas:
+        if b.patron == "OS":     # sus partículas están en la orilla: solo se descuenta lo que ya miran otras por encima
+            p = np.array(b.puntos).T
+            ya = 1 - np.prod([1 - x.visto(*p) for x in mar], axis=0).mean() if mar else 0.0
+            poc, pos = poc + b.poc * (1 - ya), pos + b.pos * (1 - ya)
+    return min(float(poc), 1.0), min(float(pos), 1.0)
 
 
 def _cabe(zona, dentro, n=40, salvo=0.0):
@@ -323,25 +457,54 @@ def _repartir(activas, zona, cobertura):
         desde += trozo
 
 
-def _rematar(b, relieve, ideal):
+def _rematar(b, relieve, ideal, patron=None):
+    """Traza de la parte de zona que le toca. Sin `patron`, paralelos, salvo que el sol obligue a girar los tramos."""
     z, medio = b.zona, b.entrada + (b.fin - b.entrada) / 2
     b.sol = [(t, *sol(t, z.lat, z.lon)) for t in (b.entrada, medio, b.fin)]
     ejes = [z.eje, (z.eje + 90) % 180]
     malos = [sum(_deslumbra(h, az, e) for _, h, az in b.sol) for e in ejes]
-    eje = ejes[1] if malos[1] < malos[0] else ejes[0]
-    if min(malos):
+    gira = malos[1] < malos[0] if patron is None else patron == "CS"
+    eje, b.patron = ejes[gira], "CS" if gira else "PS"
+    if patron and malos[gira]:
+        b.avisos.append("Sol bajo de frente en parte de los tramos: relevar vigías o modificar la hora")
+    elif patron:
+        pass
+    elif min(malos):
         b.avisos.append("Sol bajo de frente en parte de los tramos: relevar vigías o modificar la hora")
     elif malos[0]:
         b.avisos.append("Tramos reorientados para evitar el sol de frente")
+    desde = _mas_probable(z, relieve) if b.patron == "CS" and relieve else None
+    b.puntos, b.separacion_mn, b.primer_giro = _tramos(z, b.barrido_mn / b.cobertura, eje, desde or b.ruta[-2])
+    b.contorno = z.vertices
+    b.visto = lambda la, lo: np.where(z.contiene(la, lo), b.pod, 0.0)
+    b.pod = pod(b.cobertura, ideal)
+    b.poc = poc_en(z, relieve) if relieve else 0.0
+    _repasar(b)
+
+
+def _mitades(zona, relieve):
+    """La probabilidad de cada media zona, partida a lo largo, y el centro de cada una."""
+    lat, lon = a_geo(*desgirar(np.array([-1, 1]) * zona.largo_mn / 4, 0, zona.eje), zona.lat, zona.lon)
+    partes = [Zona(float(a), float(o), zona.largo_mn / 2, zona.ancho_mn, zona.eje) for a, o in zip(lat, lon)]
+    return [(poc_en(p, relieve), p) for p in partes]
+
+
+def _mas_probable(zona, relieve):
+    """Un punto fuera de la zona, por el extremo con más probabilidad: el barrido transversal empieza por ahí (5.6.15)."""
+    _, p = max(_mitades(zona, relieve), key=lambda x: x[0])
+    return zona.lat + (p.lat - zona.lat) * 4, zona.lon + (p.lon - zona.lon) * 4
+
+
+def _repasar(b):
+    """Lo común a todas las trazas: el sol, la noche y los avisos."""
+    z, medio = b.zona, b.entrada + (b.fin - b.entrada) / 2
+    b.sol = b.sol or [(t, *sol(t, z.lat, z.lon)) for t in (b.entrada, medio, b.fin)]
+    b.ruta = [*b.ruta[:-1], b.puntos[0]]
     orto, ocaso = orto_ocaso(medio, z.lat, z.lon)
     if any(h < -0.833 for _, h, _ in b.sol):
         luz = f" (orto {orto:%H:%M}, ocaso {ocaso:%H:%M} UTC)" if orto and ocaso else ""
-        b.avisos.append(f"{DE_NOCHE}{luz}: el ancho de barrido visual solo es válido con luz diurna")
-    b.puntos, b.separacion_mn, b.primer_giro = _tramos(z, b.barrido_mn / b.cobertura, eje, b.ruta[-2])
-    b.ruta = [*b.ruta[:-1], b.puntos[0]]
-    b.pod = pod(b.cobertura, ideal)
-    b.poc = poc_en(z, relieve) if relieve else 0.0
-    if b.cobertura < 0.5:
+        b.avisos.append(f"{DE_NOCHE}{luz}: el ancho de barrido visual solo es válido con luz diurna" + _ojos(b.unidad))
+    if b.cobertura < 0.5 and b.patron != "OS":
         b.avisos.append("Cobertura inferior a 0,5: el manual recomienda reducir la zona")
     if b.separacion_mn < (0.1 if b.unidad.aerea else 0.05):
         b.avisos.append(f"Tramos cada {b.separacion_mn:.3f} mn: navegación de difícil ejecución, valorar una cobertura menor".replace(".", ",", 1))

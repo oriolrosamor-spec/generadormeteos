@@ -22,6 +22,7 @@ class Horizonte:
     celdas: list = field(default_factory=list)
     relieve: Relieve | None = None              # la misma probabilidad, suavizada para verla
     varadas: float = 0.0                        # fracción de partículas en la costa
+    pegadas: float = 0.0                        # lo mismo, contando las que resbalan junto a tierra
     mar: tuple | None = None                    # hacia atrás: (prioritaria, amplia, Relieve) solo de lo que venía de mar abierto
     en_costa: list = field(default_factory=list)    # muestra de [(lat, lon)] en la costa
     por_objeto: dict = field(default_factory=dict)  # {objeto: (prioritaria, amplia)}
@@ -219,8 +220,10 @@ def calcular(caso, pasadas=()):
             h.relieve = relieve(lat, lon)
             if a.hacia_atras and a.costa:
                 varada = montecarlo.en_la_costa(lat, lon)
-            h.varadas = float(varada.mean())
-            h.en_costa = [(float(y), float(x)) for y, x in zip(lat[varada], lon[varada])][::max(varada.sum() // 200, 1)][:400]
+            # Con la costa deslizante nada queda varado: las que bordean tierra dicen igual dónde costear.
+            pegada = montecarlo.en_la_costa(lat, lon) if a.costa and a.costa_deslizante else varada
+            h.varadas, h.pegadas = float(varada.mean()), float(pegada.mean())
+            h.en_costa = [(float(y), float(x)) for y, x in zip(lat[pegada], lon[pegada])][::max(pegada.sum() // 200, 1)][:400]
             if a.hacia_atras and varada.any() and (~varada).sum() >= 50:
                 suelta = lat[~varada], lon[~varada]
                 h.mar = rectangulo_de_particulas(*suelta, a.poc_prioritaria), rectangulo_de_particulas(*suelta, a.poc_amplia), relieve(*suelta)

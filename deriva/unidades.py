@@ -1,12 +1,17 @@
 """Unidades SAR y cuánto tardan en llegar. La lista es un punto de partida: todo se edita en pantalla."""
 from dataclasses import dataclass
+from datetime import timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import numpy as np
 
 
-
 TIPOS = {"helicoptero": "Helicóptero", "avion": "Avión", "salvamar": "Salvamar", "guardamar": "Guardamar", "remolcador": "Remolcador", "lancha": "Lancha"}
 AEREAS = {"helicoptero", "avion"}
+LOCAL, DIURNO = ZoneInfo("Europe/Madrid"), (9, 17)     # el tiempo de respuesta cambia a las 9 y a las 17, hora local (Manual SAR I, capítulo 2)
+# Lo que puede llevar una unidad. El estado de cada sistema: "si" operativo, "no" fuera de servicio; sin él, sin confirmar.
+SISTEMAS = {"flir": "Cámara térmica (FLIR)", "nvg": "Gafas de visión nocturna", "foco": "Foco de búsqueda", "radar": "Radar", "df": "Radiogoniómetro (DF)", "ais": "AIS",
+            "grua": "Grúa de rescate", "nadador": "Nadador de rescate", "auxiliar": "Embarcación auxiliar", "balsas": "Balsas lanzables", "boya": "Boya de deriva (marcar el dátum)"}
 
 
 @dataclass(frozen=True)
@@ -20,10 +25,15 @@ class Unidad:
     busqueda_kt: float
     autonomia_h: float          # útil, ya descontada la reserva
     altura_m: float             # de vuelo, o de los ojos del vigía sobre el agua
-    alistamiento_min: float = 20
+    alistamiento_min: float = 20              # de 9 a 17, hora local
+    alistamiento_noche_min: float | None = None    # de 17 a 9; sin él, el mismo
     operativa: bool = True
     alcance_mn: float | None = None   # lo más lejos que va de su base; sin él, lo que dé la autonomía
     revisar: str = ""           # qué datos son provisionales
+    organismo: str = ""         # si no es de Salvamento Marítimo, a quién hay que pedirla
+    solo_costa: bool = False    # no hace áreas: solo costeo
+    confirmar: str = ""         # lo que hay que saber antes de contar con ella
+    sistemas: tuple = ()        # ((clave, estado), ...)
 
     def __post_init__(self):
         if self.tipo not in TIPOS:
@@ -34,31 +44,44 @@ class Unidad:
             raise ValueError(f"{self.nombre}: velocidad, autonomía y altura tienen que ser mayores que cero")
         if self.alcance_mn is not None and not self.alcance_mn > 0:
             raise ValueError(f"{self.nombre}: el alcance tiene que ser mayor que cero, o ir vacío")
-        if not 0 <= self.alistamiento_min < 1e5:
+        if not all(0 <= v < 1e5 for v in (self.alistamiento_min, self.alistamiento_noche_min or 0)):
             raise ValueError(f"{self.nombre}: revisar el alistamiento")
 
     @property
     def aerea(self):
         return self.tipo in AEREAS
 
+    def respuesta(self, aviso):
+        """Lo que tarda en salir si se la avisa a esa hora (UTC)."""
+        de_dia = DIURNO[0] <= aviso.replace(tzinfo=timezone.utc).astimezone(LOCAL).hour < DIURNO[1]
+        return timedelta(minutes=self.alistamiento_min if de_dia or self.alistamiento_noche_min is None else self.alistamiento_noche_min)
+
+    def lleva(self, sistema):
+        """True, False o None si no está confirmado."""
+        return {"si": True, "no": False}.get(dict(self.sistemas).get(sistema))
+
+
+# Tiempos máximos de respuesta: Manual SAR I, capítulo 2. Equipo: Manual SAR II, 2.5.6 (todas las unidades propias, AIS y DF) y 2.5.23 (ala fija del SAR aéreo).
+PROPIO = (("df", "si"), ("ais", "si"))
+
 
 # Publicado por Salvamento Marítimo: salvamar de 21 m, 400 mn y más de 30 kt; guardamar, 27 kt y 1.000 mn;
 # AW139, crucero de hasta 165 kt y 5 h 12 min. Lo demás es provisional y va en `revisar`.
 def _salvamar(nombre, base, lat, lon):
-    return Unidad(nombre, "salvamar", base, lat, lon, 28, 15, 13, 3.5, revisar="velocidad de búsqueda, altura de ojos, autonomía")
+    return Unidad(nombre, "salvamar", base, lat, lon, 28, 15, 13, 3.5, 20, alistamiento_noche_min=30, sistemas=PROPIO, revisar="velocidad de búsqueda, altura de ojos, autonomía")
 
 
 def _helicoptero(nombre, base, lat, lon):
-    return Unidad(nombre, "helicoptero", base, lat, lon, 145, 60, 4.5, 150, 15, revisar="velocidades, reserva de combustible")
+    return Unidad(nombre, "helicoptero", base, lat, lon, 145, 60, 4.5, 150, 15, alistamiento_noche_min=15, sistemas=(*PROPIO, ("grua", "si")), revisar="velocidades, reserva de combustible, guardia presencial o localizada (45 min de 17 a 9)")
 
 
 def _avion(nombre, base, lat, lon, **mas):
-    return Unidad(nombre, "avion", base, lat, lon, 210, 150, 7, 300, 30, **{"revisar": "todos los datos", **mas})
-
+    return Unidad(nombre, "avion", base, lat, lon, 210, 150, 7, 300, 60, **{"alistamiento_noche_min": 60, "sistemas": PROPIO, "revisar": "todos los datos", **mas})
 
 
 def _lancha(nombre, base, lat, lon):
-    return Unidad(nombre, "lancha", base, lat, lon, 28, 15, 4, 2, 20, alcance_mn=15, revisar="puerto base, velocidades, autonomía y alcance")
+    return Unidad(nombre, "lancha", base, lat, lon, 28, 15, 4, 2, 20, alistamiento_noche_min=30, alcance_mn=15, organismo="Cruz Roja", solo_costa=True,
+                  confirmar="tripulación voluntaria: confirmar si sale y cuándo", revisar="puerto base, tiempo de salida, velocidades, autonomía y alcance")
 
 
 FLOTA = (
@@ -71,15 +94,15 @@ FLOTA = (
     _salvamar("Salvamar Markab", "Ciutadella", 39.995, 3.826),
     _salvamar("Salvamar Antares", "Mahón", 39.873, 4.306),
     _salvamar("Salvamar Naos", "Ibiza", 38.903, 1.448),
-    Unidad("Guardamar", "guardamar", "Sant Antoni de Portmany", 38.977, 1.293, 25, 15, 40, 6,
+    Unidad("Guardamar", "guardamar", "Sant Antoni de Portmany", 38.977, 1.293, 25, 15, 40, 6, sistemas=PROPIO,
            revisar="nombre, velocidad de búsqueda, altura de ojos"),
-    Unidad("María Zambrano", "remolcador", "Palma", 39.553, 2.632, 12, 10, 72, 9, revisar="todos los datos"),
+    Unidad("María Zambrano", "remolcador", "Palma", 39.553, 2.632, 12, 10, 72, 9, sistemas=PROPIO, revisar="todos los datos"),
     # De otros organismos. Las fuentes públicas dicen la isla de las lanchas, no siempre el puerto.
     _lancha("Cruz Roja Ibiza", "Ibiza", 38.908, 1.440),
     _lancha("Cruz Roja Formentera", "La Savina", 38.735, 1.418),
     _lancha("Cruz Roja Menorca", "Maó", 39.878, 4.298),
-    Unidad("Cuco (Guardia Civil)", "helicoptero", "Aeropuerto de Palma", 39.5517, 2.7388, 125, 60, 2.5, 150, 30, revisar="velocidades, autonomía y alistamiento del EC135"),
-    _avion("CN-235 (801 Escuadrón)", "Base aérea de Son Sant Joan", 39.5517, 2.7388),
+    Unidad("Cuco (Guardia Civil)", "helicoptero", "Aeropuerto de Palma", 39.5517, 2.7388, 125, 60, 2.5, 150, 15, alistamiento_noche_min=45, organismo="Guardia Civil", revisar="velocidades, autonomía y alistamiento del EC135"),
+    _avion("CN-235 (801 Escuadrón)", "Base aérea de Son Sant Joan", 39.5517, 2.7388, organismo="ARCC Palma", sistemas=(("radar", "si"), ("flir", "si"), ("df", "si"))),
     _avion("SASEMAR 101 (CN-235)", "Aeropuerto de Valencia", 39.4893, -0.4816, operativa=False),
     _avion("SASEMAR 102 (CN-235)", "Aeropuerto de Santiago", 42.8963, -8.4151),
     _avion("SASEMAR 103 (CN-235)", "Aeropuerto de Gran Canaria", 27.9319, -15.3866),
@@ -111,7 +134,22 @@ PASO = 0.01  # grados
 LEJOS = 5    # mn de tierra adentro a partir de las que no hay paso
 
 
+_rutas = {}                 # las ya calculadas: al comparar despliegues se piden muchas veces las mismas
+
+
 def rutas_por_mar(origenes, destino):
+    """`_rutas_por_mar`, sin repetir las que ya se saben."""
+    destino = (float(destino[0]), float(destino[1]))
+    faltan = [o for o in dict.fromkeys(map(tuple, origenes)) if (o, destino) not in _rutas]
+    if faltan:
+        if len(_rutas) > 2000:
+            _rutas.clear()
+        for o, r in zip(faltan, _rutas_por_mar(faltan, destino)):
+            _rutas[o, destino] = r
+    return [r and list(r) for r in (_rutas[tuple(o), destino] if (tuple(o), destino) in _rutas else _rutas_por_mar([o], destino)[0] for o in origenes)]
+
+
+def _rutas_por_mar(origenes, destino):
     """[lista de (lat, lon)] de cada origen al destino sin cruzar tierra, o None si no hay paso.
 
     Es para estimar la llegada, no para navegar: no conoce sondas, tráfico ni zonas prohibidas.
