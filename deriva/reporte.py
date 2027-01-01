@@ -120,8 +120,8 @@ def _sucesos(r, ahora):
     for i, b in enumerate(r.busquedas, 1):
         lista.append((b.aviso, f"Movilización para la búsqueda {i}"))
         for s in b.salidas:
-            lista += [(t, f"{s.unidad}: {que}") for t, que in zip(s.real, (None if s.viene else "sale de base", "entra en zona", "cambia de zona, por actualización del plan" if s.sigue else "deja la zona",
-                                                                              None if s.sigue else "en base")) if t and que]
+            lista += [(t, f"{s.unidad}: {que}") for t, que in zip(s.real, (None if s.viene else "salida de base", "entrada en zona", "cambio de zona por actualización del plan" if s.sigue else "salida de zona",
+                                                                              None if s.sigue else "llegada a base")) if t and que]
     return sorted((x for x in lista if x[0] <= ahora), key=lambda x: x[0])
 
 
@@ -131,9 +131,9 @@ def _pegas(r, ahora):
     if con := [s.unidad for b in r.busquedas for s in b.salidas if s.hallazgo]:
         lista.append(f"Con hallazgo: {', '.join(con)}")
     if faltan := [f"{u} (búsqueda {i})" for i, c in enumerate(cuentas, 1) for u in c["faltan"]]:
-        lista.append(f"Sin sumar en lo hecho, por seguir buscando o faltar datos: {', '.join(faltan)}")
+        lista.append(f"No computadas en lo realizado, por búsqueda en curso o falta de datos: {', '.join(faltan)}")
     if sin := [f"{u} (búsqueda {i})" for i, c in enumerate(cuentas, 1) for u in c["sin_salir"]]:
-        lista.append(f"Previstas y sin confirmar su salida: {', '.join(sin)}")
+        lista.append(f"Previstas, con salida sin confirmar: {', '.join(sin)}")
     if r.final and (fuera := [s.unidad for b in r.busquedas for s in b.salidas if s.estado(ahora) == "en la mar"]):
         lista.append(f"El informe es final, pero no consta en base: {', '.join(fuera)}")
     if r.estado == "hallado" and not con:
@@ -146,7 +146,7 @@ def _total(r, ahora):
     return sum(x["horas"] for x in c), sum(x["area"] for x in c)
 
 
-NO_SUMA = "La POS no se suma entre búsquedas: la zona ha derivado y pueden repetirse."
+NO_SUMA = "La POS no es acumulable entre búsquedas, por la deriva y el posible solape de zonas."
 
 
 def texto(r, ahora):
@@ -156,7 +156,7 @@ def texto(r, ahora):
               "SITUACIÓN", f"Objeto: {r.objeto}", *(f"{a}: {b}" for a, b in _donde(ultima)), r.campo("resumen"), "",
               "TIEMPO Y MAR (previsión usada en el cálculo, horas locales)", *(f"{a}: {b}" for a, b in _condiciones(ultima)), "",
               *(["SUPERVIVENCIA EN EL AGUA", *(f"{a}: {b}" for a, b in datos_frio(ultima.frio)), NO_ES_BUSQUEDA, ""] if ultima.frio else []),
-              "RESULTADOS HASTA AHORA", f"{_horas(horas)} en zona, sumando unidades; {_n(area)} mn² buscadas, sumando búsquedas."]
+              "RESULTADOS PROVISIONALES", f"{_horas(horas)} en zona, total de unidades; {_n(area)} mn² buscadas, total de búsquedas."]
     for i, b in enumerate(r.busquedas, 1):
         c = b.cuentas(ahora)
         lineas.append(f"Búsqueda {i}, {b.zona['nombre']}, válida {_dia(b.instante)}: {_buscado(c)} mn²; POS prevista {_pct(c['pos_plan'])}, hecha {_pos_hecha(c).rstrip('*')}"
@@ -166,16 +166,16 @@ def texto(r, ahora):
             lineas.append(f"  - {s.unidad}: {s.estado(ahora)}{parte}" + (f". {s.notas}" if s.notas else ""))
     if len(r.busquedas) > 1:
         lineas.append(NO_SUMA)
-    lineas += [f"OJO: {x}" for x in _pegas(r, ahora)]
+    lineas += [f"AVISO: {x}" for x in _pegas(r, ahora)]
     if r.final:
         lineas += ["", "ANÁLISIS", *(f"{a}: {b}" for a, b in _analisis(r))]
     else:
-        lineas += ["", "PRÓXIMOS PASOS", r.campo("planes")]
+        lineas += ["", "ACTUACIONES PREVISTAS", r.campo("planes")]
     return "\n".join(lineas)
 
 
 def _analisis(r):
-    return [("Hipótesis", r.campo("hipotesis")), ("Comunicaciones", r.campo("comunicaciones")), ("Salió bien", r.campo("positivo")), ("A mejorar", r.campo("mejorar"))]
+    return [("Hipótesis", r.campo("hipotesis")), ("Comunicaciones", r.campo("comunicaciones")), ("Aspectos positivos", r.campo("positivo")), ("Aspectos de mejora", r.campo("mejorar"))]
 
 
 # ---------- PDF ----------
@@ -223,7 +223,7 @@ def _hoja_busqueda(numero, i, b, ahora):
     from reportlab.platypus import KeepTogether, Spacer
     c, z = b.cuentas(ahora), b.zona
     datos = _datos([("Zona", z["nombre"]), ("Válida a las", _dia(b.instante)), ("Centro", texto_posicion(*np.mean(z["vertices"], axis=0).tolist())),
-                    ("Buscado", f"{_buscado(c)} mn²"), ("POC de lo pedido", _pct(c["poc"])), ("POS prevista", _pct(c["pos_plan"])), ("POS hecha", _pos_hecha(c))],
+                    ("Buscado", f"{_buscado(c)} mn²"), ("POC de la zona asignada", _pct(c["poc"])), ("POS prevista", _pct(c["pos_plan"])), ("POS realizada", _pos_hecha(c))],
                    NAVY, ANCHO - 280, 0.42)
     filas, estilo = [], []
     for k, s in enumerate(b.salidas):
@@ -232,8 +232,8 @@ def _hoja_busqueda(numero, i, b, ahora):
                       _p(_horas(h["horas"]) if h else "–"), _p("–" if s.hecho is None else f"{_n(s.hecho * 100, 0)} %"), _p(_pct(h["pod"]) if h else "–"), _p(_pct(h["pos"]) if h else "–")])
         estilo.append(("BACKGROUND", (0, k + 1), (0, k + 1), HexColor(_color(s, ahora)[0])))
     partes = [KeepTogether([_titulo(numero, f"Búsqueda {i} · {z['nombre']}", f"Search {i}", NAVY), _par(_mapa(270, 172, b, ahora), datos, 270), Spacer(1, 3),
-                            _p("Verde, zona cubierta entera; naranja, en parte; rojo, nada; gris, sin confirmar. Trazas pedidas, no navegadas: sin contrastar con el AIS.", 7, 9.5, GRIS, "Inter-Italic"), Spacer(1, 4),
-                            _rayada(("N.º", "UNIDAD", "SALE", "ENTRA", "DEJA ZONA", "BASE", "EN ZONA", "CUBIERTO", "POD", "POS"), filas, (0.06, 0.22, 0.08, 0.08, 0.11, 0.08, 0.1, 0.11, 0.08, 0.08), estilo)]),
+                            _p("Verde: zona cubierta. Naranja: cobertura parcial. Rojo: sin cubrir. Gris: sin confirmar. Trazas ordenadas, sin contrastar con el AIS.", 7, 9.5, GRIS, "Inter-Italic"), Spacer(1, 4),
+                            _rayada(("N.º", "UNIDAD", "SALIDA", "ENTRADA", "FIN ZONA", "BASE", "EN ZONA", "CUBIERTO", "POD", "POS"), filas, (0.06, 0.2, 0.08, 0.1, 0.1, 0.08, 0.1, 0.12, 0.08, 0.08), estilo)]),
               Spacer(1, 4), _datos(_condiciones(b), NAVY, parte=0.16)]
     for s in b.salidas:
         if s.notas:
@@ -247,11 +247,11 @@ def _hoja(r, ahora):
     ultima, (horas, area) = r.busquedas[-1], _total(r, ahora)
     entradas = [s.real[1] for b in r.busquedas for s in b.salidas if s.real[1] and s.real[1] <= ahora]
     inicio = ("Inicio de la derrota", "Start of track") if ultima.hasta else ("Última posición", "Last known position")
-    partes = [_fichas([(f"{local(ultima.inicio):%H:%M}", *inicio), (f"{local(min(entradas)):%H:%M}" if entradas else "–", "Primera en zona", "First on scene"),
-                       (_horas(horas), "En zona, sumando unidades", "Total time on scene"), (f"{_n(area)} mn²", "Buscado, en total", "Area searched")]),
+    partes = [_fichas([(f"{local(ultima.inicio):%H:%M}", *inicio), (f"{local(min(entradas)):%H:%M}" if entradas else "–", "Primera unidad en zona", "First on scene"),
+                       (_horas(horas), "Tiempo total en zona", "Total time on scene"), (f"{_n(area)} mn²", "Superficie buscada", "Area searched")]),
               _titulo(1, "Situación", "Situation", NAVY),
               _datos([("Estado del caso", ESTADOS[r.estado]), ("Objeto de búsqueda", r.objeto), *_donde(ultima),
-                      ("Movilización", _dia(min(b.aviso for b in r.busquedas))), ("Qué ha pasado", r.campo("resumen"))], NAVY, parte=0.24)]
+                      ("Movilización", _dia(min(b.aviso for b in r.busquedas))), ("Resumen de los hechos", r.campo("resumen"))], NAVY, parte=0.24)]
     if pegas := _pegas(r, ahora):
         partes += [Spacer(1, 7), _ojo(pegas)]
     filas = []
@@ -259,12 +259,12 @@ def _hoja(r, ahora):
         c = b.cuentas(ahora)
         filas.append([_p(i, 9, None, NAVY[0], "Inter-Bold"), _p(b.zona["nombre"]), _p(_dia(b.instante)), _p(len(b.salidas)), _p(_buscado(c)), _p(_pct(c["pos_plan"])), _p(_pos_hecha(c))])
     nota = " ".join(([NO_SUMA] if len(filas) > 1 else []) + (["* Parcial: falta alguna unidad."] if any("*" in _pos_hecha(b.cuentas(ahora)) for b in r.busquedas) else []))
-    partes += [KeepTogether([_titulo(2, "Resultado hasta ahora" if not r.final else "Resultado", "Results", NAVY),
-                             _rayada(("N.º", "ZONA", "VÁLIDA A LAS", "UNIDADES", "BUSCADO, MN²", "POS PREVISTA", "POS HECHA"), filas, (0.06, 0.24, 0.23, 0.1, 0.15, 0.12, 0.1)),
+    partes += [KeepTogether([_titulo(2, "Resultado provisional" if not r.final else "Resultado", "Results", NAVY),
+                             _rayada(("N.º", "ZONA", "VÁLIDA A LAS", "UNIDADES", "BUSCADO, MN²", "POS PREVISTA", "POS REALIZADA"), filas, (0.06, 0.2, 0.22, 0.1, 0.14, 0.13, 0.15)),
                              *([_p(nota, 7, 9.5, GRIS, "Inter-Italic", spaceBefore=3)] if nota else [])])]
     n = 3
     if not r.final:
-        partes += [Spacer(1, 7), _tarjeta("Próximos pasos", "NEXT STEPS", r.campo("planes"), NAVY, ANCHO)]
+        partes += [Spacer(1, 7), _tarjeta("Actuaciones previstas", "NEXT STEPS", r.campo("planes"), NAVY, ANCHO)]
     if ultima.frio:
         partes += supervivencia(n, ultima.frio)
         n += 1
@@ -278,9 +278,9 @@ def _hoja(r, ahora):
         media = (ANCHO - 10) / 2
         tarjeta = lambda a, b, k: _tarjeta(a, b, r.campo(k), NAVY, media)
         partes.append(KeepTogether([_titulo(n + 1, "Análisis de la operación", "Debriefing", NAVY),
-                                    _p("Para mejorar, sin buscar culpables (Manual SAR II, 8.6). El tiempo, la mar y el método de cada búsqueda están en su apartado.", 7.6, 10, GRIS, "Inter-Italic"), Spacer(1, 5),
-                                    _par(tarjeta("La hipótesis", "¿SE CUMPLIÓ?", "hipotesis"), tarjeta("Las comunicaciones", "¿FUNCIONARON?", "comunicaciones"), media), Spacer(1, 7),
-                                    _par(tarjeta("Salió bien", "PARA REPETIRLO", "positivo"), tarjeta("A mejorar", "PROPUESTAS", "mejorar"), media)]))
+                                    _p("Análisis orientado a la mejora, sin atribución de responsabilidades (Manual SAR II, 8.6). La meteorología y el método de cada búsqueda figuran en su apartado.", 7.6, 10, GRIS, "Inter-Italic"), Spacer(1, 5),
+                                    _par(tarjeta("Hipótesis", "GRADO DE CUMPLIMIENTO", "hipotesis"), tarjeta("Comunicaciones", "FUNCIONAMIENTO", "comunicaciones"), media), Spacer(1, 7),
+                                    _par(tarjeta("Aspectos positivos", "BUENAS PRÁCTICAS", "positivo"), tarjeta("Aspectos de mejora", "PROPUESTAS", "mejorar"), media)]))
     return {"color": NAVY, "tipo": None, "serie": "SAR REPORT", "antetitulo": f"SITREP n.º {r.numero} · {r.tipo}", "titulo": "SAR Report", "ingles": f"Situation report no. {r.numero}",
             "lema": f"{ESTADOS[r.estado]} · {r.objeto} · {len(r.busquedas)} {'búsquedas' if len(r.busquedas) > 1 else 'búsqueda'}", "partes": partes}
 

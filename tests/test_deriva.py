@@ -216,8 +216,8 @@ class MonteCarlo(unittest.TestCase):
         # La corriente se aleja de tierra: al revés, se topa con ella.
         r = calcular(Caso(39.70, 3.50, HORA, "boya de deriva", None, Serie.constante(90, 1), ajustes=Ajustes(horizontes_h=(6,), hacia_atras=True)))
         self.assertGreater(r.horizontes[0].varadas, 0.3)
-        self.assertTrue(any("pegado a la costa" in x for x in r.avisos))
-        self.assertTrue(any("usa la zona y no el centro" in x for x in r.avisos))
+        self.assertTrue(any("se encontraba en la costa" in x for x in r.avisos))
+        self.assertTrue(any("considerarse la zona y no su centro" in x for x in r.avisos))
         h = r.horizontes[0]
         self.assertTrue(h.en_costa and len(h.en_costa) <= 400)
         if h.mar:
@@ -237,7 +237,7 @@ class MonteCarlo(unittest.TestCase):
     def test_derrota_nace_por_la_ruta(self):
         r = calcular(caso(horas=(1,), fin=(LAT + 0.5, LON), hora_hasta=HORA + timedelta(hours=5),
                           viento=Serie.constante(0, 0), corriente=Serie.constante(0, 0)))
-        self.assertIn("Derrota a 6,0 kt, velocidad constante. No se supone dónde se paró", r.texto())
+        self.assertIn("Derrota a 6,0 kt, velocidad constante. Punto de parada desconocido", r.texto())
         masa = [z.densidad.sum() * z.lado_mn ** 2 for _, z in r.nacimiento]
         self.assertTrue(all(b >= a - 0.01 for a, b in zip(masa, masa[1:])))
         self.assertAlmostEqual(masa[-1], 1, delta=0.03)

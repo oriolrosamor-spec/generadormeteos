@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
 from ..areas import Relieve, Zona
-from ..despliegue import Encargo, desplegar, poc_en, pod
+from ..despliegue import DE_NOCHE, Encargo, desplegar, poc_en, pod
 from ..geo import KT, leer_posicion, texto_posicion
 from ..objetos import NOMBRES, propiedades, tabla
 from ..oleaje import Automatico
@@ -172,7 +172,7 @@ def sugerir_unidades(p: Peticion):
         return {"horizonte": None, "elegidas": [], "fuera": fuera, "pos": 0}
     de = {id(b.unidad): b for b in r["busquedas"]}
     return {"horizonte": r["horizonte"], "pos": r["pos"], "area": sum(b.zona.area_mn2 for b in r["busquedas"]),
-            "noche": any("es de noche" in a for b in r["busquedas"] for a in b.avisos),
+            "noche": any(a.startswith(DE_NOCHE) for b in r["busquedas"] for a in b.avisos),
             "elegidas": [{"nombre": encargos[i].unidad.nombre, "sube": sube, "salida": _iso(de[id(encargos[i].unidad)].salida), "entrada": _iso(de[id(encargos[i].unidad)].entrada)} for i, sube in r["elegidas"]],
             "fuera": [{"nombre": encargos[i].unidad.nombre, "por": por} for i, por in r["fuera"].items()] + fuera}
 

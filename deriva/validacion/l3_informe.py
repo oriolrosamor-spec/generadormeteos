@@ -1,10 +1,10 @@
 """El informe de métricas en PDF, desde metricas.pkl. Uso: l3_informe.py salida.pdf"""
-import sys,io,os,pickle,warnings; from estilo import *; from l2_metricas import V,DIAS,SEM,NS,ND; from datetime import datetime,timezone; from types import SimpleNamespace; from deriva.accion import NAVY,TEAL,MORADO,ROJO,_componer,_fichas,_fuentes,_ojo,_p,_titulo; from deriva.hoja_deriva import _rayada; from reportlab.platypus import Image,Spacer; warnings.simplefilter('ignore')
-from matplotlib.patches import Patch
+import sys,io,os,pickle,warnings; from estilo import *; from l2_metricas import V,DIAS,SEM,NS,ND; from datetime import datetime,timezone; from types import SimpleNamespace; from deriva.accion import NAVY,TEAL,MORADO,ROJO,_componer,_datos,_fichas,_fuentes,_ojo,_p,_titulo; from deriva.hoja_deriva import _rayada; from reportlab.platypus import Image,Spacer; warnings.simplefilter('ignore')
+from matplotlib.patches import Patch; from scipy.interpolate import PchipInterpolator
 R=pickle.load(open(V+'apr/metricas.pkl','rb')); C,W=R['corriente'],R['viento']
-COL={'SOCIB':'#257de0','SMOC':'#f47230','Mezcla fija':'#00a085','Mezcla que aprende':'#6a4ce2','Quieta':'#9a9a93','AROME':'#257de0','ARPEGE':'#f47230','ECMWF':'#00a085','Media de los tres':'#6a4ce2','Radar de Ibiza':'#16222b','Boyas con viento':'#16222b'}
+COL={'SOCIB':'#257de0','SMOC':'#f47230','Mezcla fija':'#00a085','Mezcla adaptativa':'#6a4ce2','Quieta':'#9a9a93','AROME':'#257de0','ARPEGE':'#f47230','ECMWF':'#00a085','Media de los tres':'#6a4ce2','Radar de Ibiza':'#16222b','Boyas con viento':'#16222b'}
 NIV=(('Alta','70 % o más','#1a8f3c'),('Media','de 50 a 70 %','#f6d04d'),('Baja','de 30 a 50 %','#ee8434'),('Nula','menos de 30 %','#a81e1e')); GRIS='#dfe2e0'
-ERR={'c':((.2,'hasta 0,2 kt'),(.3,'0,2 a 0,3'),(.5,'0,3 a 0,5'),(99,'más de 0,5')),'v':((3,'hasta 3 kt'),(5,'3 a 5'),(8,'5 a 8'),(999,'más de 8'))}
+ERR={'c':((.2,'≤ 0,2 kt'),(.3,'0,2 a 0,3'),(.5,'0,3 a 0,5'),(99,'> 0,5')),'v':((3,'≤ 3 kt'),(5,'3 a 5'),(8,'5 a 8'),(999,'> 8'))}
 T={n:x[:,:8] for n,x in C['E'].items()}; U={n:x for n,x in W['E'].items()}  # primeras 24 h
 def ac(x,u,minimo=1):
     g=np.isfinite(x); return 100*(x[g]<=u).mean() if g.sum()>=minimo else np.nan
@@ -14,6 +14,9 @@ DC,DV=dia(T,.3,100),dia(U,5,24); SC,SV=sem(T,.3),sem(U,5); ET=[f'{DIAS[7*s].day}
 def saca(f,alto):
     b=io.BytesIO(); f.savefig(b,dpi=220); plt.close(f); b.seek(0); return Image(b,width=505,height=alto*505/481)
 def lienzo(alto,**k): return plt.subplots(figsize=(481/72,alto/72),**k)
+def suave(s,v):
+    """Curva sin picos que pasa por cada punto y no se sale de ellos."""
+    g=np.isfinite(v); s,v=np.asarray(s,float)[g],np.asarray(v,float)[g]; q=np.linspace(s[0],s[-1],40*len(s)); return q,PchipInterpolator(s,v)(q)
 def eje(x,y=(0,100)):
     x.set(xticks=X,xlim=(-.3,NS+1.9),ylim=y); x.set_xticklabels(ET,fontsize=7.5); x.tick_params(labelsize=7.5,length=0); x.grid(axis='y',color='#ecebe6',lw=.8); x.set_axisbelow(True); x.spines['left'].set_visible(False); x.yaxis.set_major_formatter(lambda v,_:f'{v:.0f} %')
 def rotulos(x,D,sep):
@@ -21,12 +24,12 @@ def rotulos(x,D,sep):
     o=sorted(D,key=lambda n:D[n][-1]); y=[D[n][-1] for n in o]
     for i in range(1,len(y)): y[i]=max(y[i],y[i-1]+sep)
     d=np.mean([y[i]-D[n][-1] for i,n in enumerate(o)])
-    for n,v in zip(o,y): x.text(NS-.8,v-d,n,va='center',fontsize=7.5,color='#16222b',weight='bold' if n=='Mezcla que aprende' else 'normal'); x.plot(NS-1,D[n][-1],'o',color=COL[n],ms=4)
+    for n,v in zip(o,y): x.text(NS-.8,v-d,n,va='center',fontsize=7.5,color='#16222b',weight='bold' if n=='Mezcla adaptativa' else 'normal'); x.plot(NS-1,D[n][-1],'o',color=COL[n],ms=4)
 def aprendizaje():
-    f,x=lienzo(205); a,b=SC['Mezcla fija'],SC['Mezcla que aprende']; x.axvspan(-.3,1.5,color='#f3f2ee',lw=0); x.text(.6,71,'Calentando',ha='center',fontsize=7.5,color='#52514e')
-    x.fill_between(X,a,b,where=b>=a,interpolate=True,color='#6a4ce2',alpha=.16,lw=0); x.fill_between(X,a,b,where=b<a,interpolate=True,color='#a81e1e',alpha=.16,lw=0); x.plot(X,a,color=COL['Mezcla fija'],lw=2); x.plot(X,b,color=COL['Mezcla que aprende'],lw=2.8)
+    f,x=lienzo(205); a,b=SC['Mezcla fija'],SC['Mezcla adaptativa']; x.axvspan(-.3,1.5,color='#f3f2ee',lw=0); x.text(.6,71,'Fase inicial',ha='center',fontsize=7.5,color='#52514e')
+    Q,A=suave(X,a); _,B=suave(X,b); x.fill_between(Q,A,B,where=B>=A,interpolate=True,color='#6a4ce2',alpha=.16,lw=0); x.fill_between(Q,A,B,where=B<A,interpolate=True,color='#a81e1e',alpha=.16,lw=0); x.plot(Q,A,color=COL['Mezcla fija'],lw=2); x.plot(Q,B,color=COL['Mezcla adaptativa'],lw=2.8); x.plot(X,a,'o',color=COL['Mezcla fija'],ms=3.5); x.plot(X,b,'o',color=COL['Mezcla adaptativa'],ms=4.5)
     for s in X: x.text(s,max(a[s],b[s])+2.6,(f'{b[s]-a[s]:+.0f}' if round(b[s]-a[s]) else '0'),ha='center',fontsize=8,weight='bold',color='#6a4ce2' if b[s]>=a[s] else '#a81e1e')
-    eje(x,(25,75)); rotulos(x,{'Mezcla fija':a,'Mezcla que aprende':b},4); f.tight_layout(pad=.4); return saca(f,205)
+    eje(x,(25,75)); rotulos(x,{'Mezcla fija':a,'Mezcla adaptativa':b},4); f.tight_layout(pad=.4); return saca(f,205)
 def calendario(D,disp,orden,alto):
     f,x=lienzo(alto); x.set(xlim=(-1,ND+1),ylim=(len(orden)-.35,-1.6)); x.axis('off')
     for i,n in enumerate(orden):
@@ -54,43 +57,56 @@ def redondea(p):
     """Enteros que suman 100."""
     b=np.floor(p).astype(int); r=int(100-b.sum()); b[np.argsort(-(np.array(p)-b))[:r]]+=1; return b
 def leyenda(textos,extra=()):
-    f,x=lienzo(17); x.axis('off'); h=[Patch(fc=NIV[i][2],label=t) for i,t in enumerate(textos)]+list(extra); x.legend(handles=h,ncol=len(h),loc='center left',bbox_to_anchor=(0,.5),frameon=False,fontsize=7.5,handlelength=1,handleheight=1,columnspacing=1.2,borderpad=0,borderaxespad=0); f.subplots_adjust(0,0,1,1); return saca(f,17)
+    f,x=lienzo(17); x.axis('off'); h=[Patch(fc=NIV[i][2],label=t) for i,t in enumerate(textos)]+list(extra); x.legend(handles=h,ncol=len(h),loc='center left',bbox_to_anchor=(0,.5),frameon=False,fontsize=7.2,handlelength=1,handleheight=1,handletextpad=.5,columnspacing=1,borderpad=0,borderaxespad=0); f.subplots_adjust(0,0,1,1); return saca(f,17)
 def carrera():
-    o=['SOCIB','SMOC','Mezcla fija','Mezcla que aprende']; f,x=lienzo(150); P=np.array([SC[n] for n in o]); r=(-P).argsort(0).argsort(0)+1
+    o=['SOCIB','SMOC','Mezcla fija','Mezcla adaptativa']; f,x=lienzo(150); P=np.array([SC[n] for n in o]); r=(-P).argsort(0).argsort(0)+1
     for n,y in zip(o,r):
-        x.plot(X,y,color=COL[n],lw=3,solid_capstyle='round'); x.plot(X,y,'o',color=COL[n],ms=15,mec='white',mew=1.5); [x.text(s,y[s],f'{SC[n][s]:.0f}',ha='center',va='center',fontsize=7.5,color='white' if n in ('SOCIB','Mezcla que aprende') else '#101010',weight='bold') for s in X]; x.text(NS-.6,y[-1],n,va='center',fontsize=8,weight='bold' if 'aprende' in n else 'normal')
+        x.plot(*suave(X,y),color=COL[n],lw=3,solid_capstyle='round'); x.plot(X,y,'o',color=COL[n],ms=15,mec='white',mew=1.5); [x.text(s,y[s],f'{SC[n][s]:.0f}',ha='center',va='center',fontsize=7.5,color='white' if n in ('SOCIB','Mezcla adaptativa') else '#101010',weight='bold') for s in X]; x.text(NS-.6,y[-1],n,va='center',fontsize=8,weight='bold' if 'adaptativa' in n else 'normal')
     x.set(ylim=(4.5,.5),xlim=(-.5,NS+2.2),xticks=X,yticks=(1,2,3,4)); x.set_yticklabels(['1.º','2.º','3.º','4.º'],fontsize=8); x.set_xticklabels(ET,fontsize=7.5); x.tick_params(length=0); [s.set_visible(False) for s in x.spines.values()]; f.tight_layout(pad=.4); return saca(f,150),{n:int((y==1).sum()) for n,y in zip(o,r)}
 def lineas(D,orden,y,alto,sep):
     f,x=lienzo(alto); D={n:np.asarray(D[n],float) for n in orden}
-    for n in orden: x.plot(np.arange(NS)[-len(D[n]):],D[n],color=COL[n],lw=2.6 if 'aprende' in n else 2)
+    for n in orden: x.plot(*suave(X,D[n]),color=COL[n],lw=2.6 if 'adaptativa' in n else 2); x.plot(X,D[n],'o',color=COL[n],ms=3)
     eje(x,y); rotulos(x,D,sep); f.tight_layout(pad=.4); return saca(f,alto)
 est=lambda S:{n:np.r_[np.nan,100-abs(np.diff(v))] for n,v in S.items() if n!='Quieta'}
 dis=lambda d:{n:np.array([100*np.mean(np.array(v,float)[SEM==s]) for s in range(NS)]) for n,v in d.items()}
 tot={n:ac(x,.3) for n,x in T.items()}; tov={n:ac(x,5) for n,x in U.items()}; z=lambda v:f'{v:.0f} %'; mn={n:np.nanmedian(x[:,0]) for n,x in C['E24'].items()}; co=lambda v,d=1:f'{v:.{d}f}'.replace('.',','); mil=lambda v:f'{v:,}'.replace(',','.')
-_fuentes(); tx=lambda t:_p(t,8.6,11.8); pq=lambda t:_p(t,7.4,10,'#5b6273'); sub=lambda t:_p(t,8.4,12,'#16222b','Inter-Bold'); hu=lambda k=4:Spacer(1,k); oc=['SOCIB','SMOC','Mezcla fija','Mezcla que aprende']; ov=['AROME','ARPEGE','ECMWF','Media de los tres']
+_fuentes(); tx=lambda t:_p(t,8.6,11.8); pq=lambda t:_p(t,7.4,10,'#5b6273'); sub=lambda t:_p(t,8.4,12,'#16222b','Inter-Bold'); hu=lambda k=4:Spacer(1,k); oc=['SOCIB','SMOC','Mezcla fija','Mezcla adaptativa']; ov=['AROME','ARPEGE','ECMWF','Media de los tres']
 def err(E,c):
     o=[]
     for n,x in E.items():
-        v=x[np.isfinite(x)]; b=[0,*(a for a,_ in ERR[c])]; o.append(('Suponer que no hay' if n=='Quieta' else n,[100*((v>a)&(v<=q) if a else v<=q).mean() for a,q in zip(b,b[1:])]))
+        v=x[np.isfinite(x)]; b=[0,*(a for a,_ in ERR[c])]; o.append(('Sin corriente' if n=='Quieta' else n,[100*((v>a)&(v<=q) if a else v<=q).mean() for a,q in zip(b,b[1:])]))
     return o
 def tabla(D,disp,orden):
     f=[]
     for n in orden:
         q,k=cuenta(D)[n]; l=np.array(disp[n] if n in disp else np.all([np.array(disp[m])>0 for m in disp if m in D],0),float); f.append([_p(n,8.2,None,'#16222b','Inter-Bold'),*(_p(t,8.2) for t in (z(100*np.mean(l>0)),f'{k} de {ND}',*(f'{t} %' for t in redondea(q))))])
     return f
-ult=C['W'][-1]; im,g=carrera(); es,ev=est(SC),est(SV); LE=lambda:leyenda([f'{a}: {b}' for a,b,_ in NIV],[Patch(fc=GRIS,label='Sin comparar'),Patch(fc='white',ec='#8a8a84',hatch='/////',label='No llegó')]); orden=lambda e,o:', '.join(f'{n}, {np.nanmean(e[n]):.0f} %' for n in sorted(o,key=lambda n:-np.nanmean(e[n])))
-p1=[_fichas(((z(tot['Mezcla fija']),'Corriente, mezcla fija','Current, fixed blend'),(z(tot['Mezcla que aprende']),'Corriente, aprendiendo','Current, learning blend'),(z(tov['AROME']),'Viento, AROME','Wind, AROME'),(z(100*np.mean([C['disp']['SOCIB'],C['disp']['SMOC']])),'Pasadas que llegaron','Current runs received'))),hu(),
- _titulo(1,'La curva de aprendizaje','Learning curve',NAVY),tx('En esta prueba, cada día se mira cuánto falló cada modelo en los 30 anteriores y se decide cuánto fiarse de él, sin ver nunca lo que vino después. El número es lo que gana o pierde, en puntos de acierto, frente a mezclar siempre a partes iguales.'),aprendizaje(),
- tx(f"Aprender acerca el centro: de {co(mn['Mezcla fija'])} a {co(mn['Mezcla que aprende'])} millas de fallo mediano tras 24 h. Lo que más aprende es a frenar: como el rumbo de los modelos falla a menudo, sale mejor fiarse menos de su fuerza. A final de diciembre usa un {100*ult[0]:.0f} % de SOCIB y un {100*ult[1]:.0f} % de SMOC. Está calculado a posteriori, no está puesto en GARBÍ."),
- _titulo(2,'De qué color fue cada medida de corriente','Current error, every measurement',NAVY),leyenda([t for _,t in ERR['c']]),apiladas(err(T,'c'),98),pq(f"Nudos de fallo en tramos de 3 h. Acertar es verde más amarillo: 0,3 nudos o menos. Son {mil(np.isfinite(T['SOCIB']).sum())} medidas en {C['puntos']} puntos del canal de Ibiza, las mismas para todos.")]
-p2=[_titulo(3,'El calendario','Daily accuracy calendar',TEAL),tx('La precisión de un día es el porcentaje de medidas acertadas en sus primeras 24 h.'),hu(3),LE(),sub('Corriente'),calendario(DC,C['disp'],oc,128),hu(3),sub('Viento'),calendario(DV,W['disp'],ov,128),
- _titulo(4,'Días disponibles y precisión','Availability and accuracy, days',TEAL),_rayada(('FUENTE','DISPONIBLE','COMPARADOS','ALTA','MEDIA','BAJA','NULA'),[*tabla(DC,C['disp'],oc),*tabla(DV,W['disp'],ov)],(.27,.15,.16,.105,.105,.105,.105)),hu(3),
- pq('Alta, media, baja y nula se reparten los días comparados. Los demás (sin radar o boya, o sin alguno de los modelos) no cuentan como fallo. La corriente acierta con 0,3 nudos y el viento con 5: no se pueden comparar entre sí.')]
-p3=[_titulo(5,'La carrera, semana a semana','Weekly ranking',MORADO),tx('Quién acierta más cada semana. Dentro de la bola, su % de acierto. Semanas ganadas: '+', '.join(f'{n}, {k}' for n,k in sorted(g.items(),key=lambda q:-q[1]))+'.'),im,
- _titulo(6,'Estabilidad','Stability',MORADO),tx('100 % es acertar lo mismo que la semana anterior. Cada punto que cambia el acierto, arriba o abajo, resta uno. Ser estable no es ser bueno.'),lineas(es,oc,(60,101),130,4.8),pq('De media: '+orden(es,oc)+'.'),
- _titulo(7,'Disponibilidad','Availability',MORADO),tx('Pasadas que llegaron de las que tocaban, y horas en que el radar midió algo en el centro de su zona.'),lineas(dis(C['disp']),['SOCIB','SMOC','Radar de Ibiza'],(40,103),118,7)]
-p4=[_titulo(8,'El viento, frente a las boyas','Wind against buoys',ROJO),tx('Acertar es fallar 5 nudos o menos. Canal de Ibiza, Bahía de Palma y Porto Colom; las mismas horas para todos.'),lineas(SV,ov,(25,90),150,5.5),leyenda([t for _,t in ERR['v']]),apiladas(err(U,'v'),80),pq(f"Nudos de fallo. Estabilidad media: {orden(ev,ov)}. {mil(np.isfinite(U['AROME']).sum())} horas medidas. Porto Colom no cuenta en octubre: su sensor medía mal."),hu(8),
- _ojo(['La corriente está comprobada en un solo sitio, el canal de Ibiza, que es donde mide el radar. Lo aprendido allí puede no servir al este de Mallorca o al sur de Cabrera.','Falta MEDSEA, que GARBÍ sí usa: sus previsiones antiguas no se conservan. La mezcla de aquí es SOCIB y SMOC, no la de la aplicación.','El radar también falla: unos 0,16 nudos frente a boyas a la deriva. Una parte del error es suya.','Aprender es una prueba a posteriori. Se probaron diez variantes y todas mejoraron las primeras 24 h; aquí se enseña la de 30 días.','El acierto de la corriente es exigente: se juzga en tramos de 3 h. En 24 h seguidas, parte de los errores se compensa.'],'HASTA DÓNDE LLEGA')]
-H4=((NAVY,'Cómo aprende GARBÍ','Learning curve · surface current','Previsión de las primeras 24 h, tal como salió cada día',p1),(TEAL,'Cada día, de su color','Daily accuracy · current and wind','Alta, media, baja y nula',p2),(MORADO,'La carrera de la corriente','Ranking, stability and availability','SOCIB, SMOC y sus mezclas, frente al radar de Ibiza',p3),(ROJO,'El viento','Wind forecast against buoys','AROME, ARPEGE y ECMWF, frente a las boyas de SOCIB',p4))
+ult=C['W'][-1]; G=C['mejora']; im,g=carrera(); es,ev=est(SC),est(SV); LE=lambda:leyenda([f'{a}: {b}' for a,b,_ in NIV],[Patch(fc=GRIS,label='Sin comparar'),Patch(fc='white',ec='#8a8a84',hatch='/////',label='No recibida')]); orden=lambda e,o:', '.join(f'{n}, {np.nanmean(e[n]):.0f} %' for n in sorted(o,key=lambda n:-np.nanmean(e[n])))
+p1=[_fichas(((z(tot['Mezcla fija']),'Corriente, mezcla fija','Current, fixed blend'),(z(tot['Mezcla adaptativa']),'Corriente, adaptativa','Current, learning blend'),(z(tov['AROME']),'Viento, AROME','Wind, AROME'),(z(100*np.mean([C['disp']['SOCIB'],C['disp']['SMOC']])),'Pasadas recibidas','Current runs received'))),hu(),
+ _titulo(1,'Curva de aprendizaje','Learning curve',NAVY),tx('El peso diario de cada modelo se ajusta con su error en los 30 días anteriores, sin utilizar datos posteriores a la previsión. Cifras: diferencia de acierto, en puntos, entre la mezcla adaptativa y la mezcla fija a partes iguales.'),aprendizaje(),
+ tx(f"El error mediano del desplazamiento a 24 h se reduce de {co(mn['Mezcla fija'])} a {co(mn['Mezcla adaptativa'])} millas. El ajuste atenúa sobre todo la intensidad de la corriente, debido al error frecuente de rumbo de los modelos. Pesos al cierre de diciembre: SOCIB, {100*ult[0]:.0f} %; SMOC, {100*ult[1]:.0f} %. Cálculo retrospectivo, no incorporado a GARBÍ."),
+ _titulo(2,'Distribución del error de la corriente','Current error, every measurement',NAVY),leyenda([t for _,t in ERR['c']]),apiladas(err(T,'c'),98),pq(f"Error en nudos, en tramos de 3 h. Acierto: error de 0,3 nudos o menos (verde y amarillo). Muestra: {mil(np.isfinite(T['SOCIB']).sum())} medidas en {C['puntos']} puntos del canal de Ibiza, común a todas las fuentes.")]
+p2=[_titulo(3,'Calendario de precisión','Daily accuracy calendar',TEAL),tx('Precisión diaria: porcentaje de aciertos en las primeras 24 h de previsión.'),hu(3),LE(),sub('Corriente'),calendario(DC,C['disp'],oc,128),hu(3),sub('Viento'),calendario(DV,W['disp'],ov,128),
+ _titulo(4,'Disponibilidad y precisión diarias','Availability and accuracy, days',TEAL),_rayada(('FUENTE','DISPONIBLE','COMPARADOS','ALTA','MEDIA','BAJA','NULA'),[*tabla(DC,C['disp'],oc),*tabla(DV,W['disp'],ov)],(.27,.15,.16,.105,.105,.105,.105)),hu(3),
+ pq('Porcentajes de precisión calculados sobre los días comparados. Se excluyen los días sin medidas o sin alguno de los modelos. Umbral de acierto: 0,3 nudos en corriente y 5 nudos en viento; ambos resultados no son comparables entre sí.')]
+p3=[_titulo(5,'Clasificación semanal','Weekly ranking',MORADO),tx('Orden de las fuentes según su acierto semanal, con el porcentaje en cada marcador. Semanas en primera posición: '+', '.join(f'{n}, {k}' for n,k in sorted(g.items(),key=lambda q:-q[1]))+'.'),im,
+ _titulo(6,'Estabilidad','Stability',MORADO),tx('Estabilidad: 100 % menos la variación del acierto respecto a la semana anterior, en puntos. Una estabilidad alta no implica un acierto alto.'),lineas(es,oc,(60,101),130,4.8),pq('Estabilidad media: '+orden(es,oc)+'.'),
+ _titulo(7,'Disponibilidad','Availability',MORADO),tx('Porcentaje de pasadas recibidas sobre las previstas y de horas con medida del radar en el centro de su zona.'),lineas(dis(C['disp']),['SOCIB','SMOC','Radar de Ibiza'],(40,103),118,7)]
+p4=[_titulo(8,'Contraste del viento con boyas','Wind against buoys',ROJO),tx('Acierto: error de 5 nudos o menos. Boyas de Canal de Ibiza, Bahía de Palma y Porto Colom, con muestra común a todos los modelos.'),lineas(SV,ov,(25,90),150,5.5),leyenda([t for _,t in ERR['v']]),apiladas(err(U,'v'),80),pq(f"Error en nudos. Estabilidad media: {orden(ev,ov)}. {mil(np.isfinite(U['AROME']).sum())} horas medidas. Porto Colom, excluida en octubre por fallo del sensor.")]
+p5=[_titulo(9,'Metodología de comparación y estudio','Comparison method',NAVY),_datos([('Período','Del 1 de octubre al 31 de diciembre de 2026: 92 días en 13 semanas (la última, de 8 días).'),
+ ('Previsiones','Pasada de las 00 UTC de cada día, según su emisión original, primeras 24 h. Corriente: SOCIB (2 km) y SMOC (9 km). Viento: AROME, ARPEGE y ECMWF.'),
+ ('Referencia',f"Corriente: radar HF de Ibiza, {C['puntos']} puntos con medida en más del 50 % de las horas y control de calidad favorable. Viento: boyas de SOCIB, con la medida trasladada a 10 m."),
+ ('Emparejamiento','Interpolación de cada modelo a la posición y la hora de la medida. Solo se consideran los instantes con datos de todas las fuentes: la muestra es idéntica para todas.'),
+ ('Error','Módulo de la diferencia vectorial entre previsión y medida: integra intensidad y dirección. Corriente, en medias de 3 h; viento, hora a hora.'),
+ ('Acierto','Error de 0,3 nudos o menos en corriente y de 5 nudos o menos en viento.'),
+ ('Precisión diaria','Porcentaje de aciertos del día: alta, 70 % o más; media, de 50 a 70 %; baja, de 30 a 50 %; nula, menos de 30 %. Mínimo de 100 medidas en corriente y 24 en viento.'),
+ ('Estabilidad','100 % menos la variación del acierto, en puntos, respecto a la semana anterior.'),('Disponibilidad','Pasadas recibidas sobre previstas; en el radar, horas con medida sobre horas totales.'),
+ ('Desplazamiento','Diferencia entre la corriente media prevista y la medida en 24 h, expresada en millas. Mínimo de 18 h medidas.'),
+ ('Mezcla adaptativa','Pesos por mínimos cuadrados, regularizados hacia partes iguales, con los 30 días anteriores. Solo se utilizan períodos cerrados antes de cada pasada.'),
+ ('Significación',f"Remuestreo por semanas. Mejora media de la mezcla adaptativa en 24 h: {co(G[0],2)} mn (intervalo del 95 %: {co(G[1],2)} a {co(G[2],2)}).")],NAVY,parte=.2),
+ _titulo(10,'Métricas no incluidas','Metrics not included',NAVY),_rayada(('MÉTRICA','MOTIVO'),[[_p(a,8.2,None,'#16222b','Inter-Bold'),_p(b,8.2)] for a,b in (('Corriente MEDSEA','Las previsiones anteriores no se conservan'),('Acierto de la zona de búsqueda','Sin boyas a la deriva localizadas en el período'),('Abatimiento de personas, balsas y embarcaciones','Sin medidas reales disponibles'),
+ ('Previsión de 24 a 72 h','Calculada en corriente; pendiente de incorporar'),('Error de rumbo y de intensidad por separado','Pendiente de cálculo'),('Radares del Ebro y de Cataluña','Fuera de la zona de estudio; evaluados aparte'),('Ola, temperatura del agua y visibilidad','Evaluadas aparte, en otros períodos'))],(.42,.58)),hu(7),
+ _ojo(['Corriente contrastada únicamente en el canal de Ibiza, zona de cobertura del radar. El ajuste puede no ser aplicable al este de Mallorca o al sur de Cabrera.','MEDSEA, utilizada por GARBÍ, no está incluida: sus previsiones anteriores no se conservan. La mezcla evaluada (SOCIB y SMOC) difiere de la operativa.','El radar presenta un error propio de unos 0,16 nudos frente a boyas a la deriva, incluido en los resultados.','La mezcla adaptativa es un ensayo retrospectivo. Las diez variantes evaluadas mejoraron el resultado en las primeras 24 h; se presenta la de 30 días.','El acierto de la corriente se evalúa en tramos de 3 h. En períodos de 24 h, parte de los errores se compensa.'],'LIMITACIONES')]
+H4=((NAVY,'GARBÍ: metodología de aprendizaje','Learning curve · surface current','Primeras 24 h de cada previsión, según su emisión original',p1),(TEAL,'Precisión diaria de los datos','Daily accuracy · current and wind','Corriente y viento: precisión alta, media, baja y nula',p2),(MORADO,'Corriente: análisis comparativo','Ranking, stability and availability','SOCIB, SMOC y mezclas, contrastadas con el radar de Ibiza',p3),(ROJO,'Viento: análisis comparativo','Wind forecast against buoys','AROME, ARPEGE y ECMWF, contrastados con las boyas de SOCIB',p4),(NAVY,'Metodología y limitaciones','Method and limitations','Comparación, estudio y métricas no incluidas',p5))
 hojas=[{'color':c,'tipo':None,'serie':'MÉTRICAS','antetitulo':'Calidad de los datos','titulo':t,'ingles':i,'lema':l,'partes':q} for c,t,i,l,q in H4]
-open(sys.argv[1],'wb').write(_componer(hojas,SimpleNamespace(nombre='1 oct. a 31 dic. 2026',simulacion=False),(39.0,1.62),datetime.now(timezone.utc).replace(tzinfo=None),'GARBÍ · Métricas de octubre a diciembre de 2026')); print(tot,tov,mn,'pesos',ult,g)
+open(sys.argv[1],'wb').write(_componer(hojas,SimpleNamespace(nombre='1 oct. a 31 dic. 2026',simulacion=False),(39.62,1.75),datetime.now(timezone.utc).replace(tzinfo=None),'GARBÍ · Métricas de octubre a diciembre de 2026')); print(tot,tov,mn,'pesos',ult,g)

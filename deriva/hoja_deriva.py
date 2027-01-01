@@ -210,8 +210,8 @@ def _por_milla(p):
     if not z or z[2] < 500:
         return None
     una = p.pocs[0] / z[2] * 100
-    return (f"Probabilidad muy repartida: dentro del 50 %, cada mn² tiene un POC de alrededor del {_n(una, 3 if una < 0.1 else 2)} %. Barrer 100 mn² da un POC de alrededor del {_n(una * 100, 1)} %, "
-            "y el POS no pasa de ahí por alto que sea el POD. Repartir los medios por toda la zona baja también el POD.")
+    return (f"Probabilidad muy dispersa: dentro del 50 %, cada mn² tiene un POC de alrededor del {_n(una, 3 if una < 0.1 else 2)} %. Barrer 100 mn² da un POC de alrededor del {_n(una * 100, 1)} %, "
+            "valor que el POS no puede superar, con independencia del POD. La distribución de los medios en toda la zona reduce también el POD.")
 
 
 def _cuando(d, p):
@@ -230,21 +230,21 @@ def _conclusion(d):
             if z:
                 partes.append(f"Centro {texto_posicion(*z[:2])}. 50 %: {_area(z[2])} mn² · 90 %: {_area(p.amplia[2])} mn².")
             if p.costa >= 0.05:
-                partes.append(f"Costa: {_pct(p.costa)}, buscar por tierra.")
+                partes.append(f"Costa: {_pct(p.costa)}. Procede búsqueda por tierra.")
         elif d.atras:
             if p.costa >= 0.5:
-                partes.append(f"Sobre todo la propia costa: el {_pct(p.costa)} estaba pegado a ella." + (f" El resto, en mar abierto, con centro {sitio}." if z else ""))
+                partes.append(f"Origen principal en la propia costa: {_pct(p.costa)} de la probabilidad." + (f" El resto, en mar abierto, con centro {sitio}." if z else ""))
             else:
                 partes.append(f"Mar abierto, con centro {sitio}." if z else "Sin zona de mar abierto.")
                 if p.costa >= 0.1:
-                    partes.append(f"O la misma costa: el {_pct(p.costa)} estaba pegado a ella.")
+                    partes.append(f"Origen alternativo en la costa: {_pct(p.costa)} de la probabilidad.")
             if p.horas > 24:
-                partes.append("Orientativo." if p.horas <= 48 else "Solo vale la dirección general.")
+                partes.append("Orientativo." if p.horas <= 48 else "Válida únicamente la dirección general.")
         else:
             if z:
-                partes.append(f"Centro {sitio}. Para buscar: {_area(z[2])} mn² (50 %) o {_area(p.amplia[2])} mn² (90 %).")
+                partes.append(f"Centro {sitio}. Superficie de búsqueda: {_area(z[2])} mn² (50 %) o {_area(p.amplia[2])} mn² (90 %).")
             if p.costa >= 0.05:
-                partes.append(f"El {_pct(p.costa)} habrá llegado a la costa: incluir búsqueda por tierra.")
+                partes.append(f"Probabilidad de llegada a la costa: {_pct(p.costa)}. Incluir búsqueda por tierra.")
         filas.append((_cuando(d, p), " ".join(partes)))
     return filas
 
@@ -255,16 +255,16 @@ def _cuatro(pasos):
 
 
 def _aceptada(b, color, fuerte, nota):
-    de = "Personalizada" if b.propia else "La elegida por GARBÍ para sacar el máximo a estas unidades" if b.elegida else "Con la cobertura puesta a mano"
+    de = "Personalizada" if b.propia else "Propuesta por GARBÍ: máximo POS con las unidades asignadas" if b.elegida else "Cobertura definida manualmente"
     hl = lambda t: f"{local(t):%d/%m %H:%M}"
     p1 = lambda v: f"{_n(v * 100)} %"
-    pos = p1(b.pos) + (f". La de GARBÍ daba {p1(b.optima)}" if b.optima is not None else "")
+    pos = p1(b.pos) + (f". Propuesta de GARBÍ: {p1(b.optima)}" if b.optima is not None else "")
     return [_titulo(8, "Búsqueda aceptada", "Accepted search plan", color),
             _datos([("Zona", f"{de}. Para +{b.horas:g} h. {_n(b.area)} mn²".replace(f"{b.horas:g}", f"{b.horas:g}".replace(".", ","), 1)), ("Vértices", " · ".join(texto_posicion(*v) for v in b.vertices)),
                     ("Probabilidad de éxito", pos), ("Aceptada", f"{hl(b.hora)} local")], color, parte=0.22), _p("", 4),
             _rayada(("UNIDAD", "ENTRA, LOCAL", "TERMINA, LOCAL", "MN²", "POC", "POD", "POS"),
                     [[fuerte(n), _p(hl(e)), _p(hl(f)), _p(_n(a)), _p(p1(c)), _p(p1(dd)), _p(p1(s))] for n, e, f, a, c, dd, s in b.unidades], (0.25, 0.16, 0.17, 0.1, 0.1, 0.11, 0.11)),
-            nota("Horas de llegada y de dejar la zona. El detalle de cada unidad, en su SAR Action.")]
+            nota("Horas de entrada y salida de zona. Detalle por unidad en el SAR Action.")]
 
 
 COBERTURAS = 0.25, 0.5, 1, 1.5
@@ -279,31 +279,31 @@ def _probabilidades(d, color, fuerte, nota):
     partes = [_titulo(6, "POC, POD y POS", "Probability of containment, detection and success", color),
               _rayada(("HORA LOCAL" if d.viaje else "DESDE LA PARTIDA", "POC RECUADRO DEL 50 %", "POC RECUADRO DEL 90 %", "POC POR MN², EN EL DEL 50 %"),
                       [[fuerte(_cuando(d, p)), _p(_pct(p.pocs[0])), _p(_pct(p.pocs[1])), _p(milla(p))] for p in con], (0.2, 0.25, 0.25, 0.3)),
-              nota("POC: que esté dentro de la zona. POD: que se le vea si está. POS = POC × POD: encontrarlo.")]
+              nota("POC: probabilidad de contención en la zona. POD: probabilidad de detección si el objeto se encuentra en ella. POS = POC × POD: probabilidad de éxito.")]
     if d.busqueda:
         b = d.busqueda
-        return [*partes, _p(f"Con la búsqueda aceptada: POC {_n(b.poc * 100)} %, POD {_n(b.pos / b.poc * 100 if b.poc else 0)} %, POS {_n(b.pos * 100)} %. Por unidades, en el apartado 8.", 8.4, 11.4)]
+        return [*partes, _p(f"Con la búsqueda aceptada: POC {_n(b.poc * 100)} %, POD {_n(b.pos / b.poc * 100 if b.poc else 0)} %, POS {_n(b.pos * 100)} %. Desglose por unidades en el apartado 8.", 8.4, 11.4)]
     p, (poc, _) = con[0], con[0].pocs
-    return [*partes, _p(f"Orientativo, aún sin unidades: barriendo entero el recuadro del 50 % de {_cuando(d, p)}, de {_area(p.prioritaria[2])} mn².", 8.4, 11.4, spaceBefore=6, spaceAfter=3),
-            _rayada(("COBERTURA", "HAY QUE BARRER", "POC", "POD", "POS"), [[fuerte(_n(c, 2)), _p(f"{_area(c * p.prioritaria[2])} mn²"), _p(_pct(poc)), _p(_pct(pod(c, False))), _p(_pct(poc * pod(c, False)))] for c in COBERTURAS], (0.2, 0.26, 0.18, 0.18, 0.18)),
-            nota("Mn² que barren entre todas las unidades: anchura de barrido × velocidad × horas. POD de una sola búsqueda en condiciones normales. Al desplegar, GARBÍ pone los de cada unidad.")]
+    return [*partes, _p(f"Valores orientativos, sin unidades asignadas: barrido completo del recuadro del 50 % de {_cuando(d, p)}, de {_area(p.prioritaria[2])} mn².", 8.4, 11.4, spaceBefore=6, spaceAfter=3),
+            _rayada(("COBERTURA", "SUPERFICIE A BARRER", "POC", "POD", "POS"), [[fuerte(_n(c, 2)), _p(f"{_area(c * p.prioritaria[2])} mn²"), _p(_pct(poc)), _p(_pct(pod(c, False))), _p(_pct(poc * pod(c, False)))] for c in COBERTURAS], (0.2, 0.26, 0.18, 0.18, 0.18)),
+            nota("Superficie barrida por el conjunto de unidades: ancho de barrido × velocidad × horas. POD de una única búsqueda en condiciones normales. Con el despliegue se calculan los valores de cada unidad.")]
 
 
 def _trafico(a, color, fuerte, nota):
     from reportlab.platypus import Spacer
-    donde = lambda n: "Zona más probable" if n <= 0.5 else "Zona amplia" if n <= 0.9 else "Rozando la amplia"
+    donde = lambda n: "Zona más probable" if n <= 0.5 else "Zona amplia" if n <= 0.9 else "Límite de la zona amplia"
     h = lambda v: _n(v, 1 if 0 < v < 10 else 0)
-    partes = [_titulo(7, "Barcos con AIS por la zona", "AIS traffic match", color)]
+    partes = [_titulo(7, "Correlación con tráfico AIS", "AIS traffic match", color)]
     if a.inventado:
-        partes += [_ojo(["Estos barcos son inventados, para probar. No existen."], "SIMULACIÓN"), Spacer(1, 5)]
-    texto = f"Suponiendo que llevaba en el agua entre {h(a.ventana[0])} y {h(a.ventana[1])} horas. " + (
-        f"De {a.total} barcos con señal, los que coinciden en sitio y hora, de más a menos." if a.barcos else f"Ninguno de los {a.total} barcos con señal coincide en sitio y hora.")
+        partes += [_ojo(["Buques ficticios, incluidos a efectos de prueba."], "SIMULACIÓN"), Spacer(1, 5)]
+    texto = f"Hipótesis de permanencia en el agua: entre {h(a.ventana[0])} y {h(a.ventana[1])} horas. " + (
+        f"Buques coincidentes en posición y hora, de mayor a menor compatibilidad, sobre {a.total} con señal AIS." if a.barcos else f"Sin coincidencias en posición y hora entre los {a.total} buques con señal AIS.")
     partes += [_p(texto, 8.4, 11.4), Spacer(1, 4)]
     if a.barcos:
-        partes.append(_rayada(("BARCO", "TIPO", "HORA LOCAL", "HACE", "POSICIÓN", "PASÓ POR", "FRENTE AL 1.º"),
-                              [[fuerte(n or f"MMSI {i}"), _p(t or "–"), _p(f"{local(c):%d/%m %H:%M}"), _p(f"{h(k)} h"), _p(texto_posicion(la, lo)), _p(donde(v) + (". Con huecos de señal" if q else "")), _p(_pct(r))]
+        partes.append(_rayada(("BUQUE", "TIPO", "HORA LOCAL", "HACE", "POSICIÓN", "ZONA DE PASO", "RESPECTO AL 1.º"),
+                              [[fuerte(n or f"MMSI {i}"), _p(t or "–"), _p(f"{local(c):%d/%m %H:%M}"), _p(f"{h(k)} h"), _p(texto_posicion(la, lo)), _p(donde(v) + (". Señal discontinua" if q else "")), _p(_pct(r))]
                                for i, n, t, c, k, la, lo, v, r, q in a.barcos], (0.18, 0.12, 0.12, 0.08, 0.19, 0.19, 0.12)))
-    partes.append(nota(" ".join(["Dice a quién preguntar, no quién fue. Muchas embarcaciones pequeñas no llevan AIS y no salen aquí.", *(f"{x}." for x in a.avisos if not a.inventado)])))
+    partes.append(nota(" ".join(["Relación orientativa para la investigación: no atribuye responsabilidad. Las embarcaciones menores sin AIS no figuran.", *(f"{x}." for x in a.avisos if not a.inventado)])))
     return partes
 
 
@@ -323,54 +323,54 @@ def informe_deriva(d, ahora):
     hacia = "–"
     if cerca.prioritaria:
         mn, r = _lejos(d, cerca.prioritaria)
-        hacia = RUMBO["N NE E SE S SO O NO".split()[int((r + 22.5) // 45) % 8]].capitalize() if mn >= 0.5 else "Sin moverse"
+        hacia = RUMBO["N NE E SE S SO O NO".split()[int((r + 22.5) // 45) % 8]].capitalize() if mn >= 0.5 else "Estacionario"
     persona = "ersona" in d.objeto
     ola = lambda v, de: "nulo" if v[1] < 0.05 else f"{round(v[0]) % 360:03d}° · {_n(v[1], de)} kt"
     ancho = (ANCHO - 10) / 2
-    cartas = [("Tiempo en el agua", "LO QUE MÁS AYUDA", "El que estime el forense o el último contacto. Con él se elige una sola fila de la tabla."),
-              ("Hora y posición exactas", "DEL HALLAZGO", "Y si flotaba o estaba varado: si llevaba horas en la roca, el reloj empieza antes."),
-              ("Lo que llevaba", "MODELO, MARCAS, ESTADO", "Chaleco, ropa o equipo: dicen de qué embarcación viene y cómo flotaba."),
-              ("Avisos y restos", "ÚLTIMOS DÍAS", "Desaparecidos, embarcaciones sin noticias, objetos en la costa y trazas AIS.")] if atras else [
-              ("Posición y hora", "LO QUE MÁS AYUDA", "Cada milla y cada minuto de error al principio se arrastra durante todo el cálculo."),
-              ("Qué se busca", "OBJETO Y FLOTACIÓN", "Con o sin chaleco, balsa con o sin ancla: cambia cuánto lo empuja el viento."),
-              ("Unidades", "SIGUIENTE PASO", "Desplegar en GARBÍ reparte la zona y saca el SAR Action de cada unidad."),
-              ("Lo ya buscado", "SI NO APARECE", "Con «Actualizar plan de acción» se descuenta lo buscado y la zona cambia.")]
+    cartas = [("Tiempo de permanencia en el agua", "DATO PRIORITARIO", "Estimación forense o último contacto. Permite seleccionar una única fila de la tabla."),
+              ("Hora y posición exactas", "DEL HALLAZGO", "Estado a flote o varado. Si estaba varado, la deriva terminó antes de la hora del hallazgo."),
+              ("Equipamiento", "MODELO, MARCAS, ESTADO", "Chaleco, ropa y equipo: indicios sobre la embarcación de origen y la flotabilidad."),
+              ("Avisos y restos", "ÚLTIMOS DÍAS", "Personas desaparecidas, embarcaciones sin noticias, objetos en la costa y trazas AIS.")] if atras else [
+              ("Posición y hora", "DATO PRIORITARIO", "El error inicial de posición y hora se propaga a todo el cálculo."),
+              ("Objeto de búsqueda", "TIPO Y FLOTACIÓN", "El uso de chaleco o de ancla flotante modifica el abatimiento por viento."),
+              ("Unidades", "SIGUIENTE PASO", "El despliegue en GARBÍ asigna las zonas y genera el SAR Action de cada unidad."),
+              ("Superficie ya buscada", "BÚSQUEDA SIN RESULTADO", "«Actualizar plan de acción» descuenta la superficie buscada y recalcula la zona.")]
     if w:
-        cartas[:2] = [("Hora y punto de salida", "LO QUE MÁS AYUDA", "Cada hora de margen en la salida y cada milla de costa agrandan la zona."),
-                      ("Último contacto", "LLAMADA, MÓVIL, AVISTAMIENTO", "Una sola posición y hora en el mar vale más que toda la derrota supuesta.")]
+        cartas[:2] = [("Hora y punto de salida", "DATO PRIORITARIO", "La incertidumbre en la hora y en el punto de salida amplía la zona de búsqueda."),
+                      ("Último contacto", "LLAMADA, MÓVIL, AVISTAMIENTO", "Una posición con hora confirmada en la mar prevalece sobre la derrota supuesta.")]
     t = [_tarjeta(*c, color, ancho) for c in cartas]
-    cierre = KeepTogether([_titulo(3, "Qué cerraría el origen" if atras else "Qué lo mejora", "What would narrow it down", color), _par(t[0], t[1], ancho), Spacer(1, 7), _par(t[2], t[3], ancho)])
+    cierre = KeepTogether([_titulo(3, "Datos para acotar el origen" if atras else "Datos para reducir la incertidumbre", "What would narrow it down", color), _par(t[0], t[1], ancho), Spacer(1, 7), _par(t[2], t[3], ancho)])
     partes = [
         _fichas([(f"{local(w.salida[0]):%H:%M}", "Primera salida posible" if w.margen_h else "Hora de salida", f"{local(w.salida[0]):%d/%m}, hora local"),
-                 (f"{local(cerca.instante):%H:%M}", "Hora de esta zona", f"{local(cerca.instante):%d/%m}, hora local"),
+                 (f"{local(cerca.instante):%H:%M}", "Hora de validez", f"{local(cerca.instante):%d/%m}, hora local"),
                  (f"{_area(cerca.amplia[2])} mn²" if cerca.amplia else "–", "Zona del 90 %", "Area with 90 % of the probability"),
                  (_pct(cerca.costa), "En la costa", "Along the shore")]) if w else
         _fichas([(f"{local(d.ultima):%H:%M}", "Hora de partida", f"{local(d.ultima):%d/%m}, hora local"),
-                 (hacia, "De dónde pudo venir" if atras else "Hacia dónde va", f"{'Likely origin' if atras else 'Drifting to'}, {mas}{_h(cerca)}"),
+                 (hacia, "Procedencia probable" if atras else "Dirección de la deriva", f"{'Likely origin' if atras else 'Drifting to'}, {mas}{_h(cerca)}"),
                  (_h(cerca) if not cerca.amplia else f"{_area(cerca.amplia[2])} mn²", f"Zona del 90 %, {mas}{_h(cerca)}", "Area with 90 % of the probability"),
                  (_pct(cerca.costa), f"En la costa, {mas}{_h(cerca)}", "Along the shore")]),
         Spacer(1, 7),
-        _ojo(["Si hubo naufragio, puede haber más personas en el agua o en la costa, y con vida. Este informe mira hacia atrás: no sustituye a una búsqueda.",
-              "Dice de dónde pudo venir. No dice qué pasó, ni a qué hora cayó al agua."] if atras else
-             [*([f"No se sabe dónde se paró{f', y la hora de salida tiene {_n(w.margen_h, 0)} h de margen' if w.margen_h else ''}: por eso la zona es tan grande."] if w else []),
-              "Dice dónde puede estar, no dónde está. Usa la zona entera y no el centro.", *([_por_milla(cerca)] if _por_milla(cerca) else []),
-              "Con datos nuevos de viento y corriente, vuelve a calcular antes de salir."], "ANTES DE NADA"),
+        _ojo(["En caso de naufragio, puede haber otras personas con vida en el agua o en la costa. Este cálculo retrospectivo no sustituye a la búsqueda.",
+              "Indica la posible procedencia. No determina las causas ni la hora de caída al agua."] if atras else
+             [*([f"Punto de parada desconocido{f' y margen de {_n(w.margen_h, 0)} h en la hora de salida' if w.margen_h else ''}: la extensión de la zona responde a esta incertidumbre."] if w else []),
+              "El resultado es un área de probabilidades, no una posición. Debe considerarse la zona completa y no su centro.", *([_por_milla(cerca)] if _por_milla(cerca) else []),
+              "Se recomienda repetir el cálculo con los datos actualizados de viento y corriente antes de la salida."], "CONSIDERACIONES PREVIAS"),
         _titulo(1, "Conclusión", "Conclusion", color),
-        _rayada(("SI LLEVABA A LA DERIVA" if atras else cuando, "POSIBLE ZONA DE ORIGEN" if atras else "DÓNDE PUEDE ESTAR"), [[fuerte(a), _p(b)] for a, b in _conclusion(d)], (0.16, 0.84) if w else (0.22, 0.78)),
-        _titulo(2, "Punto de partida", "Starting point", color),
+        _rayada(("TIEMPO A LA DERIVA" if atras else cuando, "POSIBLE ZONA DE ORIGEN" if atras else "POSICIÓN ESTIMADA"), [[fuerte(a), _p(b)] for a, b in _conclusion(d)], (0.16, 0.84) if w else (0.22, 0.78)),
+        _titulo(2, "Datos de partida", "Starting point", color),
         _datos([("Objeto", d.objeto), ("Salida", w.origen), ("Destino", w.destino),
                 ("Hora de salida", " a ".join(f"{local(t):%d/%m/%Y %H:%M}" for t in dict.fromkeys(w.salida)) + " local"),
                 ("Velocidad", " a ".join(_n(v, 0 if v == int(v) else 1) for v in dict.fromkeys(w.nudos)) + " kt"),
-                ("A la deriva", f"Desde una hora que no se sabe, como tarde el {local(d.ultima):%d/%m %H:%M} local"), *d.fuentes.items()] if w else
+                ("A la deriva", f"Hora de inicio desconocida; límite, el {local(d.ultima):%d/%m %H:%M} local"), *d.fuentes.items()] if w else
                [("Objeto", d.objeto), ("Hallazgo" if atras else "Inicio de la derrota" if d.hasta else "Última posición", texto_posicion(*d.lkp)),
                 *([("Fin de la derrota", texto_posicion(*d.hasta))] if d.hasta else []),
                 ("Hora", f"{local(d.inicio):%d/%m/%Y %H:%M} local ({d.inicio:%H:%M} UTC)" + (f" a {local(d.ultima):%d/%m %H:%M}" if d.hasta else "")),
                 *((k, v) for k, v in d.fuentes.items())], color, parte=0.22),
-        cierre, PageBreak(), _titulo(4, "Dónde pudo estar" if atras else "Dónde estará", "Possible positions", color),
-        _p("Azul: más oscuro, más probable. Curvas blancas: la menor superficie que encierra ese porcentaje. " + ("Naranja: pegado a la costa. " if any(len(p.puntos) for p in d.pasos) else "")
-           + f"Recuadro grueso, el 50 %; fino, el 90 %{' de lo que venía de mar abierto' if atras else ''}. Lo que pisa tierra no cuenta." + (" Punto verde: destino." if w else "")
-           + (" Recuadro naranja: la búsqueda aceptada." if d.busqueda and any(p.horas == d.busqueda.horas for p in _cuatro(d.pasos)) else "")
-           + (" Las demás horas, en la tabla." if len(d.pasos) > 4 else ""), 8.2, 11), Spacer(1, 5)]
+        cierre, PageBreak(), _titulo(4, "Evolución retrospectiva de la zona" if atras else "Evolución prevista de la zona", "Possible positions", color),
+        _p("Azul: mayor intensidad, mayor probabilidad. Curvas blancas: superficie mínima que contiene el porcentaje indicado. " + ("Naranja: posiciones en la costa. " if any(len(p.puntos) for p in d.pasos) else "")
+           + f"Recuadro grueso, el 50 %; fino, el 90 %{' de las posiciones procedentes de mar abierto' if atras else ''}. Se excluye la superficie terrestre." + (" Punto verde: destino." if w else "")
+           + (" Recuadro naranja: búsqueda aceptada." if d.busqueda and any(p.horas == d.busqueda.horas for p in _cuatro(d.pasos)) else "")
+           + (" Horizontes restantes en la tabla." if len(d.pasos) > 4 else ""), 8.2, 11), Spacer(1, 5)]
     mapas = []
     for p in _cuatro(d.pasos):
         cab = _p(("" if w else f"{'Hace ' if atras else '+'}{_h(p)} · ") + f"{local(p.instante):%d/%m, %H:%M} local", 9.5, 12, color[0], "Inter-Bold")
@@ -387,30 +387,30 @@ def informe_deriva(d, ahora):
                       _p(_area(z[2]) if z else "–"), _p(_area(p.amplia[2]) if p.amplia else "–")])
     partes.append(_rayada((cuando, "EN LA COSTA", "CENTRO", "50 %, MN²", "90 %, MN²"), filas, (0.2, 0.17, 0.29, 0.17, 0.17)) if w else _rayada((cuando, "HORA LOCAL", "EN LA COSTA", "CENTRO", "DISTANCIA", "50 %, MN²", "90 %, MN²"), filas, (0.1, 0.14, 0.14, 0.23, 0.17, 0.11, 0.11) if atras else (0.17, 0.12, 0.13, 0.22, 0.14, 0.11, 0.11)))
     if atras:
-        partes.append(nota("El centro y la superficie son solo de lo que venía de mar abierto. En pantalla, las zonas cuentan también lo pegado a la costa."))
+        partes.append(nota("Centro y superficie calculados solo con las posiciones procedentes de mar abierto. En pantalla, las zonas incluyen también las posiciones en la costa."))
     if con:
         partes += [Spacer(1, 7), _rayada(("RECUADRO DEL 50 %", "VÉRTICES"), [[fuerte(_cuando(d, p)), _p(" · ".join(texto_posicion(*v) for v in p.prioritaria[3]))] for p in ([p for p in con if p.horas <= 48] if len(con) > 3 and not w else []) or con[:4]], (0.2, 0.8))]
     if not atras:
         partes.append(KeepTogether(_probabilidades(d, color, fuerte, nota)))
     partes += [KeepTogether([_titulo(6 if atras else 7, "Viento y corriente", "Wind and current", color),
                              _rayada((cuando, "VIENTO, DESDE", "CORRIENTE, HACIA"), [[fuerte(_cuando(d, p)), _p(ola(p.viento, 0)), _p(ola(p.corriente, 1))] for p in d.pasos], (0.2, 0.4, 0.4)),
-                             nota("En el centro de la zona, a esa hora.")])]
+                             nota("Valores en el centro de la zona a la hora indicada.")])]
     if d.busqueda:
         partes.append(KeepTogether(_aceptada(d.busqueda, color, fuerte, nota)))
     if d.ais:
         partes.append(KeepTogether(_trafico(d.ais, color, fuerte, nota)))
     cuantas, medido = MEDIDO[atras]
-    fiarse = [_titulo((7 if atras else 8) + bool(d.busqueda or d.ais), "Cuánto fiarse", "Reliability", color),
-                             _p(f"Medido con {cuantas} derivas reales de boyas en aguas de Baleares, con tres corrientes combinadas. La zona acierta; el centro, no tanto.", 8.4, 11.4), Spacer(1, 4),
-                             _rayada(("HACE" if atras else "A LA DERIVA" if w else cuando, "FALLO DEL CENTRO", "SUPONIENDO QUE NO SE MUEVE", "ZONA DEL 90 %: ACIERTOS"),
+    fiarse = [_titulo((7 if atras else 8) + bool(d.busqueda or d.ais), "Fiabilidad del cálculo", "Reliability", color),
+                             _p(f"Contraste con {cuantas} derivas reales de boyas en aguas de Baleares, con tres corrientes combinadas. La zona presenta mayor fiabilidad que su centro.", 8.4, 11.4), Spacer(1, 4),
+                             _rayada(("HACE" if atras else "A LA DERIVA" if w else cuando, "ERROR DEL CENTRO", "ERROR SIN DERIVA", "ACIERTO, ZONA DEL 90 %"),
                                      [[fuerte(f"{mas}{h} h"), _p(f"{_n(a)} mn"), _p(f"{_n(b)} mn"), _p(f"{c} %")] for h, (a, b, c) in medido.items()], (0.16, 0.24, 0.32, 0.28)),
-                             nota("Fallo mediano. Una boya no deriva como una persona ni como un barco; con una sola corriente, o muy cerca de la costa, se falla más. "
-                                  "No está validado con casos reales." + (" Aquí puede llevar más tiempo a la deriva que lo medido, y la ruta es supuesta: fíate menos." if w else ""))]
+                             nota("Error mediano. El comportamiento de una boya difiere del de una persona o una embarcación. El error aumenta con una sola fuente de corriente y en las proximidades de la costa. "
+                                  "Sin validar con casos reales." + (" En este caso, el tiempo a la deriva puede superar el contrastado y la derrota es supuesta: la fiabilidad es menor." if w else ""))]
     avisos = [Spacer(1, 7), _ojo(list(d.avisos), "AVISOS DEL CÁLCULO")] if d.avisos else []
     # Con la búsqueda aceptada no caben los dos en la misma hoja: que no queden los avisos solos en la siguiente.
     partes += [KeepTogether([*fiarse, *avisos])] if d.busqueda or d.ais else [KeepTogether(fiarse), *([KeepTogether(avisos)] if avisos else [])]
     hoja = {"color": color, "tipo": None, "serie": "BACKTRACK" if atras else "FORWARD", "antetitulo": "Cálculo hacia atrás" if atras else "Cálculo hacia delante",
-            "titulo": ("Posible zona de naufragio" if persona else "Posible zona de origen") if atras else "Dónde puede estar",
+            "titulo": ("Posible zona de naufragio" if persona else "Posible zona de origen") if atras else "Área de probabilidades",
             "ingles": "Backtrack report · possible origin" if atras else "Forward drift report · possible positions",
             "lema": f"{d.objeto[:60]} · " + (f"de {w.origen} a {w.destino}"[:90] if w else f"{local(d.ultima):%d/%m/%Y}, {local(d.ultima):%H:%M} local"), "partes": partes}
     return _componer([hoja], d, base, ahora, f"{'Backtrack' if atras else 'Forward'} · {d.nombre}")

@@ -15,6 +15,7 @@ from .sol import orto_ocaso, sol
 from .tamano import optima
 from .unidades import _tierra, distancia, horizonte_mn, llegadas
 
+DE_NOCHE = "Parte de la búsqueda en horario nocturno"          # la pantalla lo busca en los avisos
 UTIL = 0.85              # el resto se va en giros y en investigar avistamientos
 HORAS_EN_ZONA = 4        # por defecto; editable
 OLA_DUDA_M = 0.12        # error mediano del modelo frente a las boyas: ver validacion/README.md
@@ -134,7 +135,7 @@ def _mirar_cielo(b):
     b.avisos += c.avisos
     if c.mn < 3:
         contada = b.barrido_de not in ("a mano",) and "sin contar" not in b.barrido_de
-        b.avisos.append(f"Visibilidad de {_mn(c.mn)} mn: " + ("el barrido ya la tiene en cuenta" if contada else "el barrido no la tiene en cuenta, bájalo a mano"))
+        b.avisos.append(f"Visibilidad de {_mn(c.mn)} mn: " + ("incluida en el ancho de barrido" if contada else "no incluida en el ancho de barrido, reducir manualmente"))
     if u.aerea and c.techo_ft and c.techo_ft * 0.3048 < u.altura_m:
         b.avisos.append(f"Techo de nubes a {c.techo_ft:.0f} ft ({c.techo_de}), por debajo de los {u.altura_m / 0.3048:.0f} ft de búsqueda")
 
@@ -217,7 +218,7 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
             b.aviso = f"no le queda autonomía para buscar: {b.transito_h + vuelta_h:.1f} h de ida y vuelta".replace(".", ",")
             continue
         if (e.horas or e.hasta) and horas < pedido:
-            b.avisos.append(f"Solo puede estar {horas:.1f} h en zona por autonomía".replace(".", ","))
+            b.avisos.append(f"Permanencia en zona limitada a {horas:.1f} h por autonomía".replace(".", ","))
         # Centrada en la hora del horizonte, que es cuando la zona vale; nunca antes de poder llegar.
         b.entrada = e.entrada or (b.llegada if b.en_curso else max(b.llegada, e.no_antes or instante - timedelta(hours=horas / 2)))
         if b.entrada < b.llegada:
@@ -237,8 +238,8 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         b.ola_m = ola(b.entrada, fin) if ola else None
         fw = factor_meteo(viento_kt, pequeno, b.ola_m)
         if b.ola_m is not None and (peor := factor_meteo(viento_kt, pequeno, b.ola_m + OLA_DUDA_M)) < fw:
-            b.avisos.append(f"Ola cerca del límite del manual: si en la zona pasa de {_techo(b.ola_m)} m, "
-                            f"el barrido baja del {fw:.0%} al {peor:.0%}".replace(".", ",").replace("%", " %"))
+            b.avisos.append(f"Ola cerca del límite del manual: si en la zona supera {_techo(b.ola_m)} m, "
+                            f"el ancho de barrido se reduce del {fw:.0%} al {peor:.0%}".replace(".", ",").replace("%", " %"))
         b.factores = fw, fatiga, fv
         b.barrido_mn = wu * fw * fatiga * fv
         b.salida, b.fin = b.entrada - timedelta(hours=b.transito_h), fin
@@ -246,7 +247,7 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         b.esfuerzo_mn2 = u.busqueda_kt * UTIL * horas * b.barrido_mn
         desfase = abs((b.entrada + (b.fin - b.entrada) / 2 - instante).total_seconds()) / 3600
         if desfase > 3:
-            b.avisos.append(f"Busca a {desfase:.0f} h de la hora de esta zona: usar el horizonte más próximo")
+            b.avisos.append(f"Búsqueda a {desfase:.0f} h de la hora de validez de la zona: utilizar el horizonte más próximo")
 
     activas = [b for b in busquedas if not b.aviso]
     ideales = {id(b): b.factores[0] == 1 and fatiga == 1 if ideal is None else ideal for b in activas}
@@ -284,13 +285,13 @@ def _rematar(b, relieve, ideal):
     malos = [sum(_deslumbra(h, az, e) for _, h, az in b.sol) for e in ejes]
     eje = ejes[1] if malos[1] < malos[0] else ejes[0]
     if min(malos):
-        b.avisos.append("Sol bajo de cara en parte de los tramos: turnar vigías o cambiar la hora")
+        b.avisos.append("Sol bajo de frente en parte de los tramos: relevar vigías o modificar la hora")
     elif malos[0]:
-        b.avisos.append("Tramos girados para no llevar el sol de cara")
+        b.avisos.append("Tramos reorientados para evitar el sol de frente")
     orto, ocaso = orto_ocaso(medio, z.lat, z.lon)
     if any(h < -0.833 for _, h, _ in b.sol):
         luz = f" (orto {orto:%H:%M}, ocaso {ocaso:%H:%M} UTC)" if orto and ocaso else ""
-        b.avisos.append(f"Parte de la búsqueda es de noche{luz}: el ancho de barrido visual es solo para luz de día")
+        b.avisos.append(f"{DE_NOCHE}{luz}: el ancho de barrido visual solo es válido con luz diurna")
     b.puntos, b.separacion_mn, b.primer_giro = _tramos(z, b.barrido_mn / b.cobertura, eje, b.ruta[-2])
     b.ruta = [*b.ruta[:-1], b.puntos[0]]
     b.pod = pod(b.cobertura, ideal)
@@ -298,8 +299,8 @@ def _rematar(b, relieve, ideal):
     if b.cobertura < 0.5:
         b.avisos.append("Cobertura inferior a 0,5: el manual recomienda reducir la zona")
     if b.separacion_mn < (0.1 if b.unidad.aerea else 0.05):
-        b.avisos.append(f"Tramos cada {b.separacion_mn:.3f} mn: difícil de seguir, valorar menos cobertura".replace(".", ",", 1))
+        b.avisos.append(f"Tramos cada {b.separacion_mn:.3f} mn: navegación de difícil ejecución, valorar una cobertura menor".replace(".", ",", 1))
     if not b.unidad.aerea and _tierra(*np.array(b.puntos).T).any():
-        b.avisos.append("Algún tramo pisa tierra: ajustar a mano")
+        b.avisos.append("Algún tramo atraviesa tierra: ajustar manualmente")
     if horizonte_mn(b.unidad.altura_m) < b.barrido_mn / 2:
-        b.avisos.append("El ancho de barrido supera el horizonte de esa altura: revisarlo")
+        b.avisos.append("El ancho de barrido supera el horizonte a esa altura: revisar")

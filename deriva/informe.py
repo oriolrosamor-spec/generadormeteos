@@ -319,7 +319,7 @@ def _croquis(papel, s):
     d.add(Line(ANCHO - 16, alto - 34, ANCHO - 16, alto - 16, strokeColor=papel.tinta, strokeWidth=1.2))
     d.add(String(ANCHO - 16, alto - 12, "N", fontName="Helvetica-Bold", fontSize=8, fillColor=papel.tinta, textAnchor="middle"))
     papel.partes.append(d)
-    papel.texto("Traza pedida, no la navegada: todavía no se contrasta con el AIS.", papel.pequeno)
+    papel.texto("Traza ordenada, sin contrastar con el AIS.", papel.pequeno)
 
 
 def informe_unidad(s, ahora):
@@ -328,16 +328,16 @@ def informe_unidad(s, ahora):
     if s.hallazgo:
         papel.ojo("Con hallazgo: ver observaciones.")
     if not h:
-        papel.ojo("Faltan datos reales (entrada, salida de zona o parte hecha): no se puede calcular lo buscado.")
+        papel.ojo("Faltan datos reales (entrada, salida de zona o parte hecha): no es posible calcular la superficie buscada.")
     else:
         papel.cifras([("en zona", _horas(h["horas"])), ("de su zona", f"{_n(s.hecho * 100, 0)} %"), ("área buscada, mn²", _n(h["area"])), ("POD", _pct(h["pod"])), ("POS", _pct(h["pos"]))])
-    papel.texto("Previsto y hecho", papel.h2)
+    papel.texto("Previsto y realizado", papel.h2)
     par = lambda t: "–" if t is None else f"{_h(t, True)} ({t:%H:%M} UTC)"
     horas = (s.plan[2] - s.plan[1]) / HORA
     esfuerzo = s.busqueda_kt * UTIL * horas * s.barrido_mn
     hecho = lambda k, d=1: _n(h[k], d) if h else "–"
-    papel.tabla(["", "Previsto", "Hecho"], [
-        *[[n, par(s.plan[i]), par(s.real[i])] for i, n in enumerate(("Deja la zona anterior" if s.viene else "Sale de base", "Entra en zona", "Deja la zona", "Pasa a otra zona" if s.sigue else "En base"))],
+    papel.tabla(["", "Previsto", "Realizado"], [
+        *[[n, par(s.plan[i]), par(s.real[i])] for i, n in enumerate(("Salida de la zona anterior" if s.viene else "Salida de base", "Entrada en zona", "Salida de zona", "Cambio de zona" if s.sigue else "Llegada a base"))],
         ["Tiempo en zona", _horas(horas), _horas(h["horas"]) if h else "–"],
         ["Área, mn²", _n(s.area_mn2), hecho("area")],
         ["Millas de búsqueda", _n(s.busqueda_kt * UTIL * horas, 0), hecho("millas", 0)],
@@ -346,7 +346,7 @@ def informe_unidad(s, ahora):
         ["POD", _pct(s.pod), _pct(h["pod"]) if h else "–"],
         ["POS", _pct(s.poc * s.pod), _pct(h["pos"]) if h else "–"]], (34, 33, 33))
     papel.texto(f"Búsqueda a {_n(s.busqueda_kt, 0)} kt, ancho de barrido {_n(s.barrido_mn, 2)} mn y 85 % del tiempo en zona aprovechado. "
-                "Lo hecho se calcula con las horas y la parte de zona confirmadas, repartiendo la POC por igual en su zona.", papel.pequeno)
+                "Los valores realizados se calculan con las horas y el porcentaje de zona confirmados, con distribución uniforme de la POC en la zona.", papel.pequeno)
     papel.texto("Zona", papel.h2)
     _croquis(papel, s)
     if s.notas:
@@ -366,33 +366,33 @@ def informe_ventana(salidas, v, ahora):
     t, hasta = r["total"], min(ahora, v.fin)
     if r["hallazgos"]:
         papel.ojo(f"Con hallazgo: {', '.join(r['hallazgos'])}.")
-    papel.cifras([("salidas", str(t["salidas"])), ("fuera de base, sumando unidades", _horas(t["fuera_h"])), ("en zona, sumando unidades", _horas(t["zona_h"])),
+    papel.cifras([("salidas", str(t["salidas"])), ("fuera de base, total de unidades", _horas(t["fuera_h"])), ("en zona, total de unidades", _horas(t["zona_h"])),
                   ("millas de búsqueda", _n(t["millas"], 0)), ("área buscada, mn²", _n(t["area"]))])
     if r["faltan"]:
-        papel.ojo(f"Sin sumar en área, millas ni esfuerzo, por seguir buscando o faltar datos: {', '.join(r['faltan'])}.")
+        papel.ojo(f"No computadas en área, millas ni esfuerzo, por búsqueda en curso o falta de datos: {', '.join(r['faltan'])}.")
     if r["filas"]:
         papel.texto("Cronología", papel.h2)
         _cronologia(papel, r["filas"], v, hasta)
         papel.texto("Unidades", papel.h2)
-        papel.tabla(["Unidad", "Caso", "Sale", "Base", "En zona", "Área mn²", "Millas", "Z mn²", "Estado al cierre"],
+        papel.tabla(["Unidad", "Caso", "Salida", "Base", "En zona", "Área mn²", "Millas", "Z mn²", "Estado al cierre"],
                     [[f["salida"].unidad, f["salida"].caso, _h(f["salida"].real[0]), _h(f["salida"].real[3]) if f["estado"] != "en la mar" else "–", _horas(f["zona_h"]),
                       _n(f["area"]), _n(f["millas"], 0), _n(f["esfuerzo"]), f["estado"]] for f in r["filas"]],
                     (20, 16, 8, 8, 10, 9, 8, 8, 13), range(4, 8))
         papel.texto("Búsquedas", papel.h2)
-        papel.tabla(["Caso", "Zona", "POC prevista", "POS prevista", "POS hecha"],
+        papel.tabla(["Caso", "Zona", "POC prevista", "POS prevista", "POS realizada"],
                     [[c, z, _pct(p), _pct(q), _pct(h)] for c, z, p, q, h in por_despliegue(r["filas"])], (28, 30, 14, 14, 14), (2, 3, 4))
-        papel.texto("La POS es de la búsqueda entera de las unidades listadas, aunque cruce un relevo. Entre búsquedas distintas no se suma: la zona ha derivado y puede repetirse.", papel.pequeno)
+        papel.texto("La POS corresponde a la búsqueda completa de las unidades indicadas, incluso si abarca un relevo. No es acumulable entre búsquedas distintas, por la deriva y el posible solape de zonas.", papel.pequeno)
     else:
         papel.texto("Sin salidas confirmadas en esta ventana.")
     if r["previstas"]:
-        papel.texto("Previstas y sin confirmar", papel.h2)
+        papel.texto("Salidas previstas sin confirmar", papel.h2)
         papel.tabla(["Unidad", "Caso", "Salida prevista", "Regreso previsto"],
                     [[s.unidad, s.caso, _h(s.plan[0], True), _h(s.plan[3], True)] for s in r["previstas"]], (34, 30, 18, 18))
-        papel.texto("No cuentan en los totales.", papel.pequeno)
+        papel.texto("No computan en los totales.", papel.pequeno)
     notas = [f["salida"] for f in r["filas"] if f["salida"].notas]
     if notas:
         papel.texto("Observaciones", papel.h2)
         for s in notas:
             papel.texto(f"{s.unidad}: {s.notas}")
-    papel.texto("Horas y parte hecha, anotadas a mano. Millas y esfuerzo, estimados con la velocidad de búsqueda y el 85 % del tiempo en zona, sin contrastar con el AIS.", papel.pequeno)
+    papel.texto("Horas y porcentaje realizado, según registro manual. Millas y esfuerzo estimados con la velocidad de búsqueda y el 85 % del tiempo en zona, sin contrastar con el AIS.", papel.pequeno)
     return papel.bytes()

@@ -85,7 +85,7 @@ class Teoria(unittest.TestCase):
         self.assertEqual([(x.ola_m, x.factores[0]) for x in (a, b)], [(0.95, 1), (2.0, 0.25)])
         self.assertAlmostEqual(a.pod, pod(a.cobertura))                 # condiciones ideales
         self.assertAlmostEqual(b.pod, pod(b.cobertura, ideal=False))    # normales
-        self.assertTrue(any("si en la zona pasa de 1 m" in x and "del 100 % al 50 %" in x for x in a.avisos), a.avisos)
+        self.assertTrue(any("si en la zona supera 1 m" in x and "del 100 % al 50 %" in x for x in a.avisos), a.avisos)
         self.assertFalse(any("límite del manual" in x for x in b.avisos))
 
     def test_barrido_de_los_ejemplos_del_manual(self):
@@ -137,10 +137,10 @@ class Desplegar(unittest.TestCase):
 
     def test_avisa_de_la_noche_y_del_sol(self):
         b, = desplegar([Encargo(LIBERTAS)], ZONA, datetime(2026, 12, 31, 20), AVISO)
-        self.assertTrue(any("noche" in a for a in b.avisos))
+        self.assertTrue(any("nocturno" in a for a in b.avisos))
         # A primera hora del solsticio de invierno el sol sale por los 120°, el eje de la zona.
         b, = desplegar([Encargo(LIBERTAS, horas=1, barrido_mn=1)], ZONA, datetime(2026, 12, 31, 8), datetime(2026, 12, 31, 3))
-        self.assertTrue(any("sol de cara" in a.lower() for a in b.avisos), b.avisos)
+        self.assertTrue(any("sol bajo de frente" in a.lower() or "evitar el sol de frente" in a.lower() for a in b.avisos), b.avisos)
 
     def test_primer_giro(self):
         z = Zona(39, 2, 8, 4, 90)

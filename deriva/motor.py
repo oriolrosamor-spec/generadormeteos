@@ -101,7 +101,7 @@ class Resultado:
             return c.travesia.texto() + arrastre
         horas = (c.t1 - c.t0).total_seconds() / 3600
         nudos = f" a {distancia([(c.lat, c.lon), (c.lat_hasta, c.lon_hasta)]) / horas:.1f} kt".replace(".", ",") if horas else ""
-        return f"Derrota{nudos}, velocidad constante. No se supone dónde se paró: cualquier punto vale igual, y desde ahí deriva"
+        return f"Derrota{nudos}, velocidad constante. Punto de parada desconocido: igual probabilidad en toda la derrota, con deriva desde ese punto"
 
     def texto(self):
         a = self.caso.ajustes
@@ -230,7 +230,7 @@ def calcular(caso, pasadas=()):
         for nombre, campo in (("viento", caso.viento), ("corriente", caso.corriente)):
             if hasattr(campo, "dentro") and not np.all(campo.dentro(lat, lon)):
                 avisos.append(f"Parte de la deriva sale de la zona con datos de {nombre}: "
-                              "ahí se ha usado el valor del borde")
+                              "se ha aplicado el valor del límite")
     if "iamsar" in a.metodos and not caso.es_derrota:
         manual = iamsar.calcular(caso)
         for h in horizontes:
@@ -247,30 +247,30 @@ def calcular(caso, pasadas=()):
         h.corriente = rumbo(u, v) if u or v else 0.0, float(np.hypot(u, v))
     if a.hacia_atras and nubes:
         if (h := max(horizontes, key=lambda h: h.varadas)).varadas > 0.05:
-            avisos.append(f"Hace {h.horas:g} h, el {h.varadas:.0%} estaba pegado a la costa: pudo salir de ahí mismo, y no de mar abierto")
-        avisos.append("Hacia atrás, usa la zona y no el centro: con boyas reales el centro falla unas 5 mn a 24 h y 9 mn a 48 h; "
-                      "la zona amplia acierta 9 de cada 10 hasta 5 días, pero cada vez es más grande")
+            avisos.append(f"Hace {h.horas:g} h, el {h.varadas:.0%} se encontraba en la costa: origen costero posible, no solo de mar abierto")
+        avisos.append("En el cálculo retrospectivo debe considerarse la zona y no su centro: error del centro con boyas reales, unas 5 mn a 24 h y 9 mn a 48 h; "
+                      "acierto de la zona amplia, 9 de cada 10 casos hasta 5 días, con superficie creciente")
     elif horizontes[-1].varadas > 0.05:
         avisos.append(f"A las {horizontes[-1].horas:g} h, el {horizontes[-1].varadas:.0%} de las partículas está en la costa: "
                       "incluir búsqueda por tierra")
         if any(h.iamsar for h in horizontes):
-            avisos.append("El método IAMSAR no tiene en cuenta la costa: aquí manda la zona Monte Carlo")
+            avisos.append("El método IAMSAR no considera la costa: prevalece la zona Monte Carlo")
     flojos = [h.horas for h in horizontes for r in h.iamsar.values()
               if r["zona"].poc is not None and r["zona"].poc < 0.5]
     if flojos:
         avisos.append(f"El área IAMSAR contiene menos del 50 % de las partículas (desde {min(flojos):g} h): "
-                      "con estos datos se queda pequeña; subir el error de deriva o usar la zona Monte Carlo")
+                      "superficie insuficiente con estos datos; aumentar el error de deriva o utilizar la zona Monte Carlo")
     return Resultado(caso, horizontes, avisos, [(m[0], r) for m, r in zip(nacer, cresta([m[1:] for m in nacer]))] if nacer else [], pista, nube[0] if nube else None)
 
 
 def _avisos(caso):
     a, avisos = caso.ajustes, []
     series = {"viento": caso.viento, "corriente": caso.corriente}
-    avisos += [f"Sin datos de {n}: se ha calculado como si no hubiera" for n, s in series.items() if s is None]
+    avisos += [f"Sin datos de {n}: cálculo realizado con valor nulo" for n, s in series.items() if s is None]
     fijas = [n for n, s in series.items() if s and s.es_constante]
     if fijas and a.horizontes_h[-1] > 12:
         avisos.append(f"Un solo dato de {' y de '.join(fijas)} para {a.horizontes_h[-1]:g} h: "
-                      "no fiarse de los horizontes largos")
+                      "fiabilidad reducida en los horizontes largos")
     if caso.es_derrota and "iamsar" in a.metodos:
         avisos.append("El método IAMSAR no se aplica a una derrota: solo Monte Carlo")
         if "montecarlo" not in a.metodos:
@@ -278,5 +278,5 @@ def _avisos(caso):
     if "montecarlo" in a.metodos and a.costa:
         from opendrift.readers.reader_global_landmask import get_mask
         if not caso.travesia and get_mask().contains(caso.lon, caso.lat):
-            avisos.append("La última posición cae en tierra según la línea de costa del modelo: revisar coordenadas")
+            avisos.append("La última posición se sitúa en tierra según la línea de costa del modelo: revisar coordenadas")
     return avisos

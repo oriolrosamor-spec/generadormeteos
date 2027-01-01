@@ -97,7 +97,7 @@ class EnCurso(unittest.TestCase):
     def test_la_autonomia_cuenta_la_vuelta(self):
         b = self.uno(posicion=(38.5, 5.4), listo=T0, restan_h=2, hasta=T0 + 9 * H)
         self.assertLessEqual(b.regreso, T0 + 2 * H + timedelta(seconds=1))
-        self.assertIn("Solo puede estar", b.avisos[0])
+        self.assertIn("Permanencia en zona limitada", b.avisos[0])
         self.assertIn("autonomía", self.uno(posicion=(38.5, 5.4), listo=T0, restan_h=1, hasta=T0 + 9 * H).aviso)
 
     def test_si_ya_no_le_queda_tiempo_lo_dice(self):

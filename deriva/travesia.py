@@ -181,8 +181,8 @@ class Travesia:
         rango = lambda a, b, u: f"{a:.3g} {u}" if a == b else f"{a:.3g} a {b:.3g} {u}"
         a, b = self.llegada
         return (f"Travesía {f'hacia {len(self.destino)} destinos posibles, a partes iguales, ' if len(self.destino) > 1 else ''}de {rango(*(round(m) for m in self._millas), 'mn')} a {rango(*self.nudos, 'kt')}".replace(".", ",")
-                + f". Habría llegado {f'entre el {a:%d/%m %H:%M} y el {b:%d/%m %H:%M}' if a != b else f'el {a:%d/%m %H:%M}'} UTC"
-                + f". No se supone dónde se paró: cualquier milla navegada antes del {self.fin:%d/%m %H:%M} UTC vale igual, y desde ahí deriva"
-                + {"rumbo": ". Va a rumbo fijo: la corriente y el viento la empujan también navegando", "gps": ". Con GPS se ciñe a su ruta",
-                   "incierto": ". Cómo navegaba no se sabe; se supone, a partes iguales: a rumbo sin corregir, corrigiendo cada varias horas, o a rumbo hasta ver un faro"}[self.gobierno]
+                + f". Llegada estimada: {f'entre el {a:%d/%m %H:%M} y el {b:%d/%m %H:%M}' if a != b else f'el {a:%d/%m %H:%M}'} UTC"
+                + f". Punto de parada desconocido: igual probabilidad en toda la derrota navegada antes del {self.fin:%d/%m %H:%M} UTC, con deriva desde ese punto"
+                + {"rumbo": ". Gobierno a rumbo fijo, con abatimiento y deriva durante la navegación", "gps": ". Gobierno con GPS, ceñido a la ruta",
+                   "incierto": ". Modo de gobierno desconocido; hipótesis a partes iguales: rumbo sin corrección, corrección cada varias horas o rumbo hasta avistar un faro"}[self.gobierno]
                 + (f". Desvío de la ruta, {self.desvio * 100:.0f} % de lo navegado" if self.desvio else ""))

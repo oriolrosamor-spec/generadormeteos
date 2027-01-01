@@ -151,7 +151,7 @@ def _sin_margen(filas, anchos):
 def _titulo(numero, texto, ingles, color, ancho=ANCHO):
     from reportlab.lib.colors import HexColor
     from reportlab.platypus import Spacer
-    t = _tabla([["", _p(numero, 12, 14, MELOCOTON, "Inter-Bold"), _p(texto, 10, 14, "#ffffff", "Inter-Bold")]], [5, 22, ancho - 27],
+    t = _tabla([["", _p(numero, 12 if numero < 10 else 9.5, 14, MELOCOTON, "Inter-Bold"), _p(texto, 10, 14, "#ffffff", "Inter-Bold")]], [5, 22, ancho - 27],
                [("BACKGROUND", (0, 0), (0, 0), HexColor(NARANJA)), ("BACKGROUND", (1, 0), (-1, 0), HexColor(color[0])), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")])
     return _sin_margen([[[Spacer(1, 6), t, _p(ingles, 7.2, 10, GRIS, "Inter-Italic"), Spacer(1, 2)]]], [ancho])
 
@@ -181,7 +181,7 @@ def _fichas(cuatro):
     return _tabla([fila], anchos, estilo)
 
 
-def _ojo(lineas, titulo="OJO"):
+def _ojo(lineas, titulo="AVISOS"):
     from reportlab.lib.colors import HexColor
     return _tabla([["", [_p(titulo, 8.4, 12, "#b4470b", "Inter-Bold"), *[_p("›  " + x, 8.2, 11, leftIndent=9, firstLineIndent=-9) for x in lineas]]]], [4, ANCHO - 4],
                   [("BACKGROUND", (0, 0), (0, 0), HexColor(NARANJA)), ("BACKGROUND", (1, 0), (1, 0), HexColor("#f1f3f9"))])
@@ -536,13 +536,13 @@ def datos_frio(f):
     if f.aire_c is not None and f.viento_kt is not None:
         s = frio_.sensacion(f.aire_c, f.viento_kt)
         filas += [("Aire y viento", f"{_n(f.aire_c)} °C y {_n(f.viento_kt, 0)} kt"),
-                  ("Sensación térmica", f"{_n(s, 0)} °C" if s is not None else "Solo se calcula con 10 °C o menos y algo de viento")]
+                  ("Sensación térmica", f"{_n(s, 0)} °C" if s is not None else "No aplicable: requiere 10 °C o menos y viento")]
         if c := frio_.casilla(f.aire_c, f.viento_kt):
-            filas.append(("Frío por viento", f"{frio_.PELIGROS[c[2]]}, para alguien seco y abrigado"))
+            filas.append(("Frío por viento", f"{frio_.PELIGROS[c[2]]}, para una persona seca y abrigada"))
     return filas
 
 
-NO_ES_BUSQUEDA = "El límite es un tope: muchas personas aguantan menos y algunas más. No es un tiempo de búsqueda recomendado ni motivo por sí solo para dejar de buscar (IAMSAR II, 3.8.8)."
+NO_ES_BUSQUEDA = "El límite es orientativo: la supervivencia individual puede ser menor y, en algunos casos, mayor. No es un tiempo de búsqueda recomendado ni motivo por sí solo para dejar de buscar (IAMSAR II, 3.8.8)."
 
 
 def supervivencia(numero, f):
@@ -555,11 +555,11 @@ def supervivencia(numero, f):
     partes.append(_par(_curva(media, 168, f), datos_, media) if frio_.curva() else datos_)
     partes += [Spacer(1, 5), _p(NO_ES_BUSQUEDA, 8.2, 11, "#b4470b", "Inter-Bold")]
     if hay_tabla:
-        partes += [Spacer(1, 7), _p("Frío por viento: peligro de congelación de la piel al aire. Recuadrado en naranja, el caso.", 8.2, 11, NAVY[0], "Inter-Bold"), Spacer(1, 3), _tabla_frio(ANCHO, f)]
+        partes += [Spacer(1, 7), _p("Frío por viento: riesgo de congelación de la piel expuesta. Recuadro naranja: condiciones del caso.", 8.2, 11, NAVY[0], "Inter-Bold"), Spacer(1, 3), _tabla_frio(ANCHO, f)]
         if f.aire_c > 10:
-            partes.append(_p("El aire del caso es más templado que la tabla: va en su primera columna.", 7, 9.5, GRIS, "Inter-Italic", spaceBefore=2))
+            partes.append(_p("Temperatura del aire superior al rango de la tabla: se representa en la primera columna.", 7, 9.5, GRIS, "Inter-Italic", spaceBefore=2))
     if frio_.curva():
-        partes.append(_p("Dibujado por GARBÍ con los valores del IAMSAR II (ed. 2025), figuras N-13 y N-14.", 7, 9.5, GRIS, "Inter-Italic", spaceBefore=2))
+        partes.append(_p("Elaborado por GARBÍ con los valores del IAMSAR II (ed. 2025), figuras N-13 y N-14.", 7, 9.5, GRIS, "Inter-Italic", spaceBefore=2))
     return [KeepTogether(partes)]
 
 
@@ -611,7 +611,7 @@ def _version(caso, cambios):
     if caso.version < 2:
         return []
     from reportlab.platypus import Spacer
-    return [Spacer(1, 7), _ojo(cambios or ("Sin cambios para esta unidad",), f"VERSIÓN {caso.version}, DE LAS {_hl(caso.actualizado)}. SUSTITUYE A LA {caso.version - 1}. QUÉ CAMBIA:")]
+    return [Spacer(1, 7), _ojo(cambios or ("Sin cambios para esta unidad",), f"VERSIÓN {caso.version}, DE LAS {_hl(caso.actualizado)}. SUSTITUYE A LA {caso.version - 1}. MODIFICACIONES:")]
 
 
 def _general(caso, unidades):
@@ -622,24 +622,24 @@ def _general(caso, unidades):
     donde = _donde(caso)
     inicio = ("Inicio de la derrota", "Start of track") if caso.hasta else ("Última posición", "Last known position")
     partes = [_fichas([(f"{local(caso.inicio):%H:%M}", *inicio), (f"{local(caso.aviso):%H:%M}", "Movilización", "Alert"),
-                       (f"{local(min(u.horas[1] for u in unidades)):%H:%M}", "Primera en zona", "First on scene"), (_pct(caso.pos), "POS prevista", "Planned POS")]), *_version(caso, caso.cambios),
+                       (f"{local(min(u.horas[1] for u in unidades)):%H:%M}", "Primera unidad en zona", "First on scene"), (_pct(caso.pos), "POS prevista", "Planned POS")]), *_version(caso, caso.cambios),
               _titulo(1, "Situación", "Situation", NAVY),
               _datos([("Objeto de búsqueda", caso.objeto), ("Descripción", f("descripcion")), *donde,
                       ("Sol en la zona", _sol(caso)), ("Mar y visibilidad", f("mar"))], NAVY, parte=0.26),
-              _titulo(2, "Zona y reparto", "Search area and allocation", NAVY)]
+              _titulo(2, "Zona y asignación", "Search area and allocation", NAVY)]
     derecha = [_datos([("Zona", z["nombre"]), ("Válida a las", _hl(caso.instante)), ("Centro", texto_posicion(*np.mean(z["vertices"], axis=0).tolist())),
                        ("Tamaño", f"{_n(z['largo'])} × {_n(z['ancho'])} mn"), ("Eje", _grados(z["eje"] % 180)), ("Superficie", f"{_n(z['area'])} mn²"),
                        ("POC cubierta", _pct(caso.poc)), ("POS prevista", _pct(caso.pos))], NAVY, ANCHO - 300, 0.42)]
     partes += [_par(_mapa(290, 178, caso, unidades), derecha, 290),
                _titulo(3, "Unidades y horarios", "Units and timings", NAVY)]
-    cab = [_p(x, 6.8, None, "#ffffff", "Inter-Bold") for x in ("N.º", "UNIDAD", "ANTELACIÓN", "SALE", "ENTRA", "DEJA ZONA", "BASE", "POD", "POS")]
+    cab = [_p(x, 6.8, None, "#ffffff", "Inter-Bold") for x in ("N.º", "UNIDAD", "ANTELACIÓN", "SALIDA", "ENTRADA", "FIN ZONA", "BASE", "POD", "POS")]
     filas = [[_p(i + 1, 9, None, "#ffffff", "Inter-Bold"), _p(u.nombre, 8.4, None, TIPO[u.tipo][0][0], "Inter-Bold"), _p("En curso" if u.en_curso else _horas(max((u.horas[0] - caso.aviso) / HORA, 0))),
               *[_p(f"{local(t):%H:%M}") for t in u.horas], _p(_pct(u.pod)), _p(_pct(u.pos))] for i, u in enumerate(unidades)]
     partes += [_tabla([cab, *filas], [ANCHO * a for a in (0.06, 0.26, 0.13, 0.09, 0.09, 0.11, 0.08, 0.09, 0.09)],
                       [("BACKGROUND", (0, 0), (-1, 0), HexColor(NAVY[0])), ("LINEBELOW", (0, 1), (-1, -1), 0.5, HexColor(LINEA)), ("VALIGN", (0, 1), (-1, -1), "MIDDLE"),
                        *[("BACKGROUND", (0, i + 1), (0, i + 1), HexColor(TIPO[u.tipo][0][0])) for i, u in enumerate(unidades)]]),
                Spacer(1, 5), _crono(unidades),
-               _p("Horas locales. Gris, fuera de base; color, buscando. La POS prevista supone la zona quieta.", 7, 9.5, GRIS, "Inter-Italic")]
+               _p("Horas locales. Gris: fuera de base. Color: en búsqueda. La POS prevista considera la zona estacionaria.", 7, 9.5, GRIS, "Inter-Italic")]
     partes += [_par([_titulo(4, "Viento y corriente", "Wind and current", NAVY, media), _tiempo(unidades[0].tiempo, NAVY, media)],
                     [_titulo(5, "Coordinación y comunicaciones", "Coordination and communications", NAVY, media),
                      _datos([("Coordina", f("coordina")), ("En el lugar (OSC)", f("osc")), ("Canal de trabajo", f("canal")), ("Alternativo", f("canal2")), ("Partes", f("partes")),
@@ -666,22 +666,22 @@ def _de_unidad(caso, u, unidades):
               _par(_mapa(290, 172, caso, unidades, u), _datos(instrucciones, color, ANCHO - 300, 0.4), 290)]
     avisos = list(u.avisos)
     if u.deriva and u.deriva[0] >= 0.05:
-        avisos.append(f"Mientras buscas, el centro de la probabilidad se mueve {_n(u.deriva[0])} mn hacia el {_grados(u.deriva[1])}")
+        avisos.append(f"Desplazamiento del centro de probabilidad durante la búsqueda: {_n(u.deriva[0])} mn hacia el {_grados(u.deriva[1])}")
     from reportlab.platypus import Spacer
     if avisos:
         partes += [Spacer(1, 7), _ojo(avisos)]
     vertices = [(f"Vértice {a}", texto_posicion(*v)) for a, v in zip("ABCD", u.vertices)]
-    partes += [_par([_titulo(2, "Su zona", "Assigned area", color, media), _datos([*vertices, ("Fin de la traza", texto_posicion(*u.puntos[-1]))], color, media, 0.36)],
+    partes += [_par([_titulo(2, "Zona asignada", "Assigned area", color, media), _datos([*vertices, ("Fin de la traza", texto_posicion(*u.puntos[-1]))], color, media, 0.36)],
                     [_titulo(3, "Resultado esperado", "Expected result", color, media),
                      _datos([("Superficie", f"{_n(u.area_mn2)} mn²"), ("Ancho de barrido", f"{_fino(u.barrido_mn)} mn"), ("Cobertura", _n(u.cobertura)), ("POD", _pct(u.pod)), ("POC · POS", f"{_pct(u.poc)} · {_pct(u.pos)}")], color, media, 0.42)], media)]
     otras = ", ".join(o.nombre for o in unidades if o is not u) or "Ninguna"
     sol = f"Sol a media búsqueda: {_n(u.sol[0], 0)}° de altura, al {_grados(u.sol[1])}. " if u.sol and u.sol[0] > 0 else ""
     partes += [_par([_titulo(4, "Viento, corriente y sol", "Wind, current and sun", color, media), _tiempo(u.tiempo, color, media), Spacer(1, 3), _p(sol + _sol(caso), 7.4, 10, GRIS)],
                     [_titulo(5, "Comunicaciones", "Communications", color, media),
-                     _datos([("Canal de trabajo", f("canal")), ("Alternativo", f("canal2")), ("En el lugar (OSC)", f("osc")), ("Partes", f("partes")), ("Otras en zona", otras)], color, media, 0.38)], media),
-               Spacer(1, 7), _par(_tarjeta("Si hay hallazgo", "IF SOMETHING IS SIGHTED", f("hallazgo"), color, media), _tarjeta("Al dejar la zona", "BEFORE LEAVING THE AREA", f("al_salir"), color, media), media)]
+                     _datos([("Canal de trabajo", f("canal")), ("Alternativo", f("canal2")), ("En el lugar (OSC)", f("osc")), ("Partes", f("partes")), ("Otras unidades en zona", otras)], color, media, 0.38)], media),
+               Spacer(1, 7), _par(_tarjeta("En caso de hallazgo", "IF SOMETHING IS SIGHTED", f("hallazgo"), color, media), _tarjeta("Al abandonar la zona", "BEFORE LEAVING THE AREA", f("al_salir"), color, media), media)]
     return {"color": color, "tipo": u.tipo, "antetitulo": f"Plan de acción · {TIPOS[u.tipo]}{_v(caso)}", "titulo": u.nombre, "ingles": f"Action plan · {ingles}",
-            "lema": f"Buscar: {caso.objeto}. Base {u.base}." if u.base else f"Buscar: {caso.objeto}.", "partes": partes}
+            "lema": f"Objeto: {caso.objeto}. Base {u.base}." if u.base else f"Objeto: {caso.objeto}.", "partes": partes}
 
 
 def _componer(hojas, caso, centro, ahora, titulo):

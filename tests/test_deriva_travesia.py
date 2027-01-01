@@ -96,8 +96,8 @@ class EnElMotor(unittest.TestCase):
         y, x = (n.lat[:, j] - 37) * 60, (n.lon[:, j] - 3) * 60 * np.cos(np.radians(37.5))
         self.assertAlmostEqual(np.median(x[y < 6]), 10.5, delta=0.5)
         self.assertAlmostEqual(np.median(x[y > 54]), 1.5, delta=0.5)
-        self.assertIn("Habría llegado el 01/07 10:00 UTC", r.texto())
-        self.assertIn("No se supone dónde se paró", r.derrota())
+        self.assertIn("Llegada estimada: el 01/07 10:00 UTC", r.texto())
+        self.assertIn("Punto de parada desconocido", r.derrota())
 
     def test_a_rumbo_la_empuja_el_mar(self):
         c = self.caso(gobierno="rumbo")

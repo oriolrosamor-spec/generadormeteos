@@ -53,7 +53,7 @@ class Reporte(unittest.TestCase):
     def test_cambio_de_zona_en_la_cronologia(self):
         a, b = busqueda(salida(real=(0, 15, 60, 60), sigue=True)), busqueda(salida(real=(60, 65, 105, 120), viene=True, despliegue="b"))
         t = " ".join(q for _, q in R._sucesos(reporte(a, b), AHORA))
-        self.assertEqual([t.count(x) for x in ("sale de base", "en base", "cambia de zona")], [1, 1, 1])
+        self.assertEqual([t.count(x) for x in ("salida de base", "llegada a base", "cambio de zona")], [1, 1, 1])
 
     def test_tipo_de_parte(self):
         b = busqueda(salida())

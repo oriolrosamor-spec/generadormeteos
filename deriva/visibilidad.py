@@ -187,7 +187,7 @@ def juntar(t0, t1, lat, lon, metar, taf):
                 dice = [f"visibilidad de {v} m"] if v is not None and v < 5000 else []
                 dice += [f"techo a {c} ft"] if c is not None and c < 1500 else []
                 if dice and r0 < t1 and r1 > t0:
-                    avisos.append(f"TAF de {nombre}: {f'{prob} % de probabilidad de ' if prob else 'a ratos, '}{' y '.join(dice)}, de {r0:%H} a {r1:%H} UTC")
+                    avisos.append(f"TAF de {nombre}: {f'{prob} % de probabilidad de ' if prob else 'de forma intermitente, '}{' y '.join(dice)}, de {r0:%H} a {r1:%H} UTC")
     techo, techo_de = min(((c, de) for _, c, de in partes if c), default=(None, ""))
     if not partes:
         return Cielo(SIN_DATO_MN, "", None, "", (f"Sin METAR ni TAF para esa zona y horas: se suponen {SIN_DATO_MN} mn de visibilidad. Ponla a mano si la sabes",))

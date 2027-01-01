@@ -786,7 +786,7 @@ def preparar(caso, combinar="corriente", experiencia=None, bajados=None):
             cambios[magnitud] = Conjunto(tuple(enteros.values()), tuple(peso(k) for k in enteros))
         elif len(valen) == 1:
             solo = next(iter(valen.values())).nombre
-            avisos.append(f"{magnitud.capitalize()} solo de {solo}: no se ha podido contrastar")
+            avisos.append(f"{magnitud.capitalize()} solo de {solo}: sin contraste disponible")
         elif magnitud == "corriente":
             avisos += _contrastar(*list(valen.values())[:2], caso)
     return replace(caso, **cambios), avisos, campos
@@ -809,7 +809,7 @@ def _contrastar(a, b, caso):
         return []
     cifra = f"{diferencia:.1f}".replace(".", ",")
     return [f"{a.nombre} y {b.nombre} difieren {cifra} kt de media en la corriente: "
-            "combinar fuentes, contrastar con una observación o subir el error de la corriente "
+            "combinar fuentes, contrastar con una observación o aumentar el error de la corriente "
             "(para el área IAMSAR, el mínimo del error de deriva)"]
 
 

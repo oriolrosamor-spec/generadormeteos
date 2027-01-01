@@ -131,13 +131,13 @@ class Barrido(unittest.TestCase):
     def test_lo_escrito_a_mano_manda(self):
         b = self.plan(cielo=V.Cielo(2, "x"), barrido_mn=0.7)
         self.assertAlmostEqual(b.barrido_mn, 0.7 * 1.4)
-        self.assertTrue(any("bájalo a mano" in a for a in b.avisos))
+        self.assertTrue(any("reducir manualmente" in a for a in b.avisos))
 
     def test_sin_tablas_sigue_como_antes_y_avisa(self):
         self.usar("/no/hay.json")
         b = self.plan(cielo=V.Cielo(1, "x"))
         self.assertAlmostEqual(b.barrido_mn, 0.1 * 1.5)
-        self.assertTrue(any("no la tiene en cuenta" in a for a in b.avisos))
+        self.assertTrue(any("no incluida en el ancho de barrido" in a for a in b.avisos))
 
     def test_tablas_estropeadas(self):
         self.usar(__file__)

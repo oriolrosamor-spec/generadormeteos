@@ -48,7 +48,7 @@ class Hoja(unittest.TestCase):
         self.assertGreaterEqual(max(abs(x - 50) / 2.2, y), 10)
 
     def test_la_costa_manda_si_casi_todo_esta_en_ella(self):
-        self.assertTrue(_conclusion(deriva(True, 0.8))[0][1].startswith("Sobre todo la propia costa: el 80 %"))
+        self.assertTrue(_conclusion(deriva(True, 0.8))[0][1].startswith("Origen principal en la propia costa: 80 %"))
         self.assertIn("búsqueda por tierra", _conclusion(deriva(False, 0.3))[0][1])
 
     def test_la_busqueda_aceptada_va_en_el_forward(self):

@@ -28,13 +28,14 @@ def corriente():
     O=np.stack([R[d*24:d*24+72] for d in range(ND)]); C=[L(A+f'{f}.pkl') for f in ('socib','smoc')]
     M=np.stack([np.stack([puntos(c[d],d,rla[i],rlo[j]) if d in c else np.full((72,len(i)),np.nan+0j) for d in DIAS]) for c in C]); ok=np.isfinite(O)
     M24,O24=media(M,ok,24,18),media(O,ok,24,18); W=np.array([pesos(M24,O24,d) for d in range(ND)])
-    F={'Quieta':0*O,'SOCIB':M[0],'SMOC':M[1],'Mezcla fija':M.mean(0),'Mezcla que aprende':np.einsum('ds,sdhp->dhp',W,M)}
+    F={'Quieta':0*O,'SOCIB':M[0],'SMOC':M[1],'Mezcla fija':M.mean(0),'Mezcla adaptativa':np.einsum('ds,sdhp->dhp',W,M)}
     o3=media(O,ok,3,2); E={n:abs(media(x,ok,3,2)-o3) for n,x in F.items()}; E24={n:24*abs(media(x,ok,24,18)-O24) for n,x in F.items()}
     for e in (E,E24):
         g=np.all([np.isfinite(x) for x in e.values()],0)
         for n in e: e[n]=np.where(g,e[n],np.nan)
     disp={'SOCIB':[d in C[0] for d in DIAS],'SMOC':[d in C[1] for d in DIAS],'Radar de Ibiza':np.isfinite(rz[:,rz.shape[1]//2-8:rz.shape[1]//2+8]).any((1,2)).reshape(ND,24).mean(1)}
-    return dict(E=E,E24=E24,W=W,disp=disp,puntos=len(i))
+    q=np.nanmean(E24['Mezcla fija'][:,0]-E24['Mezcla adaptativa'][:,0],1); q=np.array([np.nanmean(q[SEM==s]) for s in range(NS) if np.isfinite(q[SEM==s]).any()]); g=np.random.default_rng(0)
+    return dict(E=E,E24=E24,W=W,disp=disp,puntos=len(i),mejora=(q.mean(),*np.percentile([g.choice(q,len(q)).mean() for _ in range(5000)],[2.5,97.5])))
 def viento():
     P,B=L(V+'viento/pasadas.pkl'),L(V+'viento/boyas.pkl'); paso={'arome':1,'arpege':1,'ecmwf':3}; nom={'arome':'AROME','arpege':'ARPEGE','ecmwf':'ECMWF'}; bs=[b for b in B if b!='soller']; h0=int((D0-datetime(1970,1,1))/H)
     O=np.array([[[B[b]['z'].get(h0+d*24+h,np.nan) for b in bs] for h in range(72)] for d in range(ND)],complex); O[abs(O)>80]=np.nan; O[:31,:,bs.index('portocolom')]=np.nan; F={}  # Porto Colom medía mal en octubre de 2026
@@ -51,7 +52,7 @@ if __name__=='__main__':
     r=dict(corriente=corriente(),viento=viento()); pickle.dump(r,open(A+'metricas.pkl','wb')); c=r['corriente']; print(c['puntos'],'puntos')
     g=np.random.default_rng(0); e=c['E24']
     for h in range(3):
-        q=np.nanmean(e['Mezcla fija'][:,h]-e['Mezcla que aprende'][:,h],1); q=np.array([np.nanmean(q[SEM==s]) for s in range(NS) if np.isfinite(q[SEM==s]).any()]); print(f'aprender ahorra, {h*24}-{h*24+24} h: {q.mean():.2f} mn, margen 95 % por semanas',np.percentile([g.choice(q,len(q)).mean() for _ in range(5000)],[2.5,97.5]).round(2),f'gana {np.mean(q>0):.0%} de las semanas')
+        q=np.nanmean(e['Mezcla fija'][:,h]-e['Mezcla adaptativa'][:,h],1); q=np.array([np.nanmean(q[SEM==s]) for s in range(NS) if np.isfinite(q[SEM==s]).any()]); print(f'aprender ahorra, {h*24}-{h*24+24} h: {q.mean():.2f} mn, margen 95 % por semanas',np.percentile([g.choice(q,len(q)).mean() for _ in range(5000)],[2.5,97.5]).round(2),f'gana {np.mean(q>0):.0%} de las semanas')
     for h in range(3): print(f'corriente {h*24}-{h*24+24} h',{n:(f'{np.nanmean(np.where(np.isfinite(x[:,h*8:h*8+8]),x[:,h*8:h*8+8]<=.3,np.nan)):.0%}',int(np.isfinite(x[:,h*8:h*8+8]).sum()),f'{np.nanmedian(c["E24"][n][:,h]):.1f} mn') for n,x in c['E'].items()})
     print('viento',{n:(f'{np.nanmean(np.where(np.isfinite(x),x<=5,np.nan)):.0%}',int(np.isfinite(x).sum()),round(float(np.nanmedian(x)),1)) for n,x in r['viento']['E'].items()})
     for q in ('corriente','viento'):

@@ -48,13 +48,13 @@ def supervivencia(p: Pregunta):
     if valores[0] is None and boya:
         fuente, valores = f"boya de {boya[0]}", [boya[3]] * len(valores)
     elif boya and valores[0] is not None and abs(valores[0] - boya[3]) > 1.5:
-        avisos.append("La boya y la temperatura usada no coinciden: vale la pena confirmarla")
+        avisos.append("La boya y la temperatura usada no coinciden: se recomienda confirmarla")
     if valores[0] is None:
         return {"aplica": True, "agua_c": None, "avisos": ["Sin temperatura del mar para ese sitio y hora: ponla a mano"], "puntos": []}
     if not S.curva():
-        avisos.append("Falta la curva del IAMSAR II en este equipo: solo se da la temperatura")
+        avisos.append("Falta la curva del IAMSAR II en este equipo: solo se indica la temperatura")
     if traje:
-        avisos.append("Con traje de supervivencia o neopreno se aguanta más: la curva es para ropa normal" + (" y vale solo para los otros supuestos" if normal else " y no se aplica"))
+        avisos.append("Con traje de supervivencia o neopreno la supervivencia es mayor: la curva corresponde a ropa normal" + (" y solo es aplicable a los demás supuestos" if normal else " y no se aplica"))
     salida = []
     t = S.media_hasta_el_limite([inicio, *(x[0] for x in puntos)], valores)
     for h, a in zip(horas, aire):
