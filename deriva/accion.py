@@ -151,7 +151,7 @@ def _sin_margen(filas, anchos):
 def _titulo(numero, texto, ingles, color, ancho=ANCHO):
     from reportlab.lib.colors import HexColor
     from reportlab.platypus import Spacer
-    t = _tabla([["", _p(numero, 12 if numero < 10 else 9.5, 14, MELOCOTON, "Inter-Bold"), _p(texto, 10, 14, "#ffffff", "Inter-Bold")]], [5, 22, ancho - 27],
+    t = _tabla([["", _p(numero, 12 if numero < 10 else 8.4, 14, MELOCOTON, "Inter-Bold"), _p(texto, 10, 14, "#ffffff", "Inter-Bold")]], [5, 22, ancho - 27],
                [("BACKGROUND", (0, 0), (0, 0), HexColor(NARANJA)), ("BACKGROUND", (1, 0), (-1, 0), HexColor(color[0])), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")])
     return _sin_margen([[[Spacer(1, 6), t, _p(ingles, 7.2, 10, GRIS, "Inter-Italic"), Spacer(1, 2)]]], [ancho])
 

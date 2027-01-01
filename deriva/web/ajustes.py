@@ -10,7 +10,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 ruta = APIRouter()
-CLAVES = {"garbi-capas", "garbi-vista", "deriva-menu", "deriva-fuentes", "deriva-unidades", "deriva-unidades-vistas", "deriva-accion"}
+CLAVES = {"garbi-capas", "garbi-vista", "deriva-menu", "deriva-fuentes", "deriva-unidades", "deriva-unidades-vistas", "deriva-accion", "garbi-metricas"}
 TOPE = 500_000
 _cerrojo = threading.Lock()
 

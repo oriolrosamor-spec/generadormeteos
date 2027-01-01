@@ -395,3 +395,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #mover button:nth-child(1) { grid-area: 1 / 2; } #mover button:nth-child(2) { grid-area: 2 / 1; } #mover button:nth-child(3) { grid-area: 2 / 3; } #mover button:nth-child(4) { grid-area: 3 / 2; }
 #mapa.midiendo .leaflet-pane * { pointer-events: none !important; } .medida { color: #0b2f7a; pointer-events: none; }
 @media (max-width: 760px) { #mover, #tirador, #izquierda-boton { display: none; } }
+/* Informe de métricas, dentro de Datos oceanográficos */
+#metricas { border-top: 1px solid var(--linea); margin-top: 8px; padding: 4px 0; } #metricas > summary { font-weight: 700; padding: 8px 0; cursor: pointer; }
+#metricas p { margin: 4px 0 8px; } #metricas small { display: block; } #metricas-hacer { width: 100%; margin: 10px 0 4px; }
+.metricas-fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; } .metricas-fechas input { width: 100%; }

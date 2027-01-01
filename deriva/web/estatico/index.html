@@ -43,6 +43,15 @@
   <h4 id="estado-datos">Calidad y fuentes</h4>
   <p id="estado-resumen">Comprobando…</p>
   <div id="estado-lista"></div>
+  <details id="metricas"><summary>Informe de métricas</summary>
+    <p>Previsiones contrastadas con las medidas del período, en PDF.</p>
+    <div class="metricas-fechas"><label>Desde<input type="date" id="metricas-desde"></label><label>Hasta<input type="date" id="metricas-hasta"></label></div>
+    <div id="metricas-apartados"></div>
+    <small>Open-Meteo conserva las previsiones unos tres meses. Lo descargado queda en este ordenador para informes posteriores.</small>
+    <button type="button" id="metricas-hacer" class="principal">Crear informe</button>
+    <p id="metricas-paso" role="status" hidden></p>
+    <p id="metricas-error" role="alert" hidden></p>
+  </details>
   </details>
   <details class="pliegue" id="pliegue-carta"><summary>Carta <small id="fondo-cual"></small></summary>
   <div id="capas-carta"></div></details>
@@ -338,5 +347,6 @@
 <script src="reporte.js"></script>
 <script src="inicio.js"></script>
 <script src="dibujos.js"></script>
+<script src="metricas.js"></script>
 </body>
 </html>

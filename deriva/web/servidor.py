@@ -24,6 +24,8 @@ from .claude import ruta as ruta_claude
 from .calculo import TURNO, Entrada, resolver
 from .informes import ruta as ruta_informes
 from .mapa import ruta as ruta_mapa
+from .metricas import parar as parar_metricas
+from .metricas import ruta as ruta_metricas
 from .plan import ruta
 from .reportes import ruta as ruta_reportes
 from .supervivencia import ruta as ruta_supervivencia
@@ -43,6 +45,7 @@ def _preparar():
 async def _vida(_):
     threading.Thread(target=_preparar, daemon=True).start()
     yield
+    parar_metricas()
 
 
 app = FastAPI(lifespan=_vida, docs_url=None, redoc_url=None, openapi_url=None)
@@ -135,6 +138,7 @@ app.include_router(ruta_deriva)
 app.include_router(ruta_ais)
 app.include_router(ruta_reportes)
 app.include_router(ruta_mapa)
+app.include_router(ruta_metricas)
 app.include_router(ruta_claude)
 app.include_router(ruta_supervivencia)
 

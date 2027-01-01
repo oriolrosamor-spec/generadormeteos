@@ -1,8 +1,20 @@
 """Métricas semanales: cada pasada de corriente frente al radar de Ibiza y de viento frente a las boyas. Lo aprendido solo usa lo medido antes de cada pasada.
-Necesita en DERIVA_VALIDACION/apr lo de l1_bajar.py y en DERIVA_VALIDACION/viento lo de w1_archivo.py. Deja metricas.pkl."""
-import sys,os,pickle,warnings,numpy as np; from datetime import datetime,timedelta; warnings.simplefilter('ignore')
-V=os.path.join(os.environ['DERIVA_VALIDACION'],''); A=V+'apr/'; L=lambda f:pickle.load(open(f,'rb')); H=timedelta(hours=1); D0=datetime(2026,10,1); ND=92; NS=13
-DIAS=[D0+timedelta(days=i) for i in range(ND)]; SEM=np.minimum(np.arange(ND)//7,NS-1)
+Las medidas pasan antes por control.py. Deja metricas.pkl y calidad.pkl."""
+import warnings,numpy as np; from datetime import datetime,timedelta; warnings.simplefilter('ignore')
+from .periodo import D0,ND,NS,DIAS,SEM,HORA as H,leer,dejar; from .control import revisar,vetar,limpiar,cuentas,LISTA_GRIS,PRUEBAS
+def medido_radar():
+    """(lats, lons, z hora a hora desde D0, ya controlado, códigos, fallos por prueba)."""
+    t,a,o,z=leer('radar.pkl'); R=np.full(((ND+3)*24,len(a),len(o)),np.nan+0j)
+    for q,x in zip(t,z):
+        k=int(round((q-D0)/H))
+        if 0<=k<len(R): R[k]=x
+    q,f=revisar(R,'corriente'); f['lista gris']=vetar(q,[D0+h*H for h in range(len(R))],'radar'); return a,o,limpiar(R,q),q,f
+def medido_boyas(horas):
+    """{boya: (z hora a hora desde D0, ya controlado, códigos, fallos por prueba)}."""
+    r={}
+    for b,w in leer('boyas.pkl').items():
+        z=np.array([w['z'].get(D0+h*H,np.nan) for h in range(horas)],complex); q,f=revisar(z,'viento'); f['lista gris']=vetar(q,[D0+h*H for h in range(horas)],b); r[b]=(limpiar(z,q),z,q,f)
+    return r
 def puntos(x,d,la,lo,n=72):
     """Modelo en los puntos, hora a hora desde la pasada."""
     t,a,o,z=x; z=np.asarray(z); hh=np.array([(q-d)/H for q in t]); i=np.clip(np.searchsorted(a,la)-1,0,len(a)-2); j=np.clip(np.searchsorted(o,lo)-1,0,len(o)-2); f=(la-a[i])/(a[i+1]-a[i]); c=(lo-o[j])/(o[j+1]-o[j])
@@ -24,14 +36,17 @@ def pesos(M,O,i,N=30,lam=300):
 def partes(F,O,minimo):
     """{fuente: (error de rumbo en grados, previsto menos medido en nudos)}, en los mismos instantes para todas. El rumbo, solo si lo medido llega al mínimo."""
     g=np.all([np.isfinite(x) for x in F.values()],0)&np.isfinite(O); return {n:(np.where(g&(abs(O)>=minimo),np.degrees(np.angle(x*np.conj(O))),np.nan),np.where(g,abs(x)-abs(O),np.nan)) for n,x in F.items()}
+def comun(F,O):
+    """{fuente: vectores}, con lo medido, solo en los instantes que tienen todas."""
+    g=np.all([np.isfinite(x) for x in F.values()],0)&np.isfinite(O); return {'Medido':O[g].astype('complex64'),**{n:x[g].astype('complex64') for n,x in F.items()}}
 def mejora(e,h):
     """Lo que ahorra la mezcla adaptativa en el tramo h, en millas, con su intervalo del 95 % por semanas."""
     q=np.nanmean(e['Mezcla fija'][:,h]-e['Mezcla adaptativa'][:,h],1); q=np.array([np.nanmean(q[SEM==s]) for s in range(NS) if np.isfinite(q[SEM==s]).any()]); g=np.random.default_rng(0); return q.mean(),*np.percentile([g.choice(q,len(q)).mean() for _ in range(5000)],[2.5,97.5])
 def corriente():
-    ht,rla,rlo,rz=L(A+'radar.pkl'); i,j=(q.ravel() for q in np.meshgrid(range(0,len(rla),3),range(0,len(rlo),3),indexing='ij')); k=np.isfinite(rz[:,i,j]).mean(0)>.5; i,j=i[k],j[k]
-    R=np.full(((ND+3)*24,len(i)),np.nan+0j)
-    for t,z in zip(ht,rz): R[int((t-D0)/H)]=z[i,j]
-    O=np.stack([R[d*24:d*24+72] for d in range(ND)]); C=[L(A+f'{f}.pkl') for f in ('socib','smoc')]
+    rla,rlo,rz,_,_=medido_radar(); i,j=(q.ravel() for q in np.meshgrid(range(0,len(rla),3),range(0,len(rlo),3),indexing='ij')); k=np.isfinite(rz[:ND*24,i,j]).mean(0)>.5; i,j=i[k],j[k]
+    if not len(i): raise SystemExit('El radar de Ibiza no midió bastante en ese período para hacer el informe.')
+    R=rz[:,i,j]
+    O=np.stack([R[d*24:d*24+72] for d in range(ND)]); C=[leer(f'{f}.pkl') for f in ('socib','smoc')]
     M=np.stack([np.stack([puntos(c[d],d,rla[i],rlo[j]) if d in c else np.full((72,len(i)),np.nan+0j) for d in DIAS]) for c in C]); ok=np.isfinite(O)
     M24,O24=media(M,ok,24,18),media(O,ok,24,18); W=np.array([pesos(M24,O24,d) for d in range(ND)])
     F={'Quieta':0*O,'SOCIB':M[0],'SMOC':M[1],'Mezcla fija':M.mean(0),'Mezcla adaptativa':np.einsum('ds,sdhp->dhp',W,M)}
@@ -39,11 +54,13 @@ def corriente():
     for e in (E,E24):
         g=np.all([np.isfinite(x) for x in e.values()],0)
         for n in e: e[n]=np.where(g,e[n],np.nan)
-    disp={'SOCIB':[d in C[0] for d in DIAS],'SMOC':[d in C[1] for d in DIAS],'Radar de Ibiza':np.isfinite(rz[:,rz.shape[1]//2-8:rz.shape[1]//2+8]).any((1,2)).reshape(ND,24).mean(1)}
-    return dict(E=E,E24=E24,W=W,disp=disp,puntos=len(i),mejora=[mejora(E24,h) for h in range(3)],partes=partes({n:media(x[:,:24],ok[:,:24],3,2) for n,x in F.items() if n!='Quieta'},o3[:,:8],.2))
+    disp={'SOCIB':[d in C[0] for d in DIAS],'SMOC':[d in C[1] for d in DIAS],'Radar de Ibiza':np.isfinite(rz[:ND*24,rz.shape[1]//2-8:rz.shape[1]//2+8]).any((1,2)).reshape(ND,24).mean(1)}
+    vect=comun({n:media(x[:,:24],ok[:,:24],3,2) for n,x in F.items() if n!='Quieta'},o3[:,:8])
+    return dict(vect=vect,E=E,E24=E24,W=W,disp=disp,puntos=len(i),mejora=[mejora(E24,h) for h in range(3)],partes=partes({n:media(x[:,:24],ok[:,:24],3,2) for n,x in F.items() if n!='Quieta'},o3[:,:8],.2))
 def viento():
-    P,B=L(V+'viento/pasadas.pkl'),L(V+'viento/boyas.pkl'); paso={'arome':1,'arpege':1,'ecmwf':3}; nom={'arome':'AROME','arpege':'ARPEGE','ecmwf':'ECMWF'}; bs=[b for b in B if b!='soller']; h0=int((D0-datetime(1970,1,1))/H)
-    O=np.array([[[B[b]['z'].get(h0+d*24+h,np.nan) for b in bs] for h in range(72)] for d in range(ND)],complex); O[abs(O)>80]=np.nan; O[:31,:,bs.index('portocolom')]=np.nan; F={}  # Porto Colom medía mal en octubre de 2026
+    P,B=leer('viento.pkl'),medido_boyas(ND*24+72); paso={'arome':1,'arpege':1,'ecmwf':3}; nom={'arome':'AROME','arpege':'ARPEGE','ecmwf':'ECMWF'}; bs=list(B)
+    if not bs or not all(P.values()): return None
+    O=np.stack([np.stack([B[b][0][d*24:d*24+72] for b in bs],1) for d in range(ND)]); F={}
     for k in paso:
         x=np.full((ND,72,len(bs)),np.nan+0j)
         for i,d in enumerate(DIAS):
@@ -55,16 +72,13 @@ def viento():
     for h in range(3):   # AROME acaba a las 51 h: el tercer día, solo los que llegan
         s=np.s_[:,h*24:h*24+24]; q=[n for n in F if h<2 or n in ('ARPEGE','ECMWF')]; g=np.all([np.isfinite(E[n][s]) for n in q],0); E72[h]={n:np.where(g,E[n][s],np.nan) for n in q}
     g=np.all([np.isfinite(x[:,:24]) for x in E.values()],0); E={n:np.where(g,x[:,:24],np.nan) for n,x in E.items()}
-    disp={nom[k]:[np.mean([d+h*H in P[k] for h in (0,12) if d+h*H<=max(P[k])]) for d in DIAS] for k in paso}; disp['Boyas con viento']=np.isfinite(O[:,:24]).mean((1,2)); return dict(E=E,E72=E72,disp=disp,partes=partes({n:x[:,:24] for n,x in F.items()},O[:,:24],5))
-if __name__=='__main__':
-    r=dict(corriente=corriente(),viento=viento()); pickle.dump(r,open(A+'metricas.pkl','wb')); c=r['corriente']; print(c['puntos'],'puntos')
-    for h in range(3): print(f'aprender ahorra, {h*24}-{h*24+24} h: {c["mejora"][h][0]:.2f} mn, margen 95 %',np.round(c['mejora'][h][1:],2))
-    for h in range(3): print(f'corriente {h*24}-{h*24+24} h',{n:(f'{np.nanmean(np.where(np.isfinite(x[:,h*8:h*8+8]),x[:,h*8:h*8+8]<=.3,np.nan)):.0%}',int(np.isfinite(x[:,h*8:h*8+8]).sum()),f'{np.nanmedian(c["E24"][n][:,h]):.1f} mn') for n,x in c['E'].items()})
-    print('viento',{n:(f'{np.nanmean(np.where(np.isfinite(x),x<=5,np.nan)):.0%}',int(np.isfinite(x).sum()),round(float(np.nanmedian(x)),1)) for n,x in r['viento']['E'].items()})
-    for h in range(3): print(f'viento {h*24}-{h*24+24} h',{n:(f'{np.mean(x[np.isfinite(x)]<=5):.0%}',int(np.isfinite(x).sum())) for n,x in r['viento']['E72'][h].items()})
-    for q in ('corriente','viento'): print('rumbo e intensidad',q,{n:(round(float(np.nanmedian(abs(a))),1),f'{np.mean(abs(a[np.isfinite(a)])>90):.0%}',int(np.isfinite(a).sum()),round(float(np.nanmedian(abs(b))),2),round(float(np.nanmean(b)),2)) for n,(a,b) in r[q]['partes'].items()})
-    for q in ('corriente','viento'):
-        u=.3 if q=='corriente' else 5
-        for n,x in r[q]['E'].items(): print(f'{n:20}',[round(100*np.nanmean(np.where(np.isfinite(y),y<=u,np.nan))) if np.isfinite(y).any() else None for s in range(NS) for y in [x[SEM==s][:,:8] if q=='corriente' else x[SEM==s]]])
-        print('medidas',[int(np.isfinite(x[SEM==s][:,:8 if q=="corriente" else 24]).sum()) for s in range(NS)])
-        for n,x in r[q]['disp'].items(): print(f'  llega {n:18}',[round(100*np.nanmean(np.array(x,float)[SEM==s])) for s in range(NS)])
+    disp={nom[k]:[float(d in P[k]) for d in DIAS] for k in paso}; disp['Boyas con viento']=np.isfinite(O[:,:24]).mean((1,2)); return dict(vect=comun({n:x[:,:24] for n,x in F.items()},O[:,:24]),boyas=bs,E=E,E72=E72,disp=disp,partes=partes({n:x[:,:24] for n,x in F.items()},O[:,:24],5))
+def calidad():
+    """Cuántas medidas del período tienen cada código y por qué prueba cayeron las malas."""
+    _,_,_,q,f=medido_radar(); vistas=(q[:ND*24]!=9).any(0); r={'Radar de Ibiza':(cuentas(q[:ND*24][:,vistas]),f)}; nom={'canaldeibiza':'Boya Canal de Ibiza','bahiadepalma':'Boya Bahía de Palma','portocolom':'Boya Porto Colom'}
+    for b,(_,_,q,f) in medido_boyas(ND*24).items(): r[nom[b]]=(cuentas(q),f)
+    return r
+def todo():
+    dejar('calidad.pkl',calidad()); c=corriente(); n=int(np.isfinite(c['E']['SOCIB'][:,:8]).any((1,2)).sum())
+    if n<14: raise SystemExit(f'Solo se pueden comparar {n} días de ese período, y hacen falta 14. Las previsiones de hace más de tres meses ya no están disponibles si GARBÍ no las guardó antes.')
+    return dejar('metricas.pkl',dict(corriente=c,viento=viento()))

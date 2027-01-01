@@ -1,14 +1,13 @@
-"""Error de deriva de cada modelo frente a la deriva medida por el radar de Ibiza, octubre a diciembre de 2026. Objeto sin abatimiento: solo cuenta la corriente.
-SARMAP y SAROPS son aproximaciones a su método con nuestro motor, no resultados de esos programas. Después de l1_bajar.py, l2_metricas.py y l4_hycom.py. Deja modelos.pkl."""
-import os,sys; from l2_metricas import *; from pathlib import Path; sys.path.insert(0,str(Path(__file__).resolve().parents[2])); from datetime import timezone; from multiprocessing import Pool
-from deriva import Ajustes,Caso,calcular; from deriva.caso import Conjunto; from deriva.datos import Campo; from deriva.geo import a_plano
+"""Error de deriva de cada modelo frente a la deriva medida por el radar de Ibiza. Objeto sin abatimiento: solo cuenta la corriente.
+SARMAP y SAROPS son aproximaciones a su método con nuestro motor, no resultados de esos programas. Deja modelos.pkl."""
+import os; from .calculo import *; from .periodo import paso; from datetime import timezone; from multiprocessing import Pool
+from .. import Ajustes,Caso,calcular; from ..caso import Conjunto; from ..datos import Campo; from ..geo import a_plano
 PTS=[(38.69+a,.95+b) for a,b in ((0,0),(.12,.15),(.12,-.15),(-.12,.15),(-.12,-.15))]; HZ=(6,12,24,48)
 _R={}
 def radar():
     """Radar hora a hora, con huecos de hasta 6 h rellenados en el tiempo."""
     if 'x' not in _R:
-        t,a,o,z=L(A+'radar.pkl'); n=(ND+3)*24; y=np.full((n,*z.shape[1:]),np.nan+0j)
-        for q,x in zip(t,z): y[int((q-D0)/H)]=x
+        a,o,y,_,_=medido_radar(); y=y.copy()
         for i in range(y.shape[1]):
             for j in range(y.shape[2]):
                 g=np.flatnonzero(np.isfinite(y[:,i,j]))
@@ -56,9 +55,8 @@ def llega(x,d):
         if b-a>6*H: return (a-d)/H
     return (t[-1]-d)/H
 def dia(i):
-    f=A+f'modelos/{i}.pkl'
-    if not os.path.exists(f): r=un_dia(i); pickle.dump(r,open(f+'.t','wb')); os.replace(f+'.t',f)
-    return L(f)
+    try: return leer(f'deriva_{i}.pkl')
+    except FileNotFoundError: return dejar(f'deriva_{i}.pkl',un_dia(i))
 def un_dia(i):
     d=DIAS[i]; F=_R['f']; r=[]
     if any(d not in F[n] for n in ('SOCIB','SMOC')): return r
@@ -76,15 +74,19 @@ def un_dia(i):
             for n,s in R.items():
                 s=s[h]; zs=[next(iter(s.iamsar.values()))['zona']]*2 if s.iamsar else [s.prioritaria,s.amplia]; e=float(np.hypot(*a_plano(*real,zs[0].lat,zs[0].lon))); k=[(bool(np.ravel(z.contiene(*map(np.atleast_1d,real)))[0]),z.area_mn2) for z in zs]; r.append((i,(la,lo),h,n,e,*k[0],*k[1]))
     return r
-_R['f']={'SOCIB':L(A+'socib.pkl'),'SMOC':L(A+'smoc.pkl'),'HYCOM':L(A+'hycom.pkl')}; radar()
+def prepara():
+    if 'f' not in _R: _R['f']={'SOCIB':leer('socib.pkl'),'SMOC':leer('smoc.pkl'),'HYCOM':leer('hycom.pkl')}; radar()
+def los_dos(i): prepara(); return dia(i),minimo(i)
 def calidad():
     """Acierto diario de cada fuente, como en el informe, también para HYCOM."""
-    ht,rla,rlo,rz=L(A+'radar.pkl'); i,j=(q.ravel() for q in np.meshgrid(range(0,len(rla),3),range(0,len(rlo),3),indexing='ij')); k=np.isfinite(rz[:,i,j]).mean(0)>.5; i,j=i[k],j[k]; R=np.full(((ND+3)*24,len(i)),np.nan+0j)
-    for t,z in zip(ht,rz): R[int((t-D0)/H)]=z[i,j]
+    prepara(); rla,rlo,rz,_,_=medido_radar(); i,j=(q.ravel() for q in np.meshgrid(range(0,len(rla),3),range(0,len(rlo),3),indexing='ij')); k=np.isfinite(rz[:ND*24,i,j]).mean(0)>.5; i,j=i[k],j[k]; R=rz[:,i,j]
     O=np.stack([R[d*24:d*24+24] for d in range(ND)]); F=_R['f']; M={n:np.stack([puntos(F[n] if n=='HYCOM' else F[n][d],d,rla[i],rlo[j],24) if n=='HYCOM' or d in F[n] else np.full((24,len(i)),np.nan+0j) for d in DIAS]) for n in F}; M['SOCIB y SMOC']=(M['SOCIB']+M['SMOC'])/2
     ok=np.isfinite(O); o=media(O,ok,3,2); E={n:abs(media(x,ok,3,2)-o) for n,x in M.items()}; return {n:np.array([100*np.mean(y[np.isfinite(y)]<=.3) if np.isfinite(y).sum()>=100 else np.nan for y in x]) for n,x in E.items()}
-if __name__=='__main__':
-    if len(sys.argv)>1: import time; t=time.time(); r=dia(int(sys.argv[1])); print(time.time()-t); [print(x) for x in r[:12]]; sys.exit()
-    os.makedirs(A+'modelos',exist_ok=True)
-    with Pool(4) as p: r=sum(p.map(dia,range(ND),chunksize=1),[])+sum(p.map(minimo,range(ND)),[])
-    pickle.dump(dict(filas=r,calidad=calidad()),open(A+'modelos.pkl','wb'))
+def todo():
+    a,b=[],[]
+    with Pool(min(4,os.cpu_count() or 1)) as p:
+        for k,(x,y) in enumerate(p.imap(los_dos,range(ND)),1):
+            a+=x; b+=y
+            if k%5==0 or k==ND: paso(f'Derivas: {k} de {ND} días')
+    if len({r[0] for r in a})<10: return dejar('modelos.pkl',None)   # con menos días no se compara nada
+    return dejar('modelos.pkl',dict(filas=a+b,calidad=calidad()))
