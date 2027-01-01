@@ -62,7 +62,7 @@ async function decir(texto) {
     reloj = setInterval(() => { dice.textContent = `Claude está pensando… ${Math.round((Date.now() - t0) / 1000)} s`; }, 500);
     const d = await pedir("claude/hipotesis", { turnos: turnos.map(({ de, texto }) => ({ de, texto })) });
     if (!sigue()) return;
-    const suyo = [d.mensaje, ...d.preguntas.map(x => "¿? " + x), ...d.hipotesis.map(h => `Hipótesis: ${h.titulo}. ${h.porque}`)].filter(Boolean).join("\n") || "(sin respuesta)";
+    const suyo = [d.mensaje, ...d.preguntas.map(x => "Pregunta: " + x), ...d.hipotesis.map(h => `Hipótesis: ${h.titulo}. ${h.porque}`)].filter(Boolean).join("\n") || "(sin respuesta)";
     charla = [...turnos, { de: "claude", texto: suyo.slice(0, 8000), respuesta: d }]; borrador = ""; pintarCharla(charla);
   } catch (x) {
     if (!sigue()) return;
@@ -97,11 +97,12 @@ function pintarCharla(turnos, pie) {
   caja.replaceChildren(...van);
 }
 function tarjetaClaude({ titulo, porque, dudas, campos: c }) {
+  const falta = nodo("ul", null, "por-confirmar"); falta.append(...dudas.map(t => nodo("li", t)));
   const s = nodo("section", null, "propuesta"), b = nodo("button", "Usar esta"), r = c.travesia; b.type = "button"; b.className = "usar";
   const horas = (x, y) => hora(x + "Z") + (y ? ` a ${hora(y + "Z")}` : "") + " UTC";
   const dato = [...(r ? [`de ${r.origen.join("-") || "?"} a ${r.destino.join("-") || "?"}`, r.salida.length ? "salió " + horas(...r.salida) : "sin hora", ...(r.nudos.length ? [r.nudos.join(" a ") + " kt"] : [])]
     : [c.posicion ?? "sin posición", c.hora ? horas(c.hora, c.hora_hasta) : "sin hora"]), c.objetos?.join(" o ") ?? "sin objeto", ...(c.hacia_atras ? ["hacia atrás"] : [])];
   b.onclick = () => { rellenar(c); for (const x of document.querySelectorAll("#sugerido .usar")) x.textContent = x === b ? "✓ En uso" : "Usar esta"; };
-  s.append(nodo("h4", titulo), nodo("p", dato.join(" · ")), nodo("p", porque), ...dudas.map(t => nodo("p", "¿? " + t, "duda")), b);
+  s.append(nodo("h4", titulo), nodo("p", dato.join(" · ")), nodo("p", porque), ...(dudas.length ? [nodo("p", "Por confirmar", "confirmar"), falta] : []), b);
   return s;
 }
