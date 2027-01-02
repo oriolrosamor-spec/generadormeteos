@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .. import hipotesis, interpretar, nomenclator
+from .. import derrota, hipotesis, interpretar, nomenclator, toponimia
 from ..geo import leer_posicion, texto_posicion
 from ..objetos import NOMBRES, tabla
 from ..vigilancia import estado
@@ -98,8 +98,16 @@ def sitio(texto: str):
     """Como `posicion`, y además conoce los nombres de la costa de Baleares y de Argelia."""
     if tramo := hipotesis.costa(texto):
         return {"tramo": tramo, "destinos": hipotesis.destinos(texto)}
+    if r := toponimia.region(texto):
+        return r
     nombre, lat, lon = hipotesis.situar(texto)
     return {"lat": lat, "lon": lon, "texto": texto_posicion(lat, lon), "nombre": nombre}
+
+
+@app.get("/api/derrota")
+def por_mar(de: str, a: str):
+    """Los puntos de giro para ir por mar de un sitio a otro."""
+    return derrota.giros(leer_posicion(de), leer_posicion(a))
 
 
 @app.get("/api/nomenclator")

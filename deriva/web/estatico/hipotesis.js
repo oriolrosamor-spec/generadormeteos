@@ -15,6 +15,7 @@ async function interpretar(lista) {
   b.disabled = false;
 }
 function rellenar(c) {
+  form.eslora.value = c.eslora ?? "";
   if (c.travesia) rellenarTravesia(c.travesia);
   else if (c.baliza) { form.ba_tipo.value = c.baliza.tipo; form.ba_por.value = c.baliza.por; form.ba_error.value = ""; ponerTipo("baliza"); notaBaliza(); }
   else ponerTipo("punto");
@@ -37,6 +38,10 @@ function ponerInterpretacion(d, cual = 0) {
   } else van.push(nodo("p", "No he sacado ningún dato del texto."));
   van.push(...d.preguntas.map(t => renglon("regular", t, "duda")));
   if (h?.dudas.length) { const l = nodo("ul", null, "por-confirmar"); l.append(...h.dudas.map(t => nodo("li", t))); van.push(nodo("p", "Por confirmar", "confirmar"), l); }
+  if (d.fase) {
+    const c = nodo("details", null, "fase-sar"), l = nodo("ul", null, "por-confirmar"); l.append(...d.fase.primero.map(t => nodo("li", t)));
+    c.append(nodo("summary", `Fase sugerida: ${d.fase.fase.toLowerCase()}`), nodo("small", `Motivo: ${d.fase.porque}. La declara el SMC.`), l); van.push(c);
+  }
   const f = nodo("div", null, "contesta"), c = nodo("textarea"), b = nodo("button", "Añadir", "principal"); c.id = "contestar"; c.rows = 1; c.maxLength = 4000; b.type = "button";
   c.placeholder = d.preguntas.length ? "Contesta aquí" : "Añade o corrige algo"; c.setAttribute("aria-label", c.placeholder);
   b.onclick = () => { const x = c.value.trim(); if (x) interpretar([...dichos, x]); }; c.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); b.click(); } };

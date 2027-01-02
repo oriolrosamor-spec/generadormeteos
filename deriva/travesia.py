@@ -1,7 +1,8 @@
 """Una embarcación que salió hacia un sitio y no llegó: de dónde, cuándo y a qué velocidad, con lo que no se sabe de cada cosa.
 
 Sin saber dónde se paró, cualquier milla de su ruta vale igual, y cualquier salida, hora y velocidad de las dadas también. Lo que exigiría
-haberse parado después de `tope` (ahora) se descarta: eso todavía no ha podido pasar. Desde donde se paró, deriva.
+haberse parado después de `tope` (ahora, o cuando se le echó en falta) se descarta: eso todavía no ha podido pasar. También lo de antes de `visto`, si
+alguien lo vio o habló con él. Desde donde se paró, deriva. Si en línea recta hay tierra, se va por los puntos de giro de `derrota.py`.
 
 Cómo navegaba tampoco se sabe. Con `gobierno` «incierto», a partes iguales: a rumbo fijo sin corregir lo que la empujan la corriente y el
 viento, corrigiendo hacia el destino cada varias horas, o a rumbo hasta ver un faro e ir hacia él. Son supuestos, no medidas.
@@ -15,12 +16,15 @@ from pathlib import Path
 
 import numpy as np
 
+from . import derrota
 from .geo import a_geo
 
 HORA = timedelta(hours=1)
 PASO_S = 1800.0             # del empuje mientras navega
 FIJO, A_RATOS, FAROS = range(3)
 CORRIGE_H = (3, 12)         # cada cuánto se corrige a ratos: cada embarcación, lo suyo
+SECCION_MN = 60             # una costa de salida larga se parte: cada trozo tiene su derrota
+LARGA_MN = 1000             # de punta a punta del Mediterráneo occidental, y sobra
 FARO_MN = 18                # a lo que se ve un faro alto desde una embarcación baja; de día, la costa
 
 
@@ -41,13 +45,14 @@ def _mar(lat, lon):
 @dataclass(frozen=True)
 class Travesia:
     """Horas en UTC sin zona. Un sitio exacto son dos puntos iguales; una hora exacta, dos horas iguales."""
-    origen: tuple            # ((lat, lon), (lat, lon)): el tramo de costa de donde pudo salir
+    origen: tuple            # ((lat, lon), (lat, lon), …): la costa de donde pudo salir, de punta a punta
     destino: tuple           # uno o varios tramos: cada embarcación iba a uno, todos igual de probables
     salida: tuple            # (primera, última) hora posible
     nudos: tuple             # (mínima, máxima)
     tope: datetime
     gobierno: str = "incierto"   # «incierto», «rumbo» (fijo, sin corregir) o «gps» (se ciñe a su ruta)
     desvio: float = 0.15     # error probable del rumbo, en fracción de lo navegado: el de la estima en el Manual SAR para embarcaciones menores
+    visto: datetime | None = None    # antes de esta hora seguía navegando (o a bordo)
 
     def __post_init__(self):
         if not self.destino:
@@ -62,11 +67,21 @@ class Travesia:
             raise ValueError("Travesía: la velocidad va de 0,5 a 60 nudos, de menor a mayor")
         if not 0 <= self.desvio <= 0.5:
             raise ValueError("Travesía: el desvío va del 0 al 50 %")
-        millas = np.array([self.millas(*a, *b) for a in self.origen for d in self.destino for b in d])
-        if millas.min() < 1:
+        if self.visto and self.visto >= self.tope:
+            raise ValueError("Travesía: la última vez que se le vio tiene que ser anterior a cuando se le echó en falta")
+        derecho = np.array([self.millas(*a, *b) for a in self.origen for d in self.destino for b in d])
+        if derecho.min() < 1:
             raise ValueError("Travesía: la salida y el destino son el mismo sitio")
-        if millas.max() > 600:
-            raise ValueError("Travesía: más de 600 millas entre la salida y el destino; revisa las posiciones")
+        if derecho.max() > LARGA_MN:
+            raise ValueError(f"Travesía: más de {LARGA_MN} millas entre la salida y el destino; revisa las posiciones")
+        largos = np.array([self.millas(*a, *b) for a, b in zip(self.origen, self.origen[1:])])
+        trozos = [max(int(np.ceil(x / SECCION_MN)), 1) for x in largos]
+        secciones = [(k, (i + 0.5) / n) for k, n in enumerate(trozos) for i in range(n)]
+        object.__setattr__(self, "_costa", (np.r_[0, np.cumsum(largos)], np.cumsum([0, *trozos]), np.array(trozos)))
+        punto = lambda k, f: tuple(round(x + f * (y - x), 4) for x, y in zip(self.origen[k], self.origen[k + 1]))
+        # {sección: {destino: puntos de giro}}
+        object.__setattr__(self, "giros", [[derrota.giros(punto(k, f), tuple(round(x, 4) for x in self.medio(d))) for d in self.destino] for k, f in secciones])
+        millas = np.array([self._largo(a, g, b) for a, k in ((self.origen[0], 0), (self.origen[-1], -1)) for d, g in zip(self.destino, self.giros[k]) for b in d])
         object.__setattr__(self, "_millas", (float(millas.min()), float(millas.max())))
 
     @staticmethod
@@ -75,7 +90,39 @@ class Travesia:
 
     @staticmethod
     def medio(tramo):
-        return tuple((a + b) / 2 for a, b in zip(*tramo))
+        if len(tramo) == 2:
+            return tuple((a + b) / 2 for a, b in zip(*tramo))
+        p = np.array(tramo)
+        s = np.r_[0, np.cumsum([Travesia.millas(*a, *b) for a, b in zip(p, p[1:])])]
+        return tuple(float(np.interp(s[-1] / 2, s, x)) for x in p.T)
+
+    def _largo(self, a, giros, b):
+        p = (a, *giros, b)
+        return float(sum(self.millas(*x, *y) for x, y in zip(p, p[1:])))
+
+    def _salidas(self, u):
+        """(lat, lon, sección) de la costa de salida a la fracción `u` de su largo."""
+        if len(self.origen) == 2:
+            lat, lon = (a + u * (b - a) for a, b in zip(*self.origen))
+            return lat, lon, np.minimum((u * self._costa[2][0]).astype(int), self._costa[2][0] - 1)
+        s, antes, trozos = self._costa
+        d = u * s[-1]
+        k = np.clip(np.searchsorted(s, d, "right") - 1, 0, len(trozos) - 1)
+        f, p = (d - s[k]) / np.maximum(s[k + 1] - s[k], 1e-9), np.array(self.origen)
+        lat, lon = (p[k] + f[:, None] * (p[k + 1] - p[k])).T
+        return lat, lon, antes[k] + np.minimum((f * trozos[k]).astype(int), trozos[k] - 1)
+
+    def _puntos(self, seccion, cual, la, lo, la2, lo2):
+        """(lats, lons, millas acumuladas) de la derrota de cada una, [punto, embarcación]: salida, giros y destino. Las más cortas repiten el destino."""
+        n = 2 + max((len(g) for fila in self.giros for g in fila), default=0)
+        lat, lon = np.tile(la2, (n, 1)), np.tile(lo2, (n, 1))
+        lat[0], lon[0] = la, lo
+        for s in np.unique(seccion) if n > 2 else ():
+            for j in range(len(self.destino)):
+                k = np.flatnonzero((seccion == s) & (cual == j))
+                for i, g in enumerate(self.giros[s][j], 1):
+                    lat[i, k], lon[i, k] = g
+        return lat, lon, np.concatenate([np.zeros((1, lat.shape[1])), np.cumsum(self.millas(lat[:-1], lon[:-1], lat[1:], lon[1:]), 0)])
 
     @property
     def llegada(self):
@@ -87,7 +134,7 @@ class Travesia:
         """La última hora a la que pudo pararse."""
         return min(self.tope, self.llegada[1])
 
-    def _navegar(self, lat, lon, meta, nudos, sale, para, empuje, modo=None, cada=None, error=None, marcas=None):
+    def _navegar(self, lat, lon, puntos, nudos, sale, para, empuje, modo=None, cada=None, error=None, marcas=None):
         """(lat, lon, llegó) al pararse: rumbo y velocidad por el agua más el empuje de cada sitio y hora. `error`: el suyo, en fracción de su velocidad."""
         modo, error = np.zeros(len(lat), int) if modo is None else modo, np.zeros((2, len(lat))) if error is None else error
         def hacia(k, la, lo):
@@ -95,6 +142,10 @@ class Travesia:
             d = np.maximum(np.hypot(x, y), 1e-6)
             return nudos[k] * x / d, nudos[k] * y / d, d
         todas = np.arange(len(lat))
+        plat, plon, millas = puntos
+        tramo, todos = np.ones(len(lat), int), np.arange(len(lat))      # a qué punto va cada una
+        meta = np.array([plat[tramo, todos], plon[tramo, todos]])
+        vira = len(plat) > 2
         ve, vn, _ = hacia(todas, *meta)
         llego, pensado, luces = np.zeros(len(lat), bool), sale.copy(), faros()
         if len(luces):      # los de cerca de donde sale no son los que busca
@@ -103,10 +154,27 @@ class Travesia:
         while t < para.max():
             dt = (np.minimum(para, t + PASO_S) - np.maximum(sale, t)).clip(0) / 3600
             k = np.flatnonzero((dt > 0) & ~llego)
+            if vira and len(k):     # lo navegado por corredera dice que toca virar
+                hecho = nudos * (t - sale) / 3600
+                for _ in range(len(plat) - 2):
+                    g = k[(tramo[k] < len(plat) - 1) & (hecho[k] >= millas[tramo[k], k] - 1e-6)]
+                    g = g[millas[np.minimum(tramo[g] + 1, len(plat) - 1), g] > millas[tramo[g], g]]
+                    if not len(g):
+                        break
+                    i0 = tramo[g]
+                    tramo[g] += 1
+                    meta[:, g] = plat[tramo[g], g], plon[tramo[g], g]
+                    ve[g], vn[g], _ = hacia(g, *meta[:, g])
+                    fijo = g[modo[g] == FIJO]       # sin corregir, el rumbo que llevaba pensado
+                    if len(fijo):
+                        i0 = i0[modo[g] == FIJO]
+                        y, x = 60 * (plat[i0 + 1, fijo] - plat[i0, fijo]), 60 * (plon[i0 + 1, fijo] - plon[i0, fijo]) * np.cos(np.radians(plat[i0, fijo]))
+                        d = np.maximum(np.hypot(x, y), 1e-6)
+                        ve[fijo], vn[fijo] = nudos[fijo] * x / d, nudos[fijo] * y / d
             if len(k):
                 toca = k[(modo[k] == A_RATOS) & (t - pensado[k] >= cada[k])] if cada is not None else k[:0]
                 if len(toca):
-                    ve[toca], vn[toca], d = hacia(toca, meta[0][toca], meta[1][toca])
+                    ve[toca], vn[toca], d = hacia(toca, *meta[:, toca])
                     pensado[toca] = t
                 va_e, va_n = ve[k] + error[0, k] * nudos[k], vn[k] + error[1, k] * nudos[k]
                 q = np.flatnonzero(modo[k] == FAROS)
@@ -115,7 +183,12 @@ class Travesia:
                     j = lejos.argmin(1)
                     ve_luz = lejos[np.arange(len(q)), j] < FARO_MN
                     q, j = q[ve_luz], j[ve_luz]
-                    va_e[q], va_n[q], d = hacia(k[q], *luces[j].T)
+                    if vira:        # quien bordea una isla ve el faro, sabe dónde está y sigue
+                        va_e[q], va_n[q], _ = hacia(k[q], *meta[:, k[q]])
+                        ve[k[q]], vn[k[q]], q = va_e[q], va_n[q], q[:0]
+                        d = np.zeros(0)
+                    else:
+                        va_e[q], va_n[q], d = hacia(k[q], *luces[j].T)
                     llego[k[q[d < nudos[k[q]] * PASO_S / 3600 + 0.5]]] = True       # quien llega al faro no se ha perdido
                 e, n = empuje(self.salida[0] + timedelta(seconds=float(t + PASO_S / 2)), lat[k], lon[k])
                 lat[k], lon[k] = a_geo((va_e + e) * dt[k], (va_n + n) * dt[k], lat[k], lon[k])
@@ -126,20 +199,22 @@ class Travesia:
 
     def traza(self, empuje):
         """Por cada destino, por dónde habría ido sin corregir, saliendo a media zona y a media hora, a la velocidad media: ([(lat, lon)], a dónde creía llegar)."""
-        return [self._traza(empuje, self.medio(d)) for d in self.destino]
+        return [self._traza(empuje, self.medio(d), g) for d, g in zip(self.destino, self.giros[len(self.giros) // 2])]
 
-    def _traza(self, empuje, b):
+    def _traza(self, empuje, b, giros):
         a = self.medio(self.origen)
         v, sale = sum(self.nudos) / 2, (self.salida[1] - self.salida[0]).total_seconds() / 2
         tope = (self.tope - self.salida[0]).total_seconds()
         if sale >= tope:
             return [a], a
-        millas = float(self.millas(*a, *b))
+        millas = self._largo(a, giros, b)
         para = min(sale + millas / v * 3600, tope)
         marcas, f = [a], (para - sale) / 3600 * v / millas
         uno = lambda x: np.array([float(x)])
-        self._navegar(uno(a[0]), uno(a[1]), (uno(b[0]), uno(b[1])), uno(v), uno(sale), uno(para), empuje, marcas=marcas)
-        return marcas, tuple(x + f * (y - x) for x, y in zip(a, b))
+        p = np.array([a, *giros, b])
+        s = np.r_[0, np.cumsum([self.millas(*x, *y) for x, y in zip(p, p[1:])])]
+        self._navegar(uno(a[0]), uno(a[1]), (*p.T[:, :, None], s[:, None]), uno(v), uno(sale), uno(para), empuje, marcas=marcas)
+        return marcas, tuple(x + f * (y - x) for x, y in zip(a, b)) if not giros else tuple(float(np.interp(f * s[-1], s, x)) for x in p.T)
 
     def sortear(self, n, rng, empuje=None):
         """(lat, lon, segundos desde la primera salida) de `n` paradas posibles, por orden de hora. `empuje(t, lat, lon)`: (este, norte) en nudos."""
@@ -147,28 +222,37 @@ class Travesia:
         for _ in range(60):
             m = max(4 * faltan, 2000)
             u, w, f, s, k = rng.random((5, m))
-            la, lo = (a + u * (b - a) for a, b in zip(*self.origen))
-            d = np.array(self.destino)[rng.integers(0, len(self.destino), m)]
+            la, lo, seccion = self._salidas(u)
+            cual = rng.integers(0, len(self.destino), m)
+            d = np.array(self.destino)[cual]
             la2, lo2 = (d[:, 0] + w[:, None] * (d[:, 1] - d[:, 0])).T
-            millas = f * self.millas(la, lo, la2, lo2)
+            puntos = self._puntos(seccion, cual, la, lo, la2, lo2)
+            millas = f * puntos[2][-1]
             sale, nudos = s * (self.salida[1] - self.salida[0]).total_seconds(), self.nudos[0] + k * (self.nudos[1] - self.nudos[0])
             t = sale + millas / nudos * 3600
             if self.gobierno != "gps" and empuje:
                 j = t <= (self.tope - self.salida[0]).total_seconds()        # lo demás no ha pasado aún: no hace falta seguirlo
                 la, lo, la2, lo2, millas, sale, nudos, t = (x[j] for x in (la, lo, la2, lo2, millas, sale, nudos, t))
+                puntos = tuple(x[:, j] for x in puntos)
                 if not len(t):
                     continue
                 modo = rng.integers(0, 3, len(t)) if self.gobierno == "incierto" else np.full(len(t), FIJO)
-                lat, lon, llego = self._navegar(la.copy(), lo.copy(), (la2, lo2), nudos, sale, t, empuje, modo, rng.uniform(*CORRIGE_H, len(t)) * 3600,
+                lat, lon, llego = self._navegar(la.copy(), lo.copy(), puntos, nudos, sale, t, empuje, modo, rng.uniform(*CORRIGE_H, len(t)) * 3600,
                                                 rng.normal(0, self.desvio / np.sqrt(2 * np.log(2)), (2, len(t))))
                 lat, lon, t = (x[~llego] for x in (lat, lon, t))
-            else:
+            elif len(puntos[0]) == 2:
                 lat, lon = la + f * (la2 - la), lo + f * (lo2 - lo)
+            else:
+                k, todas = np.clip((puntos[2] <= millas).sum(0) - 1, 0, len(puntos[0]) - 2), np.arange(m)
+                g = (millas - puntos[2][k, todas]) / np.maximum(puntos[2][k + 1, todas] - puntos[2][k, todas], 1e-9)
+                lat, lon = (p[k, todas] + g * (p[k + 1, todas] - p[k, todas]) for p in puntos[:2])
             if self.desvio and not (self.gobierno != "gps" and empuje):
                 # Una fracción de lo navegado, como una estima. 1,1774: de error probable a sigma.
                 dlat, dlon = a_geo(*(rng.normal(0, self.desvio / np.sqrt(2 * np.log(2)), (2, m)) * millas), lat, 0.0)
                 lat, lon = dlat, lon + dlon
             vale = (t <= (self.tope - self.salida[0]).total_seconds()) & _mar(lat, lon)
+            if self.visto:
+                vale &= t >= (self.visto - self.salida[0]).total_seconds()
             hechas.append(np.stack([lat, lon, t])[:, vale][:, :faltan])
             faltan -= hechas[-1].shape[1]
             if not faltan:
@@ -182,7 +266,7 @@ class Travesia:
         a, b = self.llegada
         return (f"Travesía {f'hacia {len(self.destino)} destinos posibles, a partes iguales, ' if len(self.destino) > 1 else ''}de {rango(*(round(m) for m in self._millas), 'mn')} a {rango(*self.nudos, 'kt')}".replace(".", ",")
                 + f". Llegada estimada: {f'entre el {a:%d/%m %H:%M} y el {b:%d/%m %H:%M}' if a != b else f'el {a:%d/%m %H:%M}'} UTC"
-                + f". Punto de parada desconocido: igual probabilidad en toda la derrota navegada antes del {self.fin:%d/%m %H:%M} UTC, con deriva desde ese punto"
+                + f". Punto de parada desconocido: igual probabilidad en toda la derrota navegada {f'entre el {self.visto:%d/%m %H:%M} y' if self.visto else 'antes d'}el {self.fin:%d/%m %H:%M} UTC, con deriva desde ese punto"
                 + {"rumbo": ". Gobierno a rumbo fijo, con abatimiento y deriva durante la navegación", "gps": ". Gobierno con GPS, ceñido a la ruta",
                    "incierto": ". Modo de gobierno desconocido; hipótesis a partes iguales: rumbo sin corrección, corrección cada varias horas o rumbo hasta avistar un faro"}[self.gobierno]
                 + (f". Desvío de la ruta, {self.desvio * 100:.0f} % de lo navegado" if self.desvio else ""))

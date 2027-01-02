@@ -211,7 +211,7 @@ class Salidas(unittest.TestCase):
         flota = [u for u in c.get("/api/unidades").json()["flota"] if u["operativa"]]
         h = {"zona": {"lat": 39.40, "lon": 3.45, "largo": 4, "ancho": 4, "eje": 0, "poc": .5}, "instante": "2026-07-01T12:00Z", "viento_kt": 10,
              "relieve": {"sur": r.sur, "norte": r.norte, "oeste": r.oeste, "este": r.este, "maximo": m, "filas": 90, "columnas": 90, "valores": [int(v) for v in (r.densidad / m * 1000).ravel()]}}
-        d = c.post("/api/sugerir", json={"horizontes": [h], "unidades": flota, "aviso": "2026-07-01T10:00Z", "objetos": ["velero"]}).json()
+        d = c.post("/api/sugerir", json={"horizontes": [h], "unidades": flota, "aviso": "2026-07-01T10:00Z", "objetos": ["contenedor"]}).json()       # no está en las tablas
         self.assertTrue(d["falta_barrido"])
         self.assertEqual([u["nombre"] for u in d["elegidas"]][:2], ["Helimer Palma (AW139)", "Salvamar Mimosa"])
         self.assertFalse(any("Cruz Roja" in u["nombre"] for u in d["elegidas"]))

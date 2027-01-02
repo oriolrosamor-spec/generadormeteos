@@ -143,7 +143,31 @@ Propios: `error_viento_kt`, `memoria_viento_h`, `error_corriente_kt`, `memoria_c
 - Propone hasta tres supuestos si cambian la búsqueda: con el kayak o separado de él; en la balsa, en el agua o con el casco. Está puesto el primero. El orden es una regla, no una probabilidad.
 - Pregunta lo que falta y se le contesta debajo («3 millas al este», «las 17:30», «sin chaleco»). Lo último dicho manda. Lo que no entiende lo pregunta: no inventa posiciones ni horas.
 - Una hora de «echan en falta» no es la de la última noticia, y un objeto encontrado vacío se calcula hacia atrás.
+- Entiende puertos de Francia, Italia, Argelia, Marruecos, Túnez, Portugal y España (`toponimia.py`, `costas.json`, GeoNames CC-BY 4.0) y costas enteras: «Francia», «la península», «el Estrecho». A «Mallorca» sin decir puerto, se reparte entre los principales.
+- De un buque que sí llegó: la ruta se acota entre «visto por última vez» y «echado en falta». Con una sola persona a bordo de un velero se añade el supuesto de que cayó y el barco sigue solo.
+- Sin velocidad, pone la habitual de ese tipo de barco y dice que es supuesta. Desde una playa, pone la última posición a media milla mar adentro y dice que es supuesta.
+- Sugiere la fase de emergencia (Manual SAR II, 3.2) y lo primero que mirar. Es una sugerencia: la declara el SMC.
 - Límites: solo castellano, y solo las maneras de decirlo que están en las reglas. Cada frase nueva que falle va a `tests/test_deriva_interpretar.py`, siempre inventada, nunca de un caso real.
+
+#### Por dónde va y con qué se ve
+
+- `derrota.py`: la ruta por mar entre dos puertos, con sus puntos de giro para no cruzar tierra. La travesía se reparte a lo largo de ella.
+- La eslora elige la fila de las tablas del apéndice N (`objetos.se_ve`): con ella hay ancho de barrido, POD y POS para lanchas, veleros, pesqueros y balsas. Entre dos tamaños se usa el menor. Sin eslora se supone una y se dice. Kayak, tabla o flotador no están en las tablas: se usa lo más pequeño que hay (aprox.).
+- Moto de agua, flotador, patín de pedales y kitesurf no están en la tabla de deriva: se usa el objeto más parecido y se avisa.
+
+#### Casos inventados
+
+`python -m deriva.validacion.casos 1500 1` inventa casos de doce familias con su respuesta (travesías, pateras, caídas de ferris y mercantes, averías, naufragios, playa, nadadores, buceo, balizas, hallazgos) y cuenta cuántos salen bien, cuántos se preguntan y cuántos salen mal sin decirlo. Lo peligroso es lo último.
+
+| Frases | Enteras bien | Algo mal sin decirlo |
+|---|---|---|
+| Las del generador, antes de estas reglas | 38 % | 18 % |
+| Las del generador, ahora | 100 % | 0 % |
+| Primera tanda ciega, la primera vez | 46 % | 0 % |
+| Segunda tanda ciega, la primera vez | 26 % | 0,3 % |
+| Las dos tandas, tras generalizar | 100 % | 0 % |
+
+El 100 % no es lo que pasará en una guardia: las reglas y las frases son de la misma mano. Lo que más se parece a una frase nueva son las tandas ciegas la primera vez. Hacen falta frases escritas por quien atiende las llamadas.
 
 ### Quién elige los parámetros
 
@@ -307,6 +331,7 @@ El abatimiento sale de la tabla de OpenDrift. Para «persona» da menos que el e
 ## Pruebas
 
 ```bash
+python -m unittest tests.test_deriva_casos
 python -m unittest tests.test_deriva tests.test_deriva_datos tests.test_deriva_plan
 pip install httpx && python -m unittest tests.test_deriva_web
 ```

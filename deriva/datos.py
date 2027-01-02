@@ -353,7 +353,7 @@ def _ahora():
 def _banda(modelo, variable, t, n, filas, columnas):
     """[lat, lon, hora] en nudos: `n` horas del archivo desde `t`, todas del mismo fichero."""
     from omfiles import OmFileReader
-    if modelo is ERA5 and t.year <= 2021:
+    if modelo.clave == ERA5.clave and t.year <= 2021:
         trozo, inicio = f"year_{t.year}", datetime(t.year, 1, 1)
     else:
         k = (t - datetime(1970, 1, 1)) // (modelo.trozo_h * HORA)
@@ -373,7 +373,7 @@ def _archivo(modelo, variables, tiempos, caja, hilos):
     with _candado:
         if clave in _memoria:
             return _memoria[clave]
-    fichero = lambda t: ((t - datetime(1970, 1, 1)) // (modelo.trozo_h * HORA), t.year if modelo is ERA5 else 0)
+    fichero = lambda t: ((t - datetime(1970, 1, 1)) // (modelo.trozo_h * HORA), t.year if modelo.clave == ERA5.clave else 0)
     tramos = {}
     for t in tiempos:
         tramos.setdefault(fichero(t), []).append(t)
@@ -598,7 +598,7 @@ def _zarr_abrir(url):
     return meta["uo/.zarray"], *(_zarr_eje(url, meta, e) for e in ("time", "latitude", "longitude"))
 
 
-def descargar_medsea(t0, t1, lat, lon, hilos):
+def descargar_medsea(t0, t1, lat, lon, hilos, mas=0):
     """Corriente horaria de Copernicus en el Mediterráneo; None si no cubre el sitio o las horas."""
     for producto, serie, tipo in MEDSEA_SERIES:
         versiones = _una_vez(("copernicus", serie), lambda: _versiones(producto, serie))
@@ -615,7 +615,7 @@ def descargar_medsea(t0, t1, lat, lon, hilos):
         """Del último valor que no pasa de `a` al primero que llega a `b`."""
         return max(int(np.searchsorted(eje, a, "right")) - 1, 0), min(int(np.searchsorted(eje, b)) + 1, len(eje))
     tramos = [tramo(minutos, minuto(t0), minuto(t1)),
-              *(tramo(eje, np.floor(x) - MEDSEA_MARGEN, np.floor(x) + MEDSEA_MARGEN + 1) for eje, x in ((lats, lat), (lons, lon)))]
+              *(tramo(eje, np.floor(x) - MEDSEA_MARGEN - mas, np.floor(x) + MEDSEA_MARGEN + mas + 1) for eje, x in ((lats, lat), (lons, lon)))]
     if any(b - a < 2 for a, b in tramos) or not (lats[0] <= lat <= lats[-1] and lons[0] <= lon <= lons[-1]):
         return None
     clave = "medsea", urls[tipo], dia, *tramos
@@ -672,9 +672,20 @@ def completar(caso):
     return preparar(caso)[:2]
 
 
+def _de_mas(caso):
+    """Grados de más alrededor del centro para que el recuadro tape toda la travesía: fuera de él se usaría el valor del borde."""
+    if not caso.travesia:
+        return 0
+    r = caso.travesia
+    puntos = np.array([*r.origen, *(p for d in r.destino for p in d), *(p for fila in r.giros for g in fila for p in g)])
+    return max(int(np.ceil(np.abs(puntos - np.array(caso.centro)).max() - 2.5)), 0)
+
+
 def bajar(caso):
     """{magnitud: {clave: Campo o None}} de lo que falte en el caso, y lo que midan el radar y las boyas si están cerca."""
     t0, t1 = _ventana(caso)
+    mas = _de_mas(caso)
+    ancho = lambda modelo: replace(modelo, margen=modelo.margen + mas) if mas else modelo
     faltan = [m for m in FUENTES if getattr(caso, m) is None]
     variables = {"viento": VIENTO, "corriente": CORRIENTE}
     # Dos niveles de hilos: uno por modelo y otro, común, por fichero.
@@ -699,18 +710,18 @@ def bajar(caso):
             previas = CONTRASTE_H if con_boyas and magnitud == "viento" else 24 if (con_radar or con_boyas or con_contraste) and magnitud == "corriente" else 0
             desde = t0 - previas * HORA
             if modelo is None:
-                return modelos.submit(propia, {"socib": descargar_wmop, "medsea": descargar_medsea}[clave], desde)
+                return modelos.submit(propia, {"socib": descargar_wmop, "medsea": lambda *x: descargar_medsea(*x, mas)}[clave], desde)
             if modelo is ECMWF and magnitud == "viento":
                 return modelos.submit(ecmwf, desde)
-            return modelos.submit(descargar, modelo, variables[magnitud], desde, t1, *caso.centro, hilos)
+            return modelos.submit(descargar, ancho(modelo), variables[magnitud], desde, t1, *caso.centro, hilos)
 
         def ecmwf(desde):
             """Antes de 2024 no hay archivo de su previsión: sirve su reanálisis."""
             try:
-                campo = descargar(ECMWF, VIENTO, desde, t1, *caso.centro, hilos)
+                campo = descargar(ancho(ECMWF), VIENTO, desde, t1, *caso.centro, hilos)
             except OSError:
                 campo = None
-            return campo or (descargar(ERA5, VIENTO, desde, t1, *caso.centro, hilos)
+            return campo or (descargar(ancho(ERA5), VIENTO, desde, t1, *caso.centro, hilos)
                              if t1 < _ahora() - ARCHIVO_DIAS * 24 * HORA else None)
         pedidos = {m: {k: pedir(m, k, x) for k, x in FUENTES[m].items()} for m in faltan}
 

@@ -99,6 +99,7 @@ class Peticion(BaseModel):
     visibilidad_mn: float | None = None
     respetar_sar: bool = False
     sin_tierra: bool = True
+    eslora_m: float | None = Field(None, gt=0, le=400)
     viento_kt: float = 0           # esto y lo que sigue lo pone el cálculo nuevo
     linea: list[Punto] = Field([], max_length=400)
     es_ruta: bool = True

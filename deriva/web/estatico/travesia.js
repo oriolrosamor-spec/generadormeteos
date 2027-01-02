@@ -38,6 +38,12 @@ async function leerSitios() {
       if (base === "tr_destino" && d.destinos) { situados[k] = { de, nombre: de, destinos: d.destinos }; form.tr_destino2.value = ""; delete situados.tr_destino2; return; }
       [form[base].value, form[base + "2"].value] = d.tramo; otra = true; return;
     }
+    if (r?.ok && d?.destinos && "costa" in d) {   // una costa entera: «Francia», «la península»
+      const base = k.replace("2", ""), sale = base === "tr_origen";
+      if (k !== base || sale && !d.costa) { malos[k] = sale && !d.costa ? `«${de}» es muy grande: pon de qué puerto salió` : `«${de}» es una costa entera: ponla en la primera casilla`; return; }
+      situados[k] = sale ? { de, nombre: d.nombre, costa: d.costa } : { de, nombre: d.nombre, destinos: d.destinos };
+      form[base + "2"].value = ""; delete situados[base + "2"]; return;
+    }
     if (r?.ok && d) situados[k] = { ...d, de }; else malos[k] = d?.error ?? "GARBÍ no contesta";
   }));
   if (otra) return leerSitios();
@@ -45,13 +51,20 @@ async function leerSitios() {
   for (const k of ["tr_origen", "tr_destino"]) {
     const n = $(`[data-nota=${k}]`), mal = malos[k] ?? malos[k + "2"], van = [situados[k], situados[k + "2"]].filter(Boolean);
     n.className = mal ? "mal" : "";
-    n.textContent = mal ?? (van.length ? van.map(s => s.nombre ? `${s.nombre}, ${s.texto}` : s.texto).join(" a ") : "Un sitio, unas coordenadas o un toque en el mapa. Si no se sabe, los dos extremos de la costa.");
+    n.textContent = mal ?? (van.length ? van.map(s => s.costa ? `${s.nombre}: toda la costa por igual. Con el puerto, la zona se reduce mucho` : s.nombre ? `${s.nombre}, ${s.texto}` : s.texto).join(" a ") : "Un sitio, unas coordenadas o un toque en el mapa. Si no se sabe, los dos extremos de la costa.");
   }
-  const tramo = k => [situados[k], situados[k + "2"]].filter(Boolean).map(s => [s.lat, s.lon]);
+  const tramo = k => situados[k]?.costa ? situados[k].costa.map(s => [s.lat, s.lon]) : [situados[k], situados[k + "2"]].filter(Boolean).map(s => [s.lat, s.lon]);
   const varios = situados.tr_destino?.destinos; pintarDestinos(varios);
   if (varios) { const n = $("[data-nota=tr_destino]"); n.className = ""; n.textContent = "Varias derrotas, a partes iguales. Quita las que no encajen."; }
   const o = tramo("tr_origen"), d = varios ? quedan().map(x => x.puntos.map(p => [p.lat, p.lon])) : [tramo("tr_destino")].filter(x => x.length); dibujarRuta({ origen: o, destino: d });
+  if (o.length && d.length) ponerGiros(o, d, turno);
   if (o.length && d.length && !resultado) mapa.fitBounds([...o, ...d.flat()], { padding: [50, 50], animate: false });
+}
+/** La misma ruta, por donde de verdad se puede ir sin cruzar tierra. */
+async function ponerGiros(o, d, turno) {
+  const medio = p => p.length > 2 ? p[p.length >> 1] : [(p[0][0] + p.at(-1)[0]) / 2, (p[0][1] + p.at(-1)[1]) / 2], en = ([la, lo]) => `${la.toFixed(4)}, ${lo.toFixed(4)}`;
+  const giros = await Promise.all(d.map(x => fetch(`api/derrota?de=${encodeURIComponent(en(medio(o)))}&a=${encodeURIComponent(en(medio(x)))}`).then(r => r.ok ? r.json() : []).catch(() => [])));
+  if (turno === turnoRuta && esTravesia() && !resultado && giros.some(g => g.length)) dibujarRuta({ origen: o, destino: d, giros: [giros] });
 }
 const quitados = () => form.tr_quitados.value.split("|").filter(Boolean), quedan = () => situados.tr_destino.destinos.filter(x => !quitados().includes(x.nombre));
 function pintarDestinos(varios) {
@@ -62,12 +75,12 @@ function pintarDestinos(varios) {
   }));
 }
 /** El tramo de salida, el de destino y las rutas que quería hacer, en discontinuo; continua, por dónde la llevaría el mar. */
-function dibujarRuta({ origen, destino, traza }, texto) {
+function dibujarRuta({ origen, destino, traza, giros }, texto) {
   capaRuta?.remove(); capaRuta = L.layerGroup().addTo(mapa); marca?.remove(); marca = null;
   if (typeof destino[0]?.[0] === "number") { destino = [destino]; traza = traza && [traza]; }   // un caso guardado antes de haber varios destinos
   const linea = (p, o) => L.polyline(p, { interactive: false, ...o }).addTo(capaRuta);
   if (origen.length && destino.length) {
-    const rutas = destino.flatMap(d => [[origen[0], d[0]], [origen.at(-1), d.at(-1)]]);
+    const por = (k, i) => giros?.at(k)?.[i] ?? [], rutas = destino.flatMap((d, i) => [[origen[0], ...por(0, i), d[0]], [origen.at(-1), ...por(-1, i), d.at(-1)]]);
     for (const r of rutas.filter((r, i) => rutas.findIndex(x => `${x}` === `${r}`) === i)) { linea(r, { color: "#fff", weight: 4, opacity: .7 }); const l = linea(r, { color: "#0f4a96", weight: 2, dashArray: "7 6", interactive: !!texto }); if (texto) l.bindTooltip(nodo("span", texto), { className: "ruta-nota" }); }
   }
   for (const t of traza ?? []) if (t.length > 1) { linea(t, { color: "#fff", weight: 5, opacity: .8 }); linea(t, { color: "#0f4a96", weight: 3, interactive: true }).bindTooltip("Por dónde la llevarían la corriente y el viento si no corrigiera, saliendo a media hora y a media velocidad", { sticky: true, className: "ruta-nota" }); }
@@ -116,6 +129,7 @@ function leerTravesia() {
   const par = k => {
     const n = k === "tr_origen" ? "de dónde salió" : "hacia dónde iba";
     if (!form[k].value.trim()) throw Error("Falta " + n);
+    if (situados[k]?.de === form[k].value.trim() && situados[k].costa) return situados[k].costa.map(s => s.texto);
     return [k, k + "2"].filter(c => form[c].value.trim()).map(c => { if (situados[c]?.de !== form[c].value.trim()) throw Error(`No sé situar «${form[c].value.trim()}», ${n}`); return situados[c].texto; });
   };
   const origen = par("tr_origen"), varios = form.tr_destino.value.trim() && situados.tr_destino?.de === form.tr_destino.value.trim() && situados.tr_destino.destinos;
@@ -124,11 +138,13 @@ function leerTravesia() {
   if (!form.tr_salida.value) throw Error("Falta cuándo salió");
   const v = numero(form.tr_nudos), w = numero(form.tr_nudos2), d = numero(form.tr_desvio);
   return { origen, destino, nombres, salida: [form.tr_salida, form.tr_salida2].filter(c => c.value).map(c => c.value + "Z"),
-    nudos: v == null && w == null ? [4, 8] : [v ?? w, w ?? v], desvio: (d ?? DESVIO[form.tr_gobierno.value]) / 100, gobierno: form.tr_gobierno.value, tope: new Date().toISOString() };
+    nudos: v == null && w == null ? [4, 8] : [v ?? w, w ?? v], desvio: (d ?? DESVIO[form.tr_gobierno.value]) / 100, gobierno: form.tr_gobierno.value,
+    tope: form.tr_falta.value ? form.tr_falta.value + "Z" : new Date().toISOString(), ...(form.tr_visto.value && { visto: form.tr_visto.value + "Z" }) };
 }
-/** Una travesía propuesta (Claude) -> los campos. */
-function rellenarTravesia({ origen, destino, salida, nudos }) {
+/** Una travesía propuesta (las reglas o Claude) -> los campos. */
+function rellenarTravesia({ origen, destino, salida, nudos, visto, falta, gobierno, desvio }) {
   for (const [k, v] of [["tr_origen", origen], ["tr_destino", destino], ["tr_salida", salida], ["tr_nudos", nudos]]) { form[k].value = v?.[0] ?? ""; form[k + "2"].value = v?.[1] ?? ""; }
+  form.tr_visto.value = visto ?? ""; form.tr_falta.value = falta ?? ""; form.tr_gobierno.value = gobierno ?? "incierto"; form.tr_desvio.value = desvio ?? "";
   form.tr_quitados.value = ""; ponerTipo("travesia");
 }
 ponerTipo(form.tipo_caso.value); notaBaliza();

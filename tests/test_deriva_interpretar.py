@@ -42,7 +42,8 @@ class Tipos(unittest.TestCase):
             self.assertNotIn("posicion", c)
             self.assertEqual((c["travesia"]["origen"], c["travesia"]["destino"][0][:15], c["travesia"]["salida"], c["travesia"]["nudos"]), (["Palma"], "Puerto de Ibiza", ["2026-12-31T09:00"], ["12"]), frase)
         d = lee("Velero salió de Sóller hacia Menorca ayer a las 8")
-        self.assertIn("qué puerto o cala de Menorca", " ".join(d["preguntas"]))
+        self.assertEqual((d["preguntas"], d["hipotesis"][0]["campos"]["travesia"]["destino"]), ([], ["Puertos de Menorca"]))     # no se sabe a cuál: entre todos
+        self.assertIn("qué puerto o cala de Menorca", " ".join(lee("Velero salió de Menorca hacia Sóller ayer a las 8")["preguntas"]))
         c = primera("Velero salió de Sóller hacia Menorca ayer a las 8", "a Ciutadella")
         self.assertEqual((c["travesia"]["origen"], c["travesia"]["destino"]), (["Sóller"], ["Ciutadella"]))
         d = lee("Kayakista salió esta mañana de Cala Agulla y no ha vuelto", "hacia Cala Ratjada")

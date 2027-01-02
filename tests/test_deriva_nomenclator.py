@@ -24,7 +24,8 @@ class Nomenclator(unittest.TestCase):
         self.assertAlmostEqual(lat, 39.9667, 3)
         self.assertEqual(hipotesis.situar("Dénia")[0], "Dénia")
         with self.assertRaisesRegex(ValueError, "varios sitios"):
-            hipotesis.situar("Cabo de Gata")
+            hipotesis.situar("San Juan")
+        self.assertAlmostEqual(hipotesis.situar("Cabo de Gata")[1], 36.72, 1)      # hay varios, pero se piensa en el de Almería
         with self.assertRaisesRegex(ValueError, "No conozco"):
             hipotesis.situar("Villaconejos del Mar")
 

@@ -1,6 +1,7 @@
-"""Los nombres de la costa española y argelina: puertos, playas, calas, cabos, islas, faros y pueblos. Para buscar, no para navegar.
+"""Los nombres de la costa española y de la de alrededor: puertos, playas, calas, cabos, islas, faros y pueblos. Para buscar, no para navegar.
 
-España, del Nomenclátor del IGN (`nomenclator.json`, hecho con `validacion/nomenclator.py`); Argelia, de GeoNames (`salidas.json`).
+España, del Nomenclátor del IGN (`nomenclator.json`, hecho con `validacion/nomenclator.py`); Argelia (`salidas.json`), Francia, Italia, Marruecos,
+Portugal, Túnez, Malta y Gibraltar (`costas.json`, hecho con `validacion/costas.py`), de GeoNames.
 """
 import json
 import re
@@ -13,6 +14,21 @@ TIPOS = {"puerto": "Puertos", "playa": "Playas", "cala": "Calas y ensenadas", "c
 ORDEN = ("puerto", "isla", "pueblo", "cala", "playa", "cabo", "faro")     # a igual parecido, lo primero que se piensa como salida o llegada
 
 OTROS = {"argel": "algiers", "bugia": "bejaia"}
+
+
+@lru_cache(maxsize=1)
+def _costas():
+    f = Path(__file__).with_name("costas.json")
+    return json.loads(f.read_text(encoding="utf-8"))["lugares"] if f.exists() else []
+
+
+@lru_cache(maxsize=512)
+def fuera(texto):
+    """(nombre, lat, lon) del lugar más poblado de la costa extranjera que se llama así, o None."""
+    from .hipotesis import clave
+    k = clave(texto)
+    hay = [x for x in _costas() if k and k in map(clave, (x[0], *x[6]))]
+    return max(hay, key=lambda x: (x[5], x[3] == "puerto"))[:3] if hay else None
 
 
 @lru_cache(maxsize=1)
@@ -29,6 +45,7 @@ def _todo():
         puestos = {(x[0], round(x[1], 1), round(x[2], 1)) for x in d["mas"]}
         filas += [("pueblo", *x, "Argelia") for x in d["lugares"] if (x[0], round(x[1], 1), round(x[2], 1)) not in puestos]
         filas += [(x[3], *x[:3], "Argelia", x[4]) for x in d["mas"]]
+    filas += [(x[3], *x[:3], x[4], x[6]) for x in _costas()]
     lat, lon = (np.array([x[k] for x in filas], float) for k in (2, 3))
     return [x[0] for x in filas], [x[1] for x in filas], [[" " + " ".join(clave(n)) for n in (x[1], *(x[5] if len(x) > 5 else ()))] for x in filas], lat, lon, [x[4] for x in filas]
 
@@ -41,6 +58,7 @@ def _municipios():
     f, g = aqui / "nomenclator.json", aqui / "salidas.json"
     m = json.loads(f.read_text(encoding="utf-8"))["municipios"] if f.exists() else []
     m += json.loads(g.read_text(encoding="utf-8"))["lugares"] if g.exists() else []
+    m += [x[:3] for x in _costas() if x[3] == "pueblo"]
     return cKDTree([(la, lo * 0.78) for _, la, lo in m]), [x[0] for x in m]
 
 

@@ -11,7 +11,7 @@ import numpy as np
 
 from .caso import ERROR_NAVEGACION, Ajustes, a_utc, con_horizontes
 from .datos import HORA, bajar, discrepancia, preparar
-from .objetos import NOMBRES
+from .objetos import NOMBRES, SIN_MEDIDA
 
 DE_SERIE = Ajustes()
 RECIENTE_H, ANTIGUO_H = 6, 120  # entre medias, los horizontes se cuentan desde ahora
@@ -129,10 +129,11 @@ def _fuentes(caso, campos, experiencia):
 
 def _objeto(caso):
     claves = [NOMBRES.get(o.strip().lower(), o.strip()) for o in caso.objetos]
-    patera = any(o.strip().lower() == "patera" for o in caso.objetos)
+    aprox = [o.strip().lower() for o in caso.objetos if o.strip().lower() in SIN_MEDIDA]
+    patera = bool(aprox)
     a_mano = bool(caso.ajustes.abatimientos)
     ficha = _ficha("abatimientos", "Abatimiento", "A mano" if a_mano else "Tabla: " + ", ".join(dict.fromkeys(claves)), "El de la tabla del objeto",
-                   "No hay patera en la tabla: es una lancha abierta, sin carga" if patera else "La de Allen y Plourde para ese objeto",
+                   "; ".join(f"No hay {o} en la tabla: es {SIN_MEDIDA[o]}" for o in aprox) if patera else "La de Allen y Plourde para ese objeto",
                    a_mano, not a_mano)
     return ficha | ({"luz": "regular"} if patera and not a_mano else {})
 

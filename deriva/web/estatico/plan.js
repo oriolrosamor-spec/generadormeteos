@@ -49,7 +49,7 @@ function medio(u) {
   return m;
 }
 async function pedir(que, datos) {
-  const r = await fetch("api/" + que, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) })
+  const r = await fetch("api/" + que, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(/^(sugerir|desplegar|actualizar)$/.test(que) ? { ...datos, eslora_m: eslora() } : datos) })
     .catch(() => { throw Error("No hay conexión con el motor. ¿Sigue abierto?"); });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Error(d.error || "No se ha podido calcular el despliegue.");

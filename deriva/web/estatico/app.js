@@ -117,6 +117,11 @@ $("#objetos").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); if (b.dataset.objeto === "patera" && b.getAttribute("aria-pressed") === "true" && !form.posicion.value.trim()) ponerTipo("travesia"); cambio();
 });
+/** La eslora solo se pregunta si se busca un barco: con ella se sabe a qué distancia se ve. */
+const CON_ESLORA = /lancha|patera|embarcación|barca|moto|pesquero|velero|vela |buque/;
+const verEslora = () => { $("#caja-eslora").hidden = ![...document.querySelectorAll('#objetos [aria-pressed="true"]')].some(b => CON_ESLORA.test(b.dataset.objeto)); };
+const eslora = () => { const v = +form.eslora.value.trim().replace(",", "."); return !$("#caja-eslora").hidden && v > 0 && v <= 400 ? v : null; };
+new MutationObserver(verEslora).observe($("#objetos"), { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed"] });
 fetch("api/objetos").then(r => r.json()).then(d => {
   const grupo = (titulo, lista) => {
     const g = document.createElement("optgroup"); g.label = titulo;

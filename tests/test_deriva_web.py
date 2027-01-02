@@ -148,7 +148,7 @@ class Servidor(unittest.TestCase):
         self.assertTrue(0 < r.json()["pos"] < r.json()["poc"] <= 1)
         self.assertIn("SRU Track Vertices", r.json()["srutxt"])
         self.assertEqual(len(self.web.post("/api/llegadas", json={"zona": plan["zona"], "unidades": flota}).json()), len(flota))
-        r = self.web.post("/api/desplegar", json={**plan, "objetos": ["lancha"], "ola_m": 0})
+        r = self.web.post("/api/desplegar", json={**plan, "objetos": ["contenedor"], "ola_m": 0})
         self.assertEqual(r.status_code, 422)
         self.assertIn("ancho de barrido", r.json()["error"])
 

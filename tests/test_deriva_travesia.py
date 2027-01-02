@@ -148,7 +148,7 @@ class EnElMotor(unittest.TestCase):
     def test_quien_ve_un_faro_va_hacia_el(self):
         r, n = ruta(origen=((37.0, 2.9),) * 2, destino=((39.14, 2.95),) * 2), 3
         uno = lambda x: np.full(n, float(x))
-        lat, lon, llego = r._navegar(uno(37), uno(2.9), (uno(39.14), uno(2.95)), uno(6), uno(0), uno(24 * 3600), lambda t, la, lo: (np.full(len(la), 0.5), np.zeros(len(la))),
+        lat, lon, llego = r._navegar(uno(37), uno(2.9), (np.array([uno(37), uno(39.14)]), np.array([uno(2.9), uno(2.95)]), np.array([uno(0), uno(128.5)])), uno(6), uno(0), uno(24 * 3600), lambda t, la, lo: (np.full(len(la), 0.5), np.zeros(len(la))),
                                      np.arange(n), uno(4 * 3600))
         self.assertEqual(llego.tolist(), [False, False, True])
         self.assertLess(Travesia.millas(lat[2], lon[2], 39.129, 2.922), 4)

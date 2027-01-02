@@ -101,6 +101,7 @@
       <div id="tr-destinos" role="group" aria-label="Destinos posibles"></div><input type="hidden" name="tr_quitados" value="">
       <small data-nota="tr_destino"></small></div>
     <div class="campo tr-tres"><label>Velocidad, de<input name="tr_nudos" inputmode="decimal" placeholder="4"></label><label>a, en kt<input name="tr_nudos2" inputmode="decimal" placeholder="8"></label><label>Gobierna<select name="tr_gobierno"><option value="incierto">No se sabe</option><option value="rumbo">A rumbo</option><option value="gps">Con GPS</option></select></label></div>
+    <div class="campo tr-horas"><label>Visto por última vez (UTC)<input name="tr_visto" type="datetime-local"></label><label>Echado en falta (UTC)<input name="tr_falta" type="datetime-local"></label></div>
     <div class="campo"><small id="tr-gobierno-nota"></small><label class="tr-desvio">Desvío de más, en %<input name="tr_desvio" inputmode="decimal" placeholder="15"></label></div>
   </div>
   <div id="baliza" class="campo" hidden>
@@ -129,6 +130,7 @@
     <legend>Objeto</legend>
     <div class="fila" id="objetos"></div>
     <select id="otro" aria-label="Otro objeto"><option value="">Otro objeto…</option></select>
+    <label id="caja-eslora" hidden>Eslora, en metros <input name="eslora" inputmode="decimal" placeholder="si se sabe"></label>
   </fieldset>
 
   <div class="solo-manual">

@@ -124,11 +124,22 @@ def situar(texto):
     plano = {"argel": "algiers", "bugia": "bejaia"}.get(plano, plano)
     if not plano:
         raise ValueError("Escribe un sitio o unas coordenadas, o pulsa en el mapa")
-    lugar = _argelia().get(plano) or buscar_lugar(texto)
+    from . import toponimia
+    if clave(texto) in toponimia.MANDAN:
+        return toponimia.puerto(texto)
+    lugar = _argelia().get(plano)
+    if not lugar and not ((aqui := buscar_lugar(texto)) and isinstance(aqui, tuple) and clave(aqui[0]) == clave(texto)) and (p := toponimia.puerto(texto)):
+        return p
+    lugar = lugar or buscar_lugar(texto)
+    aqui = bool(lugar)
     if not lugar:       # el resto de la costa española
         from .nomenclator import buscar
         iguales = [x for x in buscar(texto) if clave(x["nombre"]) == clave(texto)]
         lugar = [(x["nombre"], x["lat"], x["lon"]) for x in iguales if distancia([(x["lat"], x["lon"]), (iguales[0]["lat"], iguales[0]["lon"])]) > MISMO_SITIO_MN or x is iguales[0]] or None
+    suelta = len(k := clave(texto)) == 1 and k[0] in GENERICAS | SUELTAS     # «cala», a secas, no es ningún sitio
+    if not suelta and (not lugar or not aqui and isinstance(lugar, list) and len(lugar) > 1):      # fuera de España, el más poblado con ese nombre
+        from .nomenclator import fuera
+        lugar = [fuera(texto)] if fuera(texto) else lugar
     if not lugar and (parecido := get_close_matches(plano, _argelia(), 1, 0.75)):   # «Bourmedes», «Boumerdès»: cada cual lo transcribe a su manera
         lugar = _argelia()[parecido[0]]
     if isinstance(lugar, str):
@@ -149,6 +160,10 @@ _HORA_ESCRITA = {"una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis":
 
 def normalizar(plano):
     """Las formas habituales en una guardia, puestas como las entienden las reglas de abajo. Recibe y devuelve texto llano."""
+    plano = re.sub(r"\s*(?:→|->|=>|–|—)\s*", " - ", plano)
+    plano = re.sub(r"(\bhora:? |\bsalida:? |, )([01]\d|2[0-3])\.([0-5]\d)(?=\s*(?:h\b|horas|hl\b|lt\b|[,;.]|$))(?!,\s*-?\d)", r"\1\2:\3", plano)     # «, 18.00»
+    for de, a in ((r"\bx (?=la\b|ultim|ahi)", "por "), (r"\bx (?=manana|tarde|noche)", "por la "), (r"(?<=[a-z0-9] )q(?= )", "que"), (r"\b1 (?:pax|personas?)\b", "1 persona"), (r"\bpax\b", "personas"), (r"\b(?:tfno|tlf|movil)\b", "telefono")):
+        plano = re.sub(de, a, plano)
     t = re.sub(rf"\b(las?) ({'|'.join(_HORA_ESCRITA)})\b(?! millas| mn| horas| personas)", lambda m: f"{m[1]} {_HORA_ESCRITA[m[2]]}", plano)
     t = re.sub(r"\b(las? |desde |hacia |sobre )([01]\d|2[0-3])([0-5]\d)(?=\s*(?:h\b|hrs?\b|horas|utc|z\b|zulu|gmt|local|hl\b|hlt?\b|lt\b|[,.;]|$|\s[a-z]))", r"\1\2:\3", t)      # «a las 1830»
     t = re.sub(r"(?<![\d.,:])([01]\d|2[0-3])([0-5]\d)\s*(utc|z\b|zulu|gmt|h\b|hrs\b|hl\b|lt\b|local\b)", r"\1:\2 \3", t)
@@ -189,6 +204,7 @@ def _cantidad(t):
 def _posicion(texto, plano):
     """(campos, nota, falta)."""
     puesto = re.sub(r"(\d\s*['′\"″°º]?)\s*(norte|sur|este|oeste)\b", lambda m: m[1] + " " + {"norte": "N", "sur": "S", "este": "E", "oeste": "W"}[m[2]], plano)
+    puesto = re.sub(r"(?<![\d.,-])(\d{1,3})-(\d{1,2}(?:[.,]\d+)?\s*['′]?\s*[nsewo]\b)", r"\1 \2", puesto, flags=re.I)        # «39-48.8N»
     halladas = []
     for r in COORDENADAS:
         for m in r.finditer(puesto):
@@ -243,12 +259,24 @@ FALTABA = re.compile(r"ech\w+ (?:\w+ )?(?:en|de) falta|echad[oa]s? en falta|falt
 PISTA = re.compile(r"visto|vieron|vio |cayo|caido|caida|ultim|contacto|desapar|perdio|salto|volc|hundi|aparec|encontr")
 
 
+DIA_SUELTO = re.compile(r"\b(?:(?:el )?dia |(?<!por )(?<!canal )(?:el|del) )(\d{1,2})\b(?!\s*(?:[:.,/°º'-]\d|millas?|mn|nm|metros|de (?:eslora|[a-z]+zo|canal)|nudos|kt|horas|personas))")
+SEMANA = "lunes martes miercoles jueves viernes sabado domingo".split()
+
+
 def _dia(plano, ahora):
     hoy = ahora.astimezone(LOCAL).date()
     if m := re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b", plano):
         d, mes, ano = int(m[1]), int(m[2]), m[3]
     elif m := re.search(rf"\b(\d{{1,2}}) de ({'|'.join(MESES)})(?: de (\d{{4}}))?", plano):
         d, mes, ano = int(m[1]), MESES.index(m[2]) + 1, m[3]
+    elif (m := re.search(rf"\b(\d{{1,2}}) ({'|'.join(MESES)})\b", plano)):
+        d, mes, ano = int(m[1]), MESES.index(m[2]) + 1, None
+    elif (m := DIA_SUELTO.search(plano)) and 1 <= int(m[1]) <= 31:       # «el día 30»: el último que hubo
+        for n in range(62):
+            if (x := hoy - timedelta(days=n)).day == int(m[1]):
+                return x, True
+    elif m := re.search(rf"\b(?:el|del|este|pasado) ({'|'.join(SEMANA)})\b", plano):
+        return hoy - timedelta(days=(hoy.weekday() - SEMANA.index(m[1])) % 7), True
     else:
         for palabra, n in (("anteayer", 2), ("antes de ayer", 2), ("ayer", 1), ("anoche", 1)):
             if re.search(rf"\b{palabra}\b", plano):
@@ -319,11 +347,23 @@ def _hora(plano, ahora):
 
 # ---------- Objeto ----------
 
-PERSONA = r"persona|hombre|mujer|tripulante|nin[oa]s?\b|chic[oa]s?\b|joven|senor|naufrago|banista|nadador|buceador|submarinista|pasajer|marinero|patron\b|\bmob\b|cad[a]ver|cuerpo"
-EN_AGUA = r"\bal agua|en el agua|cayo|caido|caida|\bmob\b|salto|banista|nada(?:ndo|dor)|chaleco|naufrago|buce|submarinista|flotando|cad[a]ver|cuerpo|fallecid|ahogad"
-BARCOS = (("patera", r"patera|cayuco"), ("kayak", r"kayak|piragua|canoa"), ("windsurf", r"windsurf"), ("tabla de surf", r"paddle|\bsup\b|\btabla|surfista"),
-          ("balsa con lastre", r"\bbalsa"), ("velero desarbolado", r"velero desarbolado|desarbolad"), ("velero", r"velero|catamaran"), ("pesquero", r"pesquero|arrastrero|palangrero"),
-          ("lancha volcada", r"(?:lancha|bote|neumatica|zodiac)[^.;]{0,25}volcad"), ("lancha", r"lancha|\bbote|zodiac|neumatica|semirrigida|\bauxiliar"), ("embarcación deportiva", r"\byate|motora|embarcacion (?:deportiva|de recreo)"))
+PERSONA = r"persona|viajer[oa]|turista|overboard|cocinero|camarer|capitan\b|maquinista|polizon|senora|ancian|abuel|pescador|windsurfista|kitesurfista|hombre|mujer|tripulante|nin[oa]s?\b|chic[oa]s?\b|joven|senor|naufrago|banista|nadador|buceador|submarinista|pasajer|marinero|patron\b|\bmob\b|cad[a]ver|cuerpo"
+EN_AGUA = r"overboard|precipitad[oa]|(?:tirad|arrojad|lanzad)[oa] al|(?:fue|estaba|salio) a nadar|desaparecid[oa] (?:del?|en el|desde el) |por la borda|se (?:estaba )?ban(?:aba|ando)|banandose|nadab|nadaron|no vuelve a la orilla|pesca submarina|pescador submarino|apnea|snorkel|arrastrad[oa] por (?:la|una) corriente|\bal agua|en el agua|cayo|caido|caida|\bmob\b|salto|banista|nada(?:ndo|dor)|chaleco|naufrago|buce|submarinista|flotando|cad[a]ver|cuerpo|fallecid|ahogad"
+_BUQUE = r"mercante|carguero|portacontenedores|petrolero|quimiquero|granelero|bulkcarrier|gasero|buque tanque|ferry|ferri|ropax|crucero|buque de (?:pasaje|carga)|remolcador"
+BARCOS = (("moto de agua", r"motos? (?:de agua|nautica|acuatica)|jet ?ski"), ("patín de pedales", r"patin(?:es)? (?:de|a) pedales|hidropedal|velomar|patin acuatico"),
+          ("flotador o colchoneta", r"flotador|colchoneta|hinchable|[ck]olchon(?:eta)?\b|inflable|unicornio|flamenco|donut"), ("kitesurf", r"kite"), ("vela ligera", r"optimist|vela ligera|\blaser\b|\bsnipe|patin (?:a|de) vela|\bdinghy|420\b"),
+          ("patera", r"patera|cayuco|\bharragas?|migrantes?\b|argelin[oa]s\b|embarcacion precaria"), ("kayak", r"kayak|piragua|canoa|palista"), ("windsurf", r"windsurf"), ("tabla de surf", r"paddle|\bsup\b|\btabla|surfista|surfero"),
+          ("balsa grande", r"balsas? (?:grande|de (?:25|30|35|40|50|65|100))"), ("balsa con lastre", r"\bbalsa"), ("velero a palo seco", r"(?:velero|catamaran)[^.;]{0,30}(?:a palo seco|sin velas)"),
+          ("buque a la deriva", rf"(?:{_BUQUE})(?: [a-z]+){{0,2}} (?:a la deriva|sin (?:gobierno|maquina|propulsion))"), ("contenedor", r"\bcontenedor(?:es)?\b(?! de)"), ("barca con consola", r"(?:barca|lancha|embarcacion) (?:con|de) consola"), ("velero desarbolado", r"velero desarbolado|desarbolad"), ("velero", r"velero|catamaran|trimaran|\byola|(?:barco|embarcacion) (?:de|a) vela|navegante[^.;]{0,20}a vela|\bketch\b|\bsloop\b"), ("pesquero", r"pesquero|(?:barco|barca|buque) de pesca|arrastrero|palangrero"),
+          ("lancha volcada", r"(?:lancha|bote|neumatica|zodiac)[^.;]{0,25}volcad"), ("lancha", r"lancha|\bbote|zodiac|neumatica|semirrigida|\bauxiliar"), ("embarcación deportiva", r"\byate|motora|motovelero|fueraborda|\bllaut|menorquin[ao]?\b|\bbarca\b|embarcacion (?:deportiva|de recreo)"))
+
+
+def eslora(plano):
+    """Metros de eslora que se dicen; None si no."""
+    m = re.search(rf"{NUM}\s*(?:m|mts?|metros)?\.?\s*(?:de )?eslora\b", plano) or re.search(rf"\beslora\s*(?:de|:|son|total)?\s*{NUM}", plano) \
+        or re.search(rf"(?:{'|'.join(r for _, r in BARCOS)})(?: [a-z]+){{0,3}},? (?:de )?{NUM} ?(?:m|mts|metros)\b(?! (?:al?|del?) )", plano)
+    v = float(next(g for g in m.groups() if g).replace(",", ".")) if m else 0
+    return v if 2 <= v <= 400 else None
 
 
 def _objetos(plano):
@@ -339,9 +379,11 @@ def _objetos(plano):
                 barcos.append((nombre, *m.span()))
     nombres = list(dict.fromkeys(b[0] for b in barcos))
     if persona and (agua or not nombres):
+        # «El mercante informa de hombre al agua»: el buque es quien avisa o de donde cayó.
+        nombres = [n for n in nombres if n not in ("pesquero", "velero", "buque a la deriva") or not re.search(rf"(?:{dict(BARCOS)[n]})[^.;]{{0,15}}\b(?:informa|avisa|comunica|notifica|alerta|reporta)", plano)]
         if re.search(r"fallecid|cad[a]ver|\bcuerpo\b|sin vida|ahogad|muert[oa]\b", plano):
             de = ["persona fallecida"]
-        elif re.search(r"neopreno|buceador|submarinista", plano):
+        elif re.search(r"neopreno|buceador|submarinista|pesca submarina|pescador submarino|apnea", plano):
             de = ["persona con neopreno"]
         elif re.search(r"traje de supervivencia", plano):
             de = ["persona con traje de supervivencia"]
@@ -359,7 +401,7 @@ def _objetos(plano):
 
 def leer(texto, ahora=None):
     """{campos, entendido: [(qué, valor, por qué)], falta: [texto]}. Las horas de `campos`, en UTC."""
-    ahora = (ahora or datetime.now(timezone.utc)).replace(second=0, microsecond=0)
+    ahora, texto = (ahora or datetime.now(timezone.utc)).replace(second=0, microsecond=0), unicodedata.normalize("NFC", texto)     # un Mac puede pegar la tilde aparte
     plano = normalizar(llano(texto))
     campos, entendido, falta = {}, [], []
     p, nota, no = _posicion(texto, plano)
@@ -379,7 +421,10 @@ def leer(texto, ahora=None):
         entendido.append(("Objeto", " y ".join(x.capitalize() for x in o), "se calculan los dos supuestos" if len(o) == 2 else "se calculan todos" if len(o) > 2 else ""))
     else:
         falta.append("Objeto: ¿persona, balsa, kayak, embarcación…?")
-    atras = bool(re.search(r"de donde (?:vino|viene|venia|procede|salio|cayo|pudo)|hacia atras|backtrack|posible (?:zona|lugar) (?:de|del) (?:naufragio|caida|origen)|origen", plano))
+    if e := eslora(plano):
+        campos["eslora"] = f"{e:g}".replace(".", ",")
+        entendido.append(("Eslora", campos["eslora"] + " m", "para el ancho de barrido"))
+    atras = bool(re.search(r"(?<!, )de donde (?:vino|viene|venia|procede|salio|cayo|pudo)|hacia atras|backtrack|posible (?:zona|lugar) (?:de|del) (?:naufragio|caida|origen)|origen", plano))
     campos["hacia_atras"] = atras
     entendido.append(("Sentido", "Hacia atrás" if atras else "Hacia delante", "pides de dónde vino" if atras else ""))
     if re.search(r"\b(?:viento|corriente|ola|olas|oleaje)\b", plano):

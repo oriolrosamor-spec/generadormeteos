@@ -41,6 +41,7 @@ class Encargo:
     restan_h: float | None = None # autonomía que le queda, contando la vuelta
     hasta: object = None          # cuándo tenía que dejar la zona
     patron: str | None = None     # clave de `patrones.NOMBRES`; sin él, paralelos
+    se_ve: dict | None = None     # fila de las tablas del apéndice N, de `objetos.se_ve`; sin ella, persona en el agua o a mano
 
 
 @dataclass
@@ -132,6 +133,10 @@ def _wu(encargo, es_persona, cielo):
     u = encargo.unidad
     if encargo.barrido_mn:
         return encargo.barrido_mn, "a mano"
+    if encargo.se_ve and not es_persona:
+        v = encargo.se_ve
+        w = tablas.barrido(u, v["aerea" if u.aerea else "buque"], cielo.mn if cielo else 10)
+        return w, w and f"{tablas.leer()['fuente']}, {v['texto']}" + ("" if cielo else ", con 10 mn de visibilidad supuesta")
     ejemplo = barrido_defecto(u, es_persona)
     if not ejemplo or not cielo:
         return ejemplo, "ejemplos del Manual SAR II"
@@ -276,7 +281,7 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
             continue
         if not wu:
             raise ValueError(f"{u.nombre}: falta el ancho de barrido para este objeto (IAMSAR II, apéndice N)")
-        fv = (tablas.factor_velocidad(u, PERSONA) or (1.5 if u.busqueda_kt <= 60 else 1.0)) if es_persona and u.aerea else 1.0
+        fv = (tablas.factor_velocidad(u, PERSONA) or (1.5 if u.busqueda_kt <= 60 else 1.0)) if es_persona and u.aerea else tablas.factor_velocidad(u, e.se_ve["velocidad"]) or 1.0 if e.se_ve and u.aerea and not e.barrido_mn else 1.0
         if b.cielo:
             _mirar_cielo(b)
         b.ola_m = ola(b.entrada, fin) if ola else None

@@ -12,8 +12,9 @@ from ..despliegue import DE_NOCHE, Encargo, barrido_defecto, conjunto, poc_en, p
 from ..geo import KT, leer_posicion, texto_posicion
 from ..limites import ADYACENTES, conocido, repartida
 from ..limites import dentro as en_sar
-from ..objetos import NOMBRES, propiedades, tabla
+from ..objetos import NOMBRES, propiedades, se_ve, tabla
 from ..oleaje import Automatico
+from .. import tablas
 from ..srutxt import srutxt
 from ..patrones import NOMBRES as PATRONES
 from ..sugerir import AJENA_MIN, con_patrones, elegir, en_ventana
@@ -94,6 +95,7 @@ class Plan(Llegadas):
     relieve: Densidad | None = None
     cobertura: float | None = None   # a mano; si falta, el tamaño que da más POS
     fatiga: float = 1
+    eslora_m: float | None = Field(None, gt=0, le=400)   # de la embarcación que se busca: con ella se elige la fila de las tablas
     ola_m: float | None = None    # a mano; si falta, se baja
     visibilidad_mn: float | None = None    # a mano; si falta, se baja
     caso: dict = {}
@@ -127,6 +129,19 @@ def _iso(t):
 
 def _claves(objetos):
     return [NOMBRES.get(o.strip().lower(), o.strip()) for o in objetos]
+
+
+def _a_la_vista(objetos, eslora_m):
+    """(si se busca a una persona en el agua, fila de las tablas si no, si es pequeño). Con varios supuestos a la vez se cuenta el que peor se ve."""
+    claves, filas = _claves(objetos), [se_ve(o, eslora_m) for o in objetos]
+    pequeno = any(f["pequeno"] if f else c.startswith(PEQUENOS) for f, c in zip(filas, claves))
+    persona = [c.startswith("PIW") for c in claves]
+    if not claves or not all(f or x for f, x in zip(filas, persona)):
+        return False, None, pequeno
+    if any(persona):
+        return True, None, pequeno
+    d = tablas.leer()
+    return False, d and min(filas, key=lambda f: d["avion"]["300"][f["aerea"]][3] * (0.5 if f["pequeno"] else 1)), pequeno
 
 
 @ruta.get("/api/unidades")
@@ -166,7 +181,8 @@ def _leer_relieve(d):
 
 def _encargos(p):
     hasta, desde = _utc(getattr(p, "hasta", None)), _utc(getattr(p, "desde", None))
-    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn, patron="auto" if m.solo_costa else m.patron) for m in p.unidades]
+    _, vista, _ = _a_la_vista(p.objetos, p.eslora_m)
+    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn, patron="auto" if m.solo_costa else m.patron, se_ve=vista) for m in p.unidades]
     if hasta:
         encargos = [en_ventana(e, desde or _utc(p.aviso), hasta) for e in encargos]
     if any((e.horas is not None and e.horas <= 0) or (e.barrido_mn is not None and e.barrido_mn <= 0) for e in encargos):
@@ -189,6 +205,7 @@ class Peticion(BaseModel):
     unidades: list[Medio]
     aviso: datetime
     objetos: list[str]
+    eslora_m: float | None = Field(None, gt=0, le=400)
     respetar_sar: bool = False
     sin_tierra: bool = True
     linea: list[Punto] = Field([], max_length=400)
@@ -197,11 +214,10 @@ class Peticion(BaseModel):
 @ruta.post("/api/sugerir")
 def sugerir_unidades(p: Peticion):
     """Qué unidades mandar y a qué horizonte. Solo lo propone: el despliegue se calcula y se acepta aparte."""
-    encargos, claves = _encargos(p), _claves(p.objetos)
-    persona = bool(claves) and all(c.startswith("PIW") for c in claves)
+    encargos, (persona, vista, pequeno) = _encargos(p), _a_la_vista(p.objetos, p.eslora_m)
     if not encargos:
         raise ValueError("No hay ninguna unidad operativa en la lista")
-    if not persona:   # sin barrido en las tablas no hay POS que comparar
+    if not persona and not vista:   # sin barrido en las tablas no hay POS que comparar
         faltan = [e.unidad.nombre for e in encargos if not e.barrido_mn]
         encargos = [e for e in encargos if e.barrido_mn]
         if not encargos:
@@ -211,7 +227,7 @@ def sugerir_unidades(p: Peticion):
     momentos = [(Zona(h.zona.lat, h.zona.lon, h.zona.largo, h.zona.ancho, h.zona.eje, h.zona.poc), _utc(h.instante), _leer_relieve(h.relieve), h.viento_kt,
                  Automatico(h.zona.lat, h.zona.lon), Automatica(h.zona.lat, h.zona.lon)) for h in p.horizontes]
     limite = _limite(p.respetar_sar, momentos[0][0].lat, momentos[0][0].lon) if momentos else None
-    r = elegir(encargos, momentos, _utc(p.aviso), dentro=limite, mar=p.sin_tierra, es_persona=persona, pequeno=any(c.startswith(PEQUENOS) for c in claves),
+    r = elegir(encargos, momentos, _utc(p.aviso), dentro=limite, mar=p.sin_tierra, es_persona=persona, pequeno=pequeno,
                costa=[(h.costa, h.varadas) for h in p.horizontes], linea=p.linea or None, viento_de=[h.viento_de for h in p.horizontes])
     fuera = [{"nombre": n, "por": "falta su ancho de barrido para este objeto"} for n in faltan]
     if not r:
@@ -287,14 +303,15 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
         zona = replace(zona, poc=poc_en(zona, relieve))
     limite = _limite(getattr(p, "respetar_sar", False), zona.lat, zona.lon)
     mar = getattr(p, "sin_tierra", True)
-    persona = bool(claves) and all(c.startswith("PIW") for c in claves)
+    persona, vista, pequeno = _a_la_vista(p.objetos if hasattr(p, "objetos") else p.caso.objetos, getattr(p, "eslora_m", None))
+    encargos = [replace(e, se_ve=vista) for e in encargos]
     if p.ola_m is not None and not 0 <= p.ola_m <= 20:
         raise ValueError("La altura de ola tiene que estar entre 0 y 20 m")
     ola = Automatico(zona.lat, zona.lon) if p.ola_m is None else lambda *_: p.ola_m
     if p.visibilidad_mn is not None and not 0 < p.visibilidad_mn <= 50:
         raise ValueError("La visibilidad tiene que estar entre 0 y 50 mn")
     cielo = Automatica(zona.lat, zona.lon) if p.visibilidad_mn is None else lambda *_: Cielo(p.visibilidad_mn, "puesta a mano")
-    b = con_patrones(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, es_persona=persona, pequeno=any(c.startswith(PEQUENOS) for c in claves),
+    b = con_patrones(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, es_persona=persona, pequeno=pequeno,
                      cobertura=p.cobertura, fatiga=p.fatiga, ola=ola, cielo=cielo, fija=fija, dentro=limite, mar=mar, linea=getattr(p, "linea", None) or None, es_ruta=getattr(p, "es_ruta", True),
                      costa=getattr(p, "costa", ()), varadas=getattr(p, "varadas", 0.0), viento_de=getattr(p, "viento_de", None))
     hechas = [x for x in b if not x.aviso]
