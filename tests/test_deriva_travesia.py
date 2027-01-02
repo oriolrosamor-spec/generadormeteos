@@ -204,6 +204,16 @@ class Pantalla(unittest.TestCase):
         caso["travesia"]["salida"] = [iso(-3)]
         self.assertEqual(TestClient(app).post("/api/calcular", json=caso).status_code, 422)
 
+    def test_calcular_de_puerto_a_puerto(self):
+        iso = lambda h: (datetime.now(timezone.utc) - timedelta(hours=h)).isoformat()
+        def avisos(destino):
+            r = TestClient(app).post("/api/calcular", json={"posicion": "39 25 N 3 15.3 E", "hora": iso(30), "objetos": ["velero"], "viento": [270, 10], "corriente": [90, 0.3], "elegir": True, "ajustes": {"particulas": 300},
+                                     "travesia": {"origen": ["39 25.0 N 3 15.3 E"], "destino": [[destino]], "salida": [iso(30)], "nudos": [4, 5], "navega": "cabotaje", "tope": iso(0)}})
+            self.assertEqual(r.status_code, 200, r.text[:400])
+            return [x for x in r.json()["avisos"] if "cruza tierra" in x]
+        self.assertEqual(avisos("39 52.5 N 4 18.0 E"), [])
+        self.assertEqual(len(avisos("39 36.0 N 3 00.0 E")), 1)      # en medio de Mallorca
+
     def test_radiobaliza(self):
         caso = {"posicion": "39 00.0 N 3 00.0 E", "hora": datetime.now(timezone.utc).isoformat(), "objetos": ["radiobaliza suelta"], "viento": [90, 10], "corriente": [90, 0.5], "elegir": True, "ajustes": {"particulas": 500}}
         for baliza, mn in (({"tipo": "EPIRB", "por": "gnss"}, 0.115), ({"tipo": "ELT", "por": "doppler"}, 1.299), ({"tipo": "PLB", "por": "meosar", "error95_mn": 2}, 0.962)):

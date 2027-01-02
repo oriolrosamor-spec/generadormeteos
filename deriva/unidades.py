@@ -156,6 +156,7 @@ def _rutas_por_mar(origenes, destino):
     """
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
+    from .navegacion import sobran
     salida, pendientes = [None] * len(origenes), []
     for i, o in enumerate(origenes):
         if _libre(o, destino):
@@ -213,7 +214,7 @@ def _rutas_por_mar(origenes, destino):
                 salto //= 2
             recta.append(camino[j])
             k = j
-        salida[i] = recta
+        salida[i] = sobran(recta, lambda u, v, w: _libre(u, w))
     return salida
 
 

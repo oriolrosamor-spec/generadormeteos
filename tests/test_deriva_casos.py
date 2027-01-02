@@ -59,7 +59,7 @@ class Sitios(unittest.TestCase):
         palma, gibraltar = (39.55, 2.63), (36.14, -5.36)
         self.assertTrue(derrota.giros(palma, gibraltar))
         self.assertGreater(derrota.largo(palma, gibraltar), derrota.millas(palma, gibraltar))
-        self.assertEqual(derrota.giros((43.29, 5.33), (40.1, 4.1)), ())
+        self.assertFalse([g for g in derrota.giros((43.29, 5.33), (40.1, 4.1)) if derrota.millas(g, (43.29, 5.33)) > 1.5])      # fuera del puerto, derecho
 
     def test_visto(self):
         t0 = datetime(2026, 1, 1, tzinfo=timezone.utc)

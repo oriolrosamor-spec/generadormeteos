@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .. import navegacion
 from ..buscado import pesca
 from ..caso import Ajustes, Caso, Serie, a_utc, con_horizontes
 from ..datos import preparar
@@ -178,6 +179,8 @@ def resolver(entrada, pasadas=(), mas=()):
     r.avisos[:0] = avisos + ([f"La posición es la de una {entrada.baliza.tipo}: puede ir suelta, lejos de quien se busca"] if entrada.baliza else [])
     if entrada.travesia and len(entrada.travesia.destino) > 1:
         r.avisos.insert(0, f"Destinos posibles, a partes iguales: {', '.join(entrada.travesia.nombres) or len(entrada.travesia.destino)}. En los informes, el fin de la derrota es el punto medio")
+    if entrada.travesia:
+        r.avisos[:0] = navegacion.avisos(caso.travesia)
     signo = "-" if caso.ajustes.hacia_atras else "+"
     horizontes = []
     for h in r.horizontes:

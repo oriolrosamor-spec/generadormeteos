@@ -27,6 +27,11 @@ def millas(a, b):
     return float(60 * np.hypot(b[0] - a[0], (b[1] - a[1]) * np.cos(np.radians((a[0] + b[0]) / 2))))
 
 
+# Lo que cuesta cada milla según lo lejos que pasa de tierra, ya con la ruta elegida: de punta a punta se va derecho.
+A_RUMBO = {"": ((0, .5, 1, 2), (20, 6, 2, 1)), "cabotaje": ((0, .3, .6, 1, 20, 40), (40, 20, 5, 1, 1, 1.25)), "altura": ((0, 1, 1.5, 3, 5, 8), (80, 40, 12, 2.2, 1.15, 1))}
+VIRAJE_MN = 0.3         # lo que cuesta cada viraje: por menos no se quiebra la derrota
+CERCA_MN = 1.5          # de un puerto: dentro y en la bocana se pasa como se puede
+SALIDA_MN = 0.1         # el resguardo entre la bocana y `LIBRE_MN`
 MUELLE_MN = 0.6         # lo único que puede ir sobre tierra: del punto que se da como puerto al agua
 
 
@@ -38,19 +43,33 @@ def seco(a, b):
     return bool(len(f) and _tierra(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])).any())
 
 
+def _de_cerca(costa, puerto, navega=""):
+    """Lo que cuesta una milla a `costa` millas de tierra, cerca de un puerto: dentro y en la bocana, lo que haya; fuera, nada de pasos estrechos, y un buque menos."""
+    fuera = (0, .2, .5, 1) if navega == "altura" else (0, .15, .3, .5)
+    return np.where(puerto < CERCA_MN, np.interp(costa, (0, .1, .3, .5), (12, 4, 1.3, 1)), np.interp(costa, fuera, (60, 30, 4, 1)))
+
+
+def resguardo(puerto, navega):
+    """Lo más cerca de tierra que se puede pasar, a `puerto` millas del puerto más próximo."""
+    return np.where(puerto > LIBRE_MN, MINIMO_MN[navega], np.where(puerto > CERCA_MN, SALIDA_MN, 0))
+
+
 @lru_cache(maxsize=256)
-def _de_puerto(p, q):
-    """Por dónde se sale de `p` hasta `q`, los dos cerca: [p, …, q] por el agua, con malla fina y sin arrimarse a las piedras. None si no hay paso."""
+def _de_puerto(p, q, navega="", entero=False):
+    """Por dónde se sale de `p` hasta `q`, los dos cerca: [p, …, q] por el agua, con malla fina y sin arrimarse a las piedras. None si no hay paso. `entero`: todos los puntos, sin quitar los que sobran."""
     from scipy.ndimage import distance_transform_edt
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     malla = 0.003
-    for margen in (0.08, 0.25):
+    for margen in (0.18, 0.3) if navega == "altura" else (0.08, 0.25):
         lats, lons = (np.arange(min(x) - margen, max(x) + margen, malla) for x in zip(p, q))
         la, lo = np.meshgrid(lats, lons, indexing="ij")
         mar = ~_tierra(la.ravel(), lo.ravel()).reshape(la.shape)
         coseno = np.cos(np.radians(lats.mean()))
-        precio = np.interp(distance_transform_edt(mar, sampling=(60 * malla, 60 * malla * coseno)), (0, .2, .5), (4, 2, 1))
+        costa = distance_transform_edt(mar, sampling=(60 * malla, 60 * malla * coseno))
+        precio = _de_cerca(costa, np.hypot(la - p[0], (lo - p[1]) * coseno) * 60, navega)
+        if navega:          # lejos del puerto, a la distancia que lleva cada clase de embarcación
+            precio = np.where(np.hypot(la - p[0], (lo - p[1]) * coseno) * 60 < LIBRE_MN, precio, np.interp(costa, *NAVEGA[navega]))
         n, (nf, nc) = np.arange(la.size).reshape(la.shape), la.shape
         de, a_, pesos = [], [], []
         for di, dj in ((0, 1), (1, 0), (1, 1), (1, -1)):
@@ -69,6 +88,8 @@ def _de_puerto(p, q):
         while k >= 0:
             camino.append((float(la.flat[k]), float(lo.flat[k]))); k = antes[k]
         camino.append(q)
+        if entero:
+            return camino
         salida, k = [p], 0
         while k < len(camino) - 1:
             k = next((j for j in range(len(camino) - 1, k + 1, -1) if not seco(camino[k], camino[j])), k + 1)
@@ -100,6 +121,142 @@ def _por_agua(camino):
     return salida
 
 
+def _bocanas(camino, navega, mn=12):
+    """El camino con la salida y la llegada buscadas por el agua con malla fina, hasta donde está a `mn` de cada puerto."""
+    for _ in range(2):          # primero un puerto y, del revés, el otro
+        p, k = camino[0], next((k for k, x in enumerate(camino) if millas(camino[0], x) > mn), None)
+        if k is None:
+            resto = [camino[-1]]
+        else:
+            u, v = camino[k - 1], camino[k]
+            f = next(f for f in np.linspace(0, 1, 60) if millas(p, tuple(x + (y - x) * f for x, y in zip(u, v))) >= mn)
+            resto = [tuple(float(round(x + (y - x) * f, 4)) for x, y in zip(u, v)), *camino[k:]]
+        fino = _de_puerto(p, resto[0], navega, True)
+        if fino:
+            camino = [*(x for i, x in enumerate(fino[:-1]) if i < 2 or i % (1 if millas(p, x) < 2.5 else 4) == 0), *resto]
+        camino = camino[::-1]
+    return camino
+
+
+def _lector(camino):
+    """Función (lats, lons) -> millas a la costa alrededor del camino, con malla fina junto a los dos puertos y lo bastante fina en medio para que cuenten los islotes."""
+    from scipy.ndimage import map_coordinates
+    N = np.array(camino, float)
+    def rejilla(puntos, margen, malla):
+        (s, o), (t, e) = puntos.min(0) - margen, puntos.max(0) + margen
+        return _a_costa(*(float(np.round(x, 2)) for x in (s, t, o, e)), malla)
+    (s, o), (t, e) = np.floor(N.min(0) - .25), np.ceil(N.max(0) + .25)
+    ancha = _a_costa(*map(float, (s, t, o, e)), next((m for area, m in ((12, .004), (30, .006), (60, .01)) if (t - s) * (e - o) <= area), .02))
+    fina = [rejilla(N[[k]], .2, .003) for k in (0, -1)]
+    def lejos(y, x):
+        lee = lambda g: map_coordinates(g[2], [(y - g[0][0]) / (g[0][1] - g[0][0]), (x - g[1][0]) / (g[1][1] - g[1][0])], order=1, mode="nearest")
+        v = lee(ancha)
+        for g in fina:
+            v = np.where((y > g[0][0]) & (y < g[0][-1]) & (x > g[1][0]) & (x < g[1][-1]), lee(g), v)
+        return v
+    lejos.error = max(90 * (ancha[0][1] - ancha[0][0]), .3)     # casilla y media
+    return lejos
+
+
+def _isla(lejos_de, y, x):
+    """Si el punto está en tierra, mirando de verdad solo los que están junto a ella."""
+    tierra = lejos_de(y.ravel(), x.ravel()) < lejos_de.error
+    tierra[tierra] = _tierra(y.ravel()[tierra], x.ravel()[tierra])
+    return tierra.reshape(y.shape)
+
+
+def _tensar(camino, navega, cerrado):
+    """La derrota sin quiebros de más: se vira en la bocana y de ahí, derecho. `camino`, de puerto a puerto y ya por el agua.
+
+    De los puntos del camino se eligen los virajes: lo más corto, contando de más lo que pasa pegado a tierra; cada viraje cuesta un poco."""
+    a, b = camino[0], camino[-1]
+    nodos, hecho, total = [a], 0., _largo(camino)
+    for p, q in zip(camino, camino[1:]):
+        d, x = millas(p, q), 0.
+        while True:
+            extremo = min(hecho + x, total - hecho - x)
+            x += .7 if extremo < 14 else max(3, total / 40)
+            if x >= d - .1:
+                break
+            nodos.append(tuple(u + (v - u) * x / d for u, v in zip(p, q)))
+        nodos.append(q); hecho += d
+    N = np.array(nodos)
+    lejos_de, tarifa = _lector(N), A_RUMBO[navega]
+    def precio(y, x):
+        """(lo que cuesta ahí la milla, si pasa más arrimado de lo que debe, millas a la costa)"""
+        lejos, puerto = lejos_de(y, x), np.inf
+        v = np.interp(lejos, *tarifa)
+        for p in (a, b):                    # de un puerto se sale como se puede
+            r = np.hypot(y - p[0], (x - p[1]) * np.cos(np.radians(p[0]))) * 60
+            v = np.where(r < LIBRE_MN, np.minimum(v, _de_cerca(lejos, r, navega)), v)
+            puerto = np.minimum(puerto, r)
+        debe = resguardo(puerto, navega)
+        return v, lejos < np.where(debe, debe + .1, 0), lejos
+
+    def costes(P, Q, tope=np.inf):
+        """Lo que cuesta ir derecho de cada `P` a su `Q`; infinito si pisa tierra, cruza el canal tapado o no puede bajar de `tope`."""
+        P, Q = (np.atleast_2d(x).astype(float) for x in (P, Q))
+        P, Q = np.broadcast_arrays(P, Q)
+        d = 60 * np.hypot(Q[:, 0] - P[:, 0], (Q[:, 1] - P[:, 1]) * np.cos(np.radians((P[:, 0] + Q[:, 0]) / 2)))
+        # Antes de mirarlos despacio se quitan los que ya se ve que no: la milla cuesta al menos 1, y con unos pocos puntos basta para ver una isla.
+        t = np.linspace(0, 1, 17)[1:-1, None]
+        medio = (np.minimum(t, 1 - t) * d > MUELLE_MN)
+        y, x = P[:, 0] + t * (Q[:, 0] - P[:, 0]), P[:, 1] + t * (Q[:, 1] - P[:, 1])
+        vale = (d + VIRAJE_MN < tope) & ~(medio & _isla(lejos_de, y, x)).any(0)
+        if not vale.all():
+            c = np.full(len(d), np.inf)
+            if vale.any():
+                c[vale] = despacio(P[vale], Q[vale], d[vale])
+            return c
+        return despacio(P, Q, d)
+
+    def despacio(P, Q, d):
+        cuantos = np.maximum((d / np.select([d < 4, d < 12], [.03, .07], .2)).astype(int), 2) + 1
+        cual = np.repeat(np.arange(len(d)), cuantos)
+        t = np.concatenate([np.linspace(0, 1, c) for c in cuantos])
+        y, x = (P[cual, k] + t * (Q[cual, k] - P[cual, k]) for k in (0, 1))
+        muelle = (P == a).all(1)[cual] & (t * d[cual] <= MUELLE_MN - .05) | (Q == b).all(1)[cual] & ((1 - t) * d[cual] <= MUELLE_MN - .05)
+        v, arrimado, lejos = precio(y, x)
+        tierra = lejos < lejos_de.error     # más afuera no hace falta mirar
+        tierra[tierra] = _tierra(y[tierra], x[tierra])
+        mal = np.bincount(cual, tierra & ~muelle, len(d)) > 0
+        if cerrado:
+            mal |= [_cruza(p, q, *cerrado) for p, q in zip(P, Q)]
+        return np.where(mal, np.inf, np.bincount(cual, v, len(d)) / cuantos * d + VIRAJE_MN + 200 * (np.bincount(cual, arrimado, len(d)) > 0))
+    m, mejor, de = len(N), np.full(len(N), np.inf), np.zeros(len(N), int)
+    mejor[0] = 0
+    for i in range(m - 1):
+        c = costes(N[i], N[i + 1:], mejor[i + 1:] - mejor[i])
+        if not np.isfinite(c[0]) and not np.isfinite(mejor[i + 1]):       # de un punto al siguiente ya iba el camino: vale siempre, para no quedarse sin salida
+            c[0] = 1000 * millas(N[i], N[i + 1]) + VIRAJE_MN
+        menos = mejor[i] + c < mejor[i + 1:]
+        mejor[i + 1:][menos], de[i + 1:][menos] = (mejor[i] + c)[menos], i
+    k, v = m - 1, [N[-1]]
+    while k:
+        k = de[k]; v.append(N[k])
+    v = v[::-1]
+    # Cada viraje se mueve, o se quita, mientras salga más corto.
+    rumbos = np.radians(np.arange(0, 360, 30))
+    coseno = np.cos(np.radians((a[0] + b[0]) / 2))
+    for paso in (3, 1, .4, .15):
+        for _ in range(12):
+            k, cambia = 1, False
+            while k < len(v) - 1:
+                c = v[k] + paso / 60 * np.c_[np.cos(rumbos), np.sin(rumbos) / coseno]
+                ya = float(costes(v[k - 1], v[k])[0] + costes(v[k], v[k + 1])[0])
+                if (directo := float(costes(v[k - 1], v[k + 1])[0])) <= ya and np.isfinite(directo):
+                    v.pop(k); cambia = True
+                    continue
+                otros = costes(v[k - 1], c) + costes(c, v[k + 1])
+                if otros.min() < ya - .01:
+                    v[k] = c[int(otros.argmin())]; cambia = True
+                k += 1
+            if not cambia:
+                break
+    from .navegacion import corregir
+    return [tuple(map(float, p)) for p in corregir([tuple(p) for p in v], navega, cerrado)]
+
+
 def libre(a, b, resguardo=True):
     """Si se puede ir derecho, sin contar lo que se tarda en salir de un puerto y entrar en el otro."""
     d = millas(a, b)
@@ -125,7 +282,7 @@ def giros(a, b, holgura=HOLGURA, cerrado=None, navega=""):
     if navega:
         return _giros_costa(a, b, holgura, cerrado, navega)
     if not cerrado and libre(a, b):
-        return tuple((round(x, 4), round(y, 4)) for x, y in _por_agua([a, b])[1:-1])
+        return tuple((round(x, 4), round(y, 4)) for x, y in _tensar(_bocanas(_por_agua([a, b]), navega), navega, cerrado)[1:-1])
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     lats, lons = (np.arange(np.floor(min(x) - holgura), np.ceil(max(x) + holgura) + MALLA / 2, MALLA) for x in zip(a, b))
@@ -177,13 +334,13 @@ def giros(a, b, holgura=HOLGURA, cerrado=None, navega=""):
         while j > k + 1 and not (libre(paso[k], paso[j]) and not (cerrado and _cruza(paso[k], paso[j], *cerrado))):
             j -= 1
         salida.append(paso[j]); k = j
-    return tuple((round(x, 4), round(y, 4)) for x, y in _por_agua([a, *salida])[1:-1])
+    return tuple((round(x, 4), round(y, 4)) for x, y in _tensar(_bocanas(_por_agua([a, *salida]), navega), navega, cerrado)[1:-1])
 
 
 # Cómo se navega según la embarcación. Cifras propias, de partida, hasta tener trazas AIS: (millas a la costa, lo que cuesta cada milla ahí).
 NAVEGA = {"cabotaje": ((0, 0.3, 0.6, 1, 4, 8, 15), (40, 20, 5, 1, 1, 1.15, 1.25)),        # a la vista de la costa, sin pegarse a las rocas
           "altura": ((0, 1, 1.5, 3, 5, 8), (80, 40, 12, 2.2, 1.15, 1))}                       # un buque: nunca a menos de una milla y, si puede, a cinco o más
-MINIMO_MN = {"cabotaje": 0.25, "altura": 1.0}
+MINIMO_MN = {"": 0.1, "cabotaje": 0.25, "altura": 1.0}
 LIBRE_MN = 5            # alrededor de los dos puertos no se exige distancia
 
 
@@ -277,7 +434,7 @@ def _giros_costa(a, b, holgura, cerrado, navega):
         # El más lejano al que se va derecho sin que cueste más que bordear: con holgura, para que no salga un viraje por milla.
         j = next((j for j in range(len(paso) - 1, k + 1, -1) if coste(paso[k], paso[j]) <= 1.03 * (tramos[j] - tramos[k]) + 0.3), k + 1)
         salida.append(paso[j]); k = j
-    return tuple((round(x, 4), round(y, 4)) for x, y in _por_agua([a, *salida])[1:-1])
+    return tuple((round(x, 4), round(y, 4)) for x, y in _tensar(_bocanas(_por_agua([a, *salida]), navega), navega, cerrado)[1:-1])
 
 
 def _cruza(a, b, c, d):
@@ -315,6 +472,7 @@ def _lados(una, otra):
 @lru_cache(maxsize=64)
 def rutas(a, b, navega=""):
     """[(nombre, giros)]: la más corta y, si hay otra casi igual por fuera de un canal, también. A cuál de las dos fue no se sabe."""
+    from .navegacion import pisa
     mejor = giros(a, b, navega=navega)
     camino = (a, *mejor, b)
     pasa = _pasa(camino)
@@ -326,8 +484,11 @@ def rutas(a, b, navega=""):
             continue
         p = (a, *otra, b)
         suyos = _pasa(p)
+        if any(pisa(x, y, p) for x, y in zip(p, p[1:])):
+            continue
         if canal not in [x[1] for x in suyos] and _separadas(camino, p) and _largo(p) <= max(OTRO_PASO * _largo(camino), _largo(camino) + IGUALES_MN.get(navega, 2)) and all(libre(x, y, False) for x, y in zip(p, p[1:])):
-            lados = not suyos and fuera.startswith("sin") and _lados(camino, p)
+            propios = [x for x in suyos if x not in pasa]       # los canales que usan las dos no las distinguen
+            lados = not propios and fuera.startswith("sin") and _lados(camino, p)
             return [(lados[0], mejor), (lados[1], otra)] if lados else [*hechas, (" y ".join(x[0] for x in suyos) or fuera, otra)]
     return hechas
 

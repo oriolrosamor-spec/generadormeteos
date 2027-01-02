@@ -163,6 +163,43 @@ class DosRutas(unittest.TestCase):
                     camino = (p, *g, q)
                     self.assertFalse([t for t in zip(camino, camino[1:]) if derrota.seco(*t)], (de, a, navega, nombre))
 
+    def test_de_la_bocana_a_rumbo_directo(self):
+        """Ni a la salida ni a la llegada se pasa de largo para volver."""
+        rumbo = lambda p, q: np.degrees(np.arctan2((q[1] - p[1]) * np.cos(np.radians(p[0])), q[0] - p[0])) % 360
+        a, b = (39.4167, 3.255), (39.8877, 4.2645)
+        camino = (a, *derrota.giros(a, b, navega="cabotaje"), b)
+        tramos = [(rumbo(p, q), derrota.millas(p, q)) for p, q in zip(camino, camino[1:])]
+        self.assertLess(tramos[0][1], 1.6)                      # de Portocolom a la bocana
+        self.assertGreater(tramos[1][1], 45)                    # y de ahí, de un tirón
+        self.assertAlmostEqual(tramos[1][0], rumbo(camino[1], (39.80, 4.29)), delta=4)
+        self.assertLess(derrota._largo(camino), 63)             # antes, 64: rodeaba la entrada de Maó
+        largos = [x for x in tramos if x[1] > 1]
+        self.assertTrue(all(abs((y - x + 180) % 360 - 180) < 75 for (x, _), (y, _) in zip(largos[1:], largos[2:])), tramos)
+
+    def test_ni_islotes_ni_quiebros(self):
+        """Ninguna derrota pisa tierra, islotes incluidos, ni pasa arrimada, ni vira sin que haga falta."""
+        from deriva import navegacion
+        for de, a in (("Port d'Andratx", "Port de Sóller"), ("La Savina", "Ciutadella"), ("Santa Eulària", "Colònia de Sant Jordi"), ("Cabrera", "Palma")):
+            p, q = (tuple(hipotesis.situar(x)[1:]) for x in (de, a))
+            for navega in ("cabotaje", "altura"):
+                for nombre, g in derrota.rutas(p, q, navega):
+                    self.assertEqual(navegacion.revisar((p, *g, q), navega), [], (de, a, navega, nombre))
+
+    def test_navegacion_ve_lo_que_esta_mal(self):
+        from types import SimpleNamespace
+        from deriva import navegacion
+        a, b = (39.30, 3.30), (39.75, 3.70)
+        que = lambda c: [x for x, _ in navegacion.revisar(c, "cabotaje")]
+        self.assertEqual(que((a, b)), [])
+        self.assertEqual(que((a, (39.50, 3.60), b)), ["quiebro"])
+        self.assertEqual(navegacion.corregir((a, (39.50, 3.60), b), "cabotaje"), [a, b])
+        self.assertIn("tierra", que((a, (39.60, 2.50))))                                     # por encima de Mallorca
+        self.assertIn("tierra", que(((38.60, 1.20), (38.70, 1.90))))                         # Formentera
+        self.assertIn("resguardo", que(((39.20, 2.80), (39.2646, 3.053), (39.20, 3.40))))     # raspando el cabo de ses Salines
+        viaje = lambda giros: SimpleNamespace(origen=(a, a), destino=(((39.60, 2.30),) * 2,), giros=[[giros]], otras=[[None]])
+        self.assertEqual(len(navegacion.avisos(viaje(()))), 1)
+        self.assertEqual(navegacion.avisos(viaje(((39.10, 3.0), (39.30, 2.30)))), [])
+
     def test_quitar_una(self):
         t = self.viaje()
         sola = self.viaje(sin=(t.pasos[0],))
