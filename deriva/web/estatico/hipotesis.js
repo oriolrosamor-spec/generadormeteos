@@ -1,18 +1,23 @@
 "use strict";
-/* Lo contado con palabras -> los campos. Lo lee GARBÍ en este equipo; la persona lo repasa y pulsa Calcular. */
-$("#sugerir").addEventListener("click", async () => {
-  const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"), b = $("#sugerir"), caso = numeroCaso; caja.hidden = false; centro.caso();
+/* Lo contado con palabras -> los campos. Lo interpreta GARBÍ en este equipo (interpretar.py), sin IA; la persona lo repasa y pulsa Calcular. */
+let dichos = [];   // lo contado y cada contestación
+$("#sugerir").addEventListener("click", () => {
+  const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"); esperaClaude++; caja.hidden = false; centro.caso();
   if (!texto) { caja.replaceChildren(nodo("p", "Escribe antes qué ha pasado.", "duda")); $("#hipotesis").focus(); return; }
-  b.disabled = true;
-  try {
-    const r = await fetch("api/hipotesis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto }) }), d = await r.json();
-    if (!r.ok) throw Error(d.error);
-    if (caso === numeroCaso) ponerSugerencia(d);
-  } catch (x) { caja.replaceChildren(nodo("p", x instanceof TypeError || x instanceof SyntaxError ? "GARBÍ no contesta. ¿Sigue abierta su ventana?" : x.message, "duda")); }
-  b.disabled = false;
+  interpretar([texto]);
 });
+async function interpretar(lista) {
+  const caja = $("#sugerido"), b = $("#sugerir"), caso = numeroCaso, turno = ++esperaClaude; b.disabled = true;
+  try {
+    const d = await pedir("hipotesis", { dichos: lista });
+    if (caso === numeroCaso && turno === esperaClaude) { dichos = lista; ponerInterpretacion(d); }
+  } catch (x) { if (turno === esperaClaude) { caja.querySelector(".fallo")?.remove(); caja.append(nodo("p", x instanceof TypeError || x instanceof SyntaxError ? "GARBÍ no contesta. ¿Sigue abierta su ventana?" : x.message, "duda fallo")); } }
+  b.disabled = false;
+}
 function rellenar(c) {
-  if (c.travesia) rellenarTravesia(c.travesia); else if (esTravesia()) ponerTipo("punto");
+  if (c.travesia) rellenarTravesia(c.travesia);
+  else if (c.baliza) { form.ba_tipo.value = c.baliza.tipo; form.ba_por.value = c.baliza.por; form.ba_error.value = ""; ponerTipo("baliza"); notaBaliza(); }
+  else ponerTipo("punto");
   if (c.posicion) { form.posicion.value = c.posicion; leerPosicion(true); }
   else if (c.cerca) mapa.setView(c.cerca, Math.max(mapa.getZoom(), 10), { animate: false });
   form.a_navegacion.value = c.navegacion ?? "";
@@ -21,13 +26,27 @@ function rellenar(c) {
   form.a_hacia_atras.value = c.hacia_atras ? "1" : "";
   cambio();
 }
-function ponerSugerencia({ campos: c, entendido, falta }) {
-  esperaClaude++; rellenar(c);
-  $("#sugerido").replaceChildren(...entendido.map(([que, valor, porque]) => {
-    const p = nodo("p"); p.append(nodo("b", LUZ.buena, "luz buena"), ` ${que}: `, nodo("b", valor)); if (porque) p.append(nodo("small", porque)); return p;
-  }), ...falta.map(t => { const p = nodo("p", null, "duda"); p.append(nodo("b", LUZ.regular, "luz regular"), " " + t); return p; }),
-  nodo("small", "Repásalo antes de calcular. Lo que falta no se ha tocado."));
-  centro.listo();
+const renglon = (luz, t, clase) => { const p = nodo("p", null, clase); p.append(nodo("b", LUZ[luz], "luz " + luz), " "); p.append(...[t].flat()); return p; };
+/** La hipótesis que se usa, con lo entendido; lo que falta, con dónde contestarlo; y los otros supuestos, para cambiar de uno a otro. */
+function ponerInterpretacion(d, cual = 0) {
+  const h = d.hipotesis[cual], van = dichos.slice(1).map(t => nodo("div", t, "dicho mio"));
+  if (h) {
+    rellenar(h.campos);
+    van.push(nodo("h4", h.titulo === "Lo que cuentas" ? "Lo que he entendido" : h.titulo), ...(h.titulo === "Lo que cuentas" ? [] : [nodo("p", h.porque)]),
+      ...h.entendido.map(([que, valor, porque]) => { const p = renglon("buena", [que + ": ", nodo("b", valor)]); if (porque) p.append(nodo("small", porque)); return p; }));
+  } else van.push(nodo("p", "No he sacado ningún dato del texto."));
+  van.push(...d.preguntas.map(t => renglon("regular", t, "duda")));
+  if (h?.dudas.length) { const l = nodo("ul", null, "por-confirmar"); l.append(...h.dudas.map(t => nodo("li", t))); van.push(nodo("p", "Por confirmar", "confirmar"), l); }
+  const f = nodo("div", null, "contesta"), c = nodo("textarea"), b = nodo("button", "Añadir", "principal"); c.id = "contestar"; c.rows = 1; c.maxLength = 4000; b.type = "button";
+  c.placeholder = d.preguntas.length ? "Contesta aquí" : "Añade o corrige algo"; c.setAttribute("aria-label", c.placeholder);
+  b.onclick = () => { const x = c.value.trim(); if (x) interpretar([...dichos, x]); }; c.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); b.click(); } };
+  c.oninput = c.onchange = e => e.stopPropagation(); f.append(c, b); van.push(f);
+  const otras = d.hipotesis.map((x, i) => [x, i]).filter(([, i]) => i !== cual);
+  if (otras.length) van.push(nodo("p", "También cabe", "confirmar"), ...otras.map(([x, i]) => {
+    const s = nodo("section", null, "propuesta"), u = nodo("button", "Usar esta", "usar"); u.type = "button"; u.onclick = () => ponerInterpretacion(d, i);
+    s.append(nodo("h4", x.titulo), nodo("p", x.porque + "."), u); return s;
+  }));
+  $("#sugerido").replaceChildren(...van); centro.listo(!h?.campos.hora); if (d.preguntas.length) c.focus({ preventScroll: true });
 }
 
 /* ---------- Claude, sin salir de aquí: GARBÍ llama al programa de Claude de este ordenador, donde cada cual entra con su cuenta ---------- */

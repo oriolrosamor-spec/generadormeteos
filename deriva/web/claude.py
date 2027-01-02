@@ -172,7 +172,7 @@ def _preguntar(turnos, texto, ahora):
         except OSError as e:
             raise _no_contesta(e) from None
         except subprocess.TimeoutExpired:
-            raise ValueError("Claude no ha contestado en 2 minutos. Prueba otra vez, o usa Sugerencia") from None
+            raise ValueError("Claude no ha contestado en 2 minutos. Prueba otra vez, o usa Interpretar") from None
     try:
         d = json.loads(r.stdout)
     except ValueError:

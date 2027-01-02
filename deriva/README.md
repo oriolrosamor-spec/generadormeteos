@@ -136,6 +136,15 @@ el punto de la ruta en que pudo ocurrir.
 Propios: `error_viento_kt`, `memoria_viento_h`, `error_corriente_kt`, `memoria_corriente_h`, `minimo_deriva_kt`, `error_medio_mn`, `prob_trasluchada_h`,
 `poc_prioritaria`, `poc_amplia`, `semilla`.
 
+### Interpretar la hipótesis, sin IA
+
+- **Interpretar** (`interpretar.py`, sobre `hipotesis.py`): reglas en Python que leen lo contado y rellenan el caso. Ni IA ni internet, y el texto no sale del ordenador. Claude es opcional.
+- Decide el tipo: última posición, salió y no llegó (de dónde, a dónde, cuándo y a qué velocidad) o radiobaliza. Si hay última posición, manda sobre la ruta.
+- Propone hasta tres supuestos si cambian la búsqueda: con el kayak o separado de él; en la balsa, en el agua o con el casco. Está puesto el primero. El orden es una regla, no una probabilidad.
+- Pregunta lo que falta y se le contesta debajo («3 millas al este», «las 17:30», «sin chaleco»). Lo último dicho manda. Lo que no entiende lo pregunta: no inventa posiciones ni horas.
+- Una hora de «echan en falta» no es la de la última noticia, y un objeto encontrado vacío se calcula hacia atrás.
+- Límites: solo castellano, y solo las maneras de decirlo que están en las reglas. Cada frase nueva que falle va a `tests/test_deriva_interpretar.py`, siempre inventada, nunca de un caso real.
+
 ### Quién elige los parámetros
 
 En pantalla, **PROPUESTA IA** solo pide posición, hora y objeto: GARBÍ elige el resto (`deriva/parametros.py`) y dice por qué. **CÁLCULO MANUAL** lo abre todo;

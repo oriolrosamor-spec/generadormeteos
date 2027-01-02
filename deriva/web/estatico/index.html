@@ -79,8 +79,8 @@
   <div class="campo" id="caja-hipotesis">
     <label for="hipotesis">Hipótesis</label>
     <textarea id="hipotesis" name="hipotesis" rows="4" maxlength="4000" aria-describedby="hipotesis-nota" placeholder="Hombre al agua visto por última vez a las 17:30, 5 millas al sur de Cabrera. No se sabe si llevaba chaleco."></textarea>
-    <small id="hipotesis-nota">Cuéntalo con tus palabras, sin nombres ni teléfonos. Las horas, en hora local salvo que pongas UTC. Sugerencia lo lee en este ordenador; Claude, con tu cuenta y por internet.</small>
-    <div class="dos"><button type="button" id="sugerir">Sugerencia</button><button type="button" id="a-claude">Preguntar a Claude</button></div>
+    <small id="hipotesis-nota">Cuéntalo con tus palabras, sin nombres ni teléfonos. Las horas, en hora local salvo que pongas UTC. Interpretar lo lee en este ordenador, sin IA. Claude es opcional: va con tu cuenta y por internet.</small>
+    <div class="dos"><button type="button" id="sugerir" class="principal">Interpretar</button><button type="button" id="a-claude">Preguntar a Claude</button></div>
   </div>
   <div class="campo" id="tipo-caso" role="group" aria-label="Qué se sabe">
     <button type="button" data-tipo-caso="punto" aria-pressed="true">Última posición</button><button type="button" data-tipo-caso="travesia" aria-pressed="false">Salió y no llegó</button><button type="button" data-tipo-caso="baliza" aria-pressed="false">Radiobaliza</button>

@@ -142,6 +142,26 @@ def situar(texto):
     return lugar
 
 
+# ---------- Maneras de decirlo ----------
+
+_HORA_ESCRITA = {"una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12}
+
+
+def normalizar(plano):
+    """Las formas habituales en una guardia, puestas como las entienden las reglas de abajo. Recibe y devuelve texto llano."""
+    t = re.sub(rf"\b(las?) ({'|'.join(_HORA_ESCRITA)})\b(?! millas| mn| horas| personas)", lambda m: f"{m[1]} {_HORA_ESCRITA[m[2]]}", plano)
+    t = re.sub(r"\b(las? |desde |hacia |sobre )([01]\d|2[0-3])([0-5]\d)(?=\s*(?:h\b|hrs?\b|horas|utc|z\b|zulu|gmt|local|hl\b|hlt?\b|lt\b|[,.;]|$|\s[a-z]))", r"\1\2:\3", t)      # «a las 1830»
+    t = re.sub(r"(?<![\d.,:])([01]\d|2[0-3])([0-5]\d)\s*(utc|z\b|zulu|gmt|h\b|hrs\b|hl\b|lt\b|local\b)", r"\1:\2 \3", t)
+    t = re.sub(r"\b(las? \d{1,2}) y media\b", r"\1:30", t)
+    t = re.sub(r"\b(las? \d{1,2}) y cuarto\b", r"\1:15", t)
+    t = re.sub(r"\b(las?) (\d{1,2}) menos (cuarto|diez|veinte|cinco|veinticinco)\b", lambda m: f"{m[1]} {(int(m[2]) - 1) or 12}:{60 - {'cuarto': 15, 'diez': 10, 'veinte': 20, 'cinco': 5, 'veinticinco': 25}[m[3]]:02d}", t)
+    t = re.sub(r"\b(?:al? |desde (?:el )?|hacia (?:el )?|sobre (?:el )?)?medio ?dia\b", "a las 12:00", t)
+    t = re.sub(r"\b(?:a |desde (?:la )?|hacia (?:la )?|sobre (?:la )?)?media ?noche\b", "a las 00:00", t)
+    t = re.sub(r"(\d)\s*(?:'|′)\s+(?=(?:al|hacia|por|del?|en)\b)", r"\1 millas ", t)                                     # «3' al 120 de…»
+    t = re.sub(rf"\b(?:en )?(?:demora|marcacion|rumbo|al?) (\d{{3}})\s*(?:°|º|grados)?\s*,?\s*(?:y )?(?:a )?(?:distancia )?(?:de )?(\d+(?:[.,]\d+)?)\s*(millas?|mn|nm)\b", r"\2 \3 al \1", t)
+    return re.sub(r"\b(\d+(?:[.,]\d+)?\s*(?:millas?|mn|nm)) (?:en )?demora (\d{3})", r"\1 al \2", t)
+
+
 # ---------- Posición ----------
 
 RUMBOS = {"norte": 0, "nornordeste": 22.5, "nordeste": 45, "noreste": 45, "estenordeste": 67.5, "este": 90, "levante": 90, "estesudeste": 112.5, "sudeste": 135, "sureste": 135,
@@ -187,7 +207,7 @@ def _posicion(texto, plano):
         for m in r.finditer(plano):
             cuanto, medida = _cantidad(m[1]), m[2]
             rumbo, sitio = (m[3] or m[4], m[5]) if i == 0 else (m[4] or m[5], m[3])
-            lugar = buscar_lugar(sitio)
+            lugar = buscar_lugar(re.sub(r"^(?:la |el )?(?:faro|costa|playa|puerto) (?:del? )?(?=\w{4})", "", sitio)) if (lugar := buscar_lugar(sitio)) is None else lugar
             if isinstance(lugar, list):
                 return None, None, "Hay varios sitios con ese nombre: " + "; ".join(lugar) + ". Ponla abajo o pulsa en el mapa"
             if isinstance(lugar, str):
@@ -219,6 +239,7 @@ ENTRE = re.compile(rf"\bentre las?\s+{_H}{_COLA}\s+y las?\s+{_H}{_COLA}")
 A_LAS = re.compile(rf"\b(?:a|sobre|desde|hacia) las?\s+{_H}{_COLA}")
 SUELTA = re.compile(r"(?<![\d.,:°º'])(\d{1,2})[:h](\d{2})\s*(?:h(?:oras?)?\b)?\s*(utc|z\b|zulu|gmt)?()")
 HACE = re.compile(rf"\bhace\s+(?:unos?\s+|unas\s+|como\s+)?({CANTIDAD})?\s*(horas?|h\b|minutos?|min\b|dias?)(\s+y\s+media)?")
+FALTABA = re.compile(r"ech\w+ (?:\w+ )?(?:en|de) falta|echad[oa]s? en falta|falta desde|ausencia|deb\w+ (?:llegar|volver)|tenia que (?:llegar|volver)|prevista?\b|esperad[oa]")      # no es cuándo se vio
 PISTA = re.compile(r"visto|vieron|vio |cayo|caido|caida|ultim|contacto|desapar|perdio|salto|volc|hundi|aparec|encontr")
 
 
@@ -281,6 +302,10 @@ def _hora(plano, ahora):
             if not tapado & set(range(m.start(1), m.end(1))) and (t := _instante(*m.groups(), dia, fijo, ahora)):
                 tapado |= set(range(*m.span()))
                 vistas.append((m.start(), t))
+    de_falta = [(i, t) for i, t in vistas if FALTABA.search(re.split(r"[.,;\n]", plano[:i])[-1][-60:])]
+    if vistas and len(de_falta) == len(vistas):
+        return None, None, f"Hora: las {de_falta[0][1].astimezone(LOCAL):%H:%M} es cuando se le echa en falta. ¿Cuándo se le vio por última vez? Vale un margen, «entre las 20 y las 23»"
+    vistas = [v for v in vistas if v not in de_falta]
     if not vistas:
         return None, None, "Hora: ¿a qué hora fue la última noticia?"
     if len({t for _, t in vistas}) > 1:       # la que lleva al lado «visto», «cayó», «último contacto»…
@@ -335,7 +360,7 @@ def _objetos(plano):
 def leer(texto, ahora=None):
     """{campos, entendido: [(qué, valor, por qué)], falta: [texto]}. Las horas de `campos`, en UTC."""
     ahora = (ahora or datetime.now(timezone.utc)).replace(second=0, microsecond=0)
-    plano = llano(texto)
+    plano = normalizar(llano(texto))
     campos, entendido, falta = {}, [], []
     p, nota, no = _posicion(texto, plano)
     campos.update(p or {})

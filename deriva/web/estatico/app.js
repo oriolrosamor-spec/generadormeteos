@@ -304,7 +304,7 @@ function pintarCalidad() {
 const error = t => { $("#error").textContent = t || ""; $("#error").hidden = !t; };
 let calculando = false, version = 0;
 function cambio() { version++; error(); if (resultado) $("#viejo").hidden = false; }
-form.addEventListener("input", e => { if (e.target.id !== "hipotesis") cambio(); });  // lo escrito ahí no cuenta hasta pulsar Sugerencia
+form.addEventListener("input", e => { if (e.target.id !== "hipotesis") cambio(); });  // lo escrito ahí no cuenta hasta pulsar Interpretar
 
 form.addEventListener("submit", async e => {
   e.preventDefault();

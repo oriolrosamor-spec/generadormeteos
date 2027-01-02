@@ -472,3 +472,4 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .sistemas { border: 1px solid var(--linea); border-radius: 6px; padding: 6px 10px; margin: 6px 0; grid-column: 1 / -1; min-width: 0; } .sistemas label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; margin: 4px 0; font-size: 14px; }
 @media (max-width: 760px) { #centro { top: auto; bottom: 8px; transform: translateX(-50%); max-height: calc(100dvh - 70px); } #centro-volver { bottom: 20px; } }
 @media print { #centro, #centro-volver { display: none; } }
+#sugerido h4 { margin: 10px 0 4px; } #caja-hipotesis .dos #a-claude { font-weight: 400; }

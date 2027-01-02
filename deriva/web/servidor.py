@@ -2,6 +2,7 @@
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -11,7 +12,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .. import hipotesis, nomenclator
+from .. import hipotesis, interpretar, nomenclator
 from ..geo import leer_posicion, texto_posicion
 from ..objetos import NOMBRES, tabla
 from ..vigilancia import estado
@@ -118,13 +119,13 @@ def nombre_cerca(lat: float, lon: float):
 
 
 class Hipotesis(BaseModel):
-    texto: str = Field(min_length=1, max_length=4000)
+    dichos: list[Annotated[str, Field(min_length=1, max_length=4000)]] = Field(min_length=1, max_length=40)     # lo contado y cada contestación
 
 
 @app.post("/api/hipotesis")
 def leer_hipotesis(p: Hipotesis):
-    """Lo contado con palabras, en campos del formulario. Ni se guarda ni sale de este equipo."""
-    return hipotesis.leer(p.texto)
+    """Lo contado con palabras, en hipótesis con sus campos. Ni se guarda ni sale de este equipo."""
+    return interpretar.interpretar(p.dichos)
 
 
 @app.get("/api/estado")
