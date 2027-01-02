@@ -221,12 +221,12 @@ def poc_en(zona, relieve, dentro=None):
     return min(float((d if dentro is None else d * dentro.contiene(lat, lon)).mean()) * zona.area_mn2, 1.0)
 
 
-def _tramos(zona, separacion, eje, desde, hacia=None):
+def _tramos(zona, separacion, eje, desde, hacia=None, cuantos=None):
     """Barrido paralelo a `eje` dentro de la zona, empezando por la esquina más cercana a `desde`. A lo largo de la zona es PS; a lo ancho, CS.
     Con `hacia`, a dónde va la deriva, se avanza en su sentido, salvo que vaya a lo largo de los tramos."""
     alo_largo = abs((eje - zona.eje + 90) % 180 - 90) < 45
     largo, ancho = (zona.largo_mn, zona.ancho_mn) if alo_largo else (zona.ancho_mn, zona.largo_mn)
-    n = max(round(ancho / separacion), 1)
+    n = cuantos or max(round(ancho / separacion), 1)
     s = ancho / n
     margen = min(s / 2, largo / 4)
     l = largo / 2 - margen
@@ -263,7 +263,7 @@ def _deslumbra(altura, azimut, eje):
 
 def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_persona=True, pequeno=True,
               cobertura=None, fatiga=1.0, ideal=None, ola=None, cielo=None, centro=None, fija=False, dentro=None, mar=False,
-              linea=None, costa=(), varadas=0.0, viento_de=None, hacia=None, _vez=0):
+              linea=None, costa=(), varadas=0.0, viento_de=None, hacia=None, _vez=0, _vuelta=None):
     """Reparte `zona` (del horizonte `instante`) entre los encargos. `aviso`: cuándo se moviliza, UTC.
 
     `cobertura`: con ella, el trozo central de la zona que dé el esfuerzo. Sin ella, y con mapa de probabilidad, el tamaño y el sitio que
@@ -289,7 +289,7 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
     fuera = [(e, d) for e, d in zip(encargos, destinos) if e.posicion]
     viajes = _viajes([(replace(e.unidad, lat=e.posicion[0], lon=e.posicion[1]) if e.posicion else e.unidad, d) for e, d in zip(encargos, destinos)])
     vueltas = dict(zip([id(e) for e, _ in fuera], _viajes([(e.unidad, d) for e, d in fuera])))
-    for e, viaje in zip(encargos, viajes):
+    for i, (e, viaje) in enumerate(zip(encargos, viajes)):
         u, b = e.unidad, Busqueda(e.unidad, patron=e.patron or "PS")
         busquedas.append(b)
         volver = vueltas[id(e)] if e.posicion else viaje
@@ -300,7 +300,7 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         if u.alcance_mn and volver[1] > u.alcance_mn:
             b.aviso = f"zona a {volver[1]:.0f} mn de su base: alcance de {u.alcance_mn:.0f} mn"
             continue
-        b.en_curso, vuelta_h = e.posicion is not None, volver[2]
+        b.en_curso, vuelta_h = e.posicion is not None, max(volver[2], _vuelta[i] if _vuelta else 0)
         b.vuelta = volver[0][::-1][1:] if b.en_curso else []
         b.llegada = (e.listo or aviso + u.respuesta(aviso)) + timedelta(hours=b.transito_h)
         disponible = (u.autonomia_h if e.restan_h is None else e.restan_h) - b.transito_h - vuelta_h
@@ -388,7 +388,7 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         van = [b.puntos[0] if b.puntos and not b.aviso else d for b, d in zip(busquedas, destinos)]
         if any(distancia([a, d]) > 1 for a, d in zip(van, destinos)):
             return desplegar(encargos, zona, instante, aviso, relieve, viento_kt, es_persona, pequeno, cobertura, fatiga, ideal, ola, cielo, van, fija=fija, dentro=dentro,
-                             mar=mar, linea=linea, costa=costa, varadas=varadas, viento_de=viento_de, hacia=hacia, _vez=_vez + 1)
+                             mar=mar, linea=linea, costa=costa, varadas=varadas, viento_de=viento_de, hacia=hacia, _vez=_vez + 1, _vuelta=_vuelta)
     for b in sueltas:
         _repasar(b, fija)
         b.entera = activas[0].entera if activas else b.zona
@@ -399,10 +399,36 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
             if (espera := b.llegada - b.entrada) > timedelta(0):
                 b.entrada, b.fin, b.regreso = b.entrada + espera, b.fin + espera, b.regreso + espera
             b.salida = b.entrada - timedelta(hours=b.transito_h)
+    # Se vuelve desde donde acaba la traza: si así no llega la autonomía, se busca menos rato.
+    pasa = False
+    vuelven = list(_vuelta or [0.0] * len(busquedas))
+    for i, (b, e) in enumerate(zip(busquedas, encargos)):
+        if b.aviso:
+            continue
+        h = _de_vuelta(b) / b.unidad.velocidad_kt
+        b.regreso = b.fin + timedelta(hours=h)
+        de_mas = b.transito_h + (b.fin - b.entrada) / timedelta(hours=1) + h - (b.unidad.autonomia_h if e.restan_h is None else e.restan_h)
+        if de_mas > 1 / 60:
+            pasa, vuelven[i] = True, max(h, vuelven[i] + de_mas)
+    if pasa and _vez < 7:
+        van = [b.puntos[0] if b.puntos and not b.aviso else d for b, d in zip(busquedas, destinos)]
+        return desplegar(encargos, zona, instante, aviso, relieve, viento_kt, es_persona, pequeno, cobertura, fatiga, ideal, ola, cielo, van, fija=fija, dentro=dentro,
+                         mar=mar, linea=linea, costa=costa, varadas=varadas, viento_de=viento_de, hacia=hacia, _vez=max(_vez, 3) + 1, _vuelta=vuelven)
     for a, b in comparten([b for b in busquedas if not b.aviso]):
         for x, y in ((a, b), (b, a)):
             x.avisos.append(f"Comparte zona con {y.unidad.nombre}: fijar separación vertical entre aeronaves")
     return busquedas
+
+
+def _de_vuelta(b):
+    """Las millas desde donde acaba la traza hasta su base, y deja puesta esa derrota."""
+    casa = [*(b.vuelta or b.ruta[-2::-1])]
+    if b.unidad.aerea:
+        casa = casa[-1:]
+    else:
+        casa = casa[next((k for k in range(len(casa) - 1, 0, -1) if _libre(b.puntos[-1], casa[k])), 0):]
+    b.vuelta = casa
+    return distancia([b.puntos[-1], *casa])
 
 
 def solo_en_la_mar(relieve, costa, varadas):
@@ -508,6 +534,13 @@ def _sin_sol(puntos, centro, desde, hasta):
     return mejor if de[mejor] < 0.7 * de[0] else 0
 
 
+def _hasta_el_final(b, millas):
+    """Recorrida la traza, ha terminado: no se queda allí hasta agotar las horas."""
+    if (hechas := distancia(b.puntos)) < .98 * millas:
+        sobra = (b.fin - b.entrada) * (1 - hechas / millas)
+        b.fin, b.regreso, b.esfuerzo_mn2 = b.fin - sobra, b.regreso - sobra, hechas * b.barrido_mn
+
+
 def _trazar(b, zona, relieve, mapa, ideal, fija, linea, costa, varadas, viento_de, dentro, mar):
     """La traza de un patrón que no es un reparto de la zona, con todo el esfuerzo de la unidad. Si no se puede hacer, `b.aviso` dice por qué."""
     u = b.unidad
@@ -541,10 +574,8 @@ def _trazar(b, zona, relieve, mapa, ideal, fija, linea, costa, varadas, viento_d
         return
     b.zona, b.puntos, b.separacion_mn, b.primer_giro, b.medida, b.contorno, b.visto = z.zona, z.puntos, z.separacion_mn, z.giro, z.medida, z.contorno, z.visto
     b.poc, b.pod, b.cobertura = z.poc, z.pod, b.barrido_mn / z.separacion_mn
+    _hasta_el_final(b, millas)
     if b.patron == "OS":
-        if (hechas := distancia(z.puntos)) < millas:        # recorrida la costa, ha terminado: no se queda allí hasta agotar las horas
-            sobra = (b.fin - b.entrada) * (1 - hechas / millas)
-            b.fin, b.regreso, b.esfuerzo_mn2 = b.fin - sobra, b.regreso - sobra, hechas * b.barrido_mn
         b.avisos.append("POD del costeo orientativa: el manual no da ancho de barrido para la costa. Confirmar " + ("distancia y altura sobre los cortados" if u.aerea else "sonda y resguardo"))
     elif mar and _tierra(*np.array(z.contorno).T).any():
         b.avisos.append("Parte de la traza queda sobre tierra: ajustar manualmente")
@@ -596,6 +627,11 @@ def _repartir(activas, zona, cobertura):
         desde += trozo
 
 
+def _corta(puntos, millas):
+    """Si la traza gasta bastante menos que las millas que da tiempo a buscar: pasa con pocas pasadas, al redondear."""
+    return distancia(puntos) < 0.85 * millas
+
+
 def _rematar(b, relieve, ideal, patron=None, fija=False, hacia=None):
     """Traza de la parte de zona que le toca. Sin `patron`, paralelos, salvo que el sol obligue a girar los tramos."""
     z, medio = b.zona, b.entrada + (b.fin - b.entrada) / 2
@@ -610,7 +646,21 @@ def _rematar(b, relieve, ideal, patron=None, fija=False, hacia=None):
     una = b.barrido_mn / b.cobertura
     n = max(int(np.ceil(separacion_minima(b.unidad) / una - 1e-9)), 1)      # más juntos no se pueden navegar: con la misma longitud de traza, N pasadas N veces más separadas
     ida, b.separacion_mn, b.primer_giro = _tramos(z, una * n, eje, desde or b.ruta[-2], hacia)
+    millas = b.esfuerzo_mn2 / b.barrido_mn
+    if n == 1 and (_corta(ida, millas) or distancia(ida) > 1.06 * millas):
+        # Con pocas pasadas, al redondear sobra o falta mucho tiempo: las más que dé tiempo a hacer, y la cobertura, la de esas.
+        for cuantas in range(len(ida) // 2 + 1, 0, -1):
+            ida, b.separacion_mn, b.primer_giro = _tramos(z, una, eje, desde or b.ruta[-2], hacia, cuantas)
+            if distancia(ida) <= 1.06 * millas:
+                break
+        else:                       # ni una entera
+            if not fija:
+                b.zona = z = replace(z, **{"ancho_mn" if gira else "largo_mn": (z.ancho_mn if gira else z.largo_mn) * millas / distancia(ida)})
+                ida, b.separacion_mn, b.primer_giro = _tramos(z, una, eje, desde or b.ruta[-2], hacia, 1)
+        b.cobertura = b.barrido_mn / b.separacion_mn
     b.puntos = [p for k in range(n) for p in (ida[::-1] if k % 2 else ida)]
+    if n == 1 and _corta(b.puntos, millas):
+        _hasta_el_final(b, millas)
     if n > 1:
         b.avisos.append(f"{n} pasadas con tramos cada {b.separacion_mn:.2f} mn: en una sola, cada {una:.3f} mn, navegación de difícil ejecución".replace(".", ","))
     b.contorno = z.vertices

@@ -217,6 +217,25 @@ class Automatico(unittest.TestCase):
             self.assertGreaterEqual(b.entrada + timedelta(seconds=1), b.llegada)
             self.assertEqual(b.ruta[-1], b.puntos[0])
 
+    def test_se_vuelve_desde_donde_se_acaba(self):
+        """Y con la autonomía contada así: un helicóptero no se queda sin la vuelta."""
+        u = replace(DE["Helimer Palma (AW139)"], autonomia_h=3.0)
+        z = Zona(39.0, 3.6, 60, 12, 90, .9)
+        for patron in ("PS", "CS"):
+            b, = desplegar([Encargo(u, patron=patron, horas=4)], z, DIA + timedelta(hours=3), DIA)
+            self.assertEqual(b.aviso, "")
+            vuelve = distancia([b.puntos[-1], (u.lat, u.lon)]) / u.velocidad_kt
+            self.assertAlmostEqual((b.regreso - b.fin) / timedelta(hours=1), vuelve, delta=.01)
+            self.assertLessEqual((b.regreso - b.salida) / timedelta(hours=1), 3.02)
+
+    def test_una_zona_estrecha_no_se_queda_en_una_pasada(self):
+        """Lo que se dice que se barre es lo que se barre."""
+        for ancho in (4, 6, 8, 9.7, 12):
+            b, = desplegar([Encargo(DE["Salvamar Mimosa"], patron="PS", barrido_mn=5.4)], Zona(39.2, 3.0, 34, ancho, 90, .9), DIA + timedelta(hours=3), DIA, fija=True)
+            kt = distancia(b.puntos) / ((b.fin - b.entrada) / timedelta(hours=1))
+            self.assertTrue(.7 * b.unidad.busqueda_kt < kt < 1.02 * b.unidad.busqueda_kt, (ancho, kt))
+            self.assertAlmostEqual(b.cobertura, b.barrido_mn / b.separacion_mn, delta=.25 * b.cobertura)
+
     def test_lo_varado_solo_lo_ve_quien_costea(self):
         """Con todo en la orilla, barrer la mar no encuentra nada, y costear sí."""
         costa, r = [(39.128 + .0005 * k, 2.917) for k in range(40)], nube(39.14, 2.95, 1)

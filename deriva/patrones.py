@@ -184,7 +184,7 @@ def _a_lado(x, y, d):
     return x + dy / m * d, y - dx / m * d
 
 
-def derrota(barrido, millas, linea, vuelve, relieve=None, ideal=True):
+def derrota(barrido, millas, linea, vuelve, relieve=None, ideal=True, _dan=None):
     """A lo largo de la derrota prevista (5.6.19 y 5.6.20), llevada con la deriva a donde hoy hay más probabilidad."""
     centro, n = tuple(float(c) for c in np.mean(linea, axis=0)), 121
     x0, y0, largo = _a_trozos(*a_plano(*np.array(linea, float).T, *centro), n)
@@ -240,6 +240,9 @@ def derrota(barrido, millas, linea, vuelve, relieve=None, ideal=True):
         px += list(a if k % 2 == 0 else a[::-1])
         py += list(b if k % 2 == 0 else b[::-1])
     puntos = _sencilla(px, py, centro, 0.02)
+    dan, hechas = _dan or millas, distancia(puntos)     # con curvas, las pasadas de fuera son más largas de lo contado
+    if hechas > 1.02 * dan and millas > .5 * dan:
+        return derrota(barrido, millas * min(dan / hechas, .97), linea, vuelve, relieve, ideal, dan)
     a, b = _a_lado(x, y, -pasadas * s / 2), _a_lado(x, y, pasadas * s / 2)
     contorno = _sencilla([*a[0], *b[0][::-1]], [*a[1], *b[1][::-1]], centro, 0.02)
 
