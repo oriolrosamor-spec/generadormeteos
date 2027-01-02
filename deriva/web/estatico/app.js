@@ -158,7 +158,7 @@ function flujo(cual) {
 }
 /* ---------- Quién elige los parámetros ---------- */
 let manual = false, turnoElige = 0;
-/** En PROPUESTA IA lo escrito a mano no se borra, pero no cuenta. */
+/** En AUTOMÁTICO lo escrito a mano no se borra, pero no cuenta. */
 const cuenta = c => manual || !c.closest(".solo-manual");
 const CAMPO = { combinar: "#fuentes", abatimientos: "[name=ab1_0]" }, campoDe = k => $(CAMPO[k] ?? `[name=a_${k}]`);
 function elige(quien) {

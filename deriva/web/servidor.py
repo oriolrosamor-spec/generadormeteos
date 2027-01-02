@@ -2,7 +2,7 @@
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -105,9 +105,9 @@ def sitio(texto: str):
 
 
 @app.get("/api/derrota")
-def por_mar(de: str, a: str):
+def por_mar(de: str, a: str, navega: Literal["", "cabotaje", "altura"] = ""):
     """Los puntos de giro para ir por mar de un sitio a otro."""
-    return [{"nombre": n, "giros": g} for n, g in derrota.rutas(leer_posicion(de), leer_posicion(a))]
+    return [{"nombre": n, "giros": g} for n, g in derrota.rutas(leer_posicion(de), leer_posicion(a), navega)]
 
 
 @app.get("/api/nomenclator")

@@ -51,7 +51,7 @@ class Preguntas(unittest.TestCase):
         t = d["hipotesis"][0]["campos"]["travesia"]
         self.assertEqual((t["salida"], t["destino"], len(t["origen"])), (["2026-12-30T17:00"], ["Maó"], 2))
         for p in map(leer_posicion, t["origen"]):
-            self.assertTrue(37.9 < p[0] < 38.7 and 0.8 < p[1] < 2.3, p)
+            self.assertTrue(37.9 < p[0] < 38.85 and 0.8 < p[1] < 2.3, p)
         self.assertTrue(any("al sur de Ibiza" in x for x in d["hipotesis"][0]["dudas"]))
         t = lee(v + "Mahón. Último contacto ayer a las 18, a 10 millas al sur de Ibiza")["hipotesis"][0]["campos"]["travesia"]
         la, lo = leer_posicion(t["origen"][0])

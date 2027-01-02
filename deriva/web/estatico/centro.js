@@ -1,5 +1,5 @@
 "use strict";
-/* Ventana central de PROPUESTA IA: lo contado a Claude o a GARBÍ, el cálculo y el despliegue propuesto, sin moverse de sitio. Al aceptar, todo pasa a la columna derecha. */
+/* Ventana central de AUTOMÁTICO: lo contado a Claude o a GARBÍ, el cálculo y el despliegue propuesto, sin moverse de sitio. Al aceptar, todo pasa a la columna derecha. */
 const centro = (() => {
   const v = $("#centro"), medios = $("#centro-medios"), hipotesis = $("#centro-hipotesis"), pie = $("#centro-pie"), vuelve = $("#centro-volver");
   const POS_MINIMA = .05, BARRIDO_MINIMO = .25;     // por debajo de las dos, el esfuerzo apenas cuenta

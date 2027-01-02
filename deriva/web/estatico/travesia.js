@@ -61,9 +61,17 @@ async function leerSitios() {
   if (o.length && d.length && !resultado) mapa.fitBounds([...o, ...d.flat()], { padding: [50, 50], animate: false });
 }
 /** La misma ruta, por donde de verdad se puede ir sin cruzar tierra. */
+const MENORES = ["velero", "velero a palo seco", "velero desarbolado", "barca con consola", "lancha", "embarcación deportiva", "kayak", "tabla de surf", "windsurf", "kitesurf", "moto de agua", "patín de pedales", "vela ligera"];
+/** A qué distancia de la costa se supone que iba: lo elegido o, si no, por el objeto y la eslora. */
+function navegaComo() {
+  const v = form.tr_navega.value; if (v !== "auto") return v;
+  const o = [...document.querySelectorAll('#objetos [aria-pressed="true"]')].map(b => b.dataset.objeto);
+  return o.includes("buque a la deriva") ? "altura" : !o.some(x => MENORES.includes(x)) ? "" : eslora() >= 24 ? "altura" : "cabotaje";
+}
+form.tr_navega.addEventListener("change", () => leerSitios());
 async function ponerGiros(o, d, turno) {
   const medio = p => p.length > 2 ? p[p.length >> 1] : [(p[0][0] + p.at(-1)[0]) / 2, (p[0][1] + p.at(-1)[1]) / 2], en = ([la, lo]) => `${la.toFixed(4)}, ${lo.toFixed(4)}`;
-  const giros = await Promise.all(d.map(x => fetch(`api/derrota?de=${encodeURIComponent(en(medio(o)))}&a=${encodeURIComponent(en(medio(x)))}`).then(r => r.ok ? r.json() : []).catch(() => [])));
+  const giros = await Promise.all(d.map(x => fetch(`api/derrota?de=${encodeURIComponent(en(medio(o)))}&a=${encodeURIComponent(en(medio(x)))}&navega=${navegaComo()}`).then(r => r.ok ? r.json() : []).catch(() => [])));
   if (turno === turnoRuta && esTravesia() && !resultado && giros.some(g => g.length > 1 || g[0]?.giros.length)) dibujarRuta({ origen: o, destino: d, giros: [giros.map(g => g[0]?.giros ?? [])], otras: [giros.map(g => g[1]?.giros ?? null)], pasos: [...new Set(giros.filter(g => g.length > 1).flatMap(g => g.map(x => x.nombre)))] });
 }
 const quitados = () => form.tr_quitados.value.split("|").filter(Boolean), quedan = () => situados.tr_destino.destinos.filter(x => !quitados().includes(x.nombre));
@@ -146,14 +154,14 @@ function leerTravesia() {
   if (!form.tr_salida.value) throw Error("Falta cuándo salió");
   const v = numero(form.tr_nudos), w = numero(form.tr_nudos2), d = numero(form.tr_desvio);
   return { origen, destino, nombres, salida: [form.tr_salida, form.tr_salida2].filter(c => c.value).map(c => c.value + "Z"),
-    nudos: v == null && w == null ? [4, 8] : [v ?? w, w ?? v], desvio: (d ?? DESVIO[form.tr_gobierno.value]) / 100, gobierno: form.tr_gobierno.value, previa: previa && form.tr_origen.value === previa.origen ? previa.puntos : [],
+    nudos: v == null && w == null ? [4, 8] : [v ?? w, w ?? v], desvio: (d ?? DESVIO[form.tr_gobierno.value]) / 100, gobierno: form.tr_gobierno.value, navega: navegaComo(), previa: previa && form.tr_origen.value === previa.origen ? previa.puntos : [],
     tope: form.tr_falta.value ? form.tr_falta.value + "Z" : new Date().toISOString(), ...(form.tr_visto.value && { visto: form.tr_visto.value + "Z" }) };
 }
 /** Una travesía propuesta (las reglas o Claude) -> los campos. */
-function rellenarTravesia({ origen, destino, salida, nudos, visto, falta, gobierno, desvio, previa: hecha }) {
+function rellenarTravesia({ origen, destino, salida, nudos, visto, falta, gobierno, desvio, navega, previa: hecha }) {
   previa = hecha ? { puntos: hecha, origen: origen[0] } : null;
   for (const [k, v] of [["tr_origen", origen], ["tr_destino", destino], ["tr_salida", salida], ["tr_nudos", nudos]]) { form[k].value = v?.[0] ?? ""; form[k + "2"].value = v?.[1] ?? ""; }
-  form.tr_visto.value = visto ?? ""; form.tr_falta.value = falta ?? ""; form.tr_gobierno.value = gobierno ?? "incierto"; form.tr_desvio.value = desvio ?? "";
+  form.tr_visto.value = visto ?? ""; form.tr_falta.value = falta ?? ""; form.tr_gobierno.value = gobierno ?? "incierto"; form.tr_desvio.value = desvio ?? ""; form.tr_navega.value = navega || "auto";
   form.tr_quitados.value = ""; ponerTipo("travesia");
 }
 ponerTipo(form.tipo_caso.value); notaBaliza();

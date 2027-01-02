@@ -25,6 +25,17 @@ Túnez|tunis,la goulette,la goleta|36.81|10.31;Bizerta|bizerte|37.28|9.89;Tabark
 Argel|algiers,alger|36.78|3.08;Orán|oran|35.71|-0.64;Mostaganem||35.94|0.07;Ténès|tenes|36.52|1.31;Cherchell||36.61|2.19;Tipasa|tipaza|36.60|2.45;Bugía|bejaia|36.75|5.10;Skikda||36.89|6.91;Annaba||36.90|7.77;Ghazaouet||35.11|-1.86;Béni Saf|beni saf|35.31|-1.38
 """
 
+# Los de casa: mandan sobre cualquier otro sitio que se llame igual.
+_BALEARES = """
+Ciutadella|ciudadela,ciutadella de menorca,ciudadela de menorca|40.00081|3.83534;Maó|mahon,puerto de mahon,port de mao|39.875|4.300;Fornells||40.05487|4.12947;Port d'Addaia|addaya,addaia|40.0089|4.19743;Es Grau|grau|39.950|4.270;Cala Galdana|galdana|39.93711|3.96319;Cala en Porter||39.87048|4.13558
+Palma|palma de mallorca,lonja marina charter,la lonja,moll vell|39.560|2.635;Club de Mar|club de mar mallorca|39.552|2.628;Can Barbarà|can barbara|39.556|2.622;Cala Nova|calanova|39.549|2.600;Portitxol|portixol|39.560|2.668;s'Arenal|arenal,el arenal|39.500|2.750;Cala Gamba||39.54633|2.69672;Can Pastilla||39.53635|2.71307
+Puerto Portals|port portals,portals,portals nous|39.530|2.566;Palmanova||39.52141|2.53412;Port Adriano|el toro|39.48932|2.4779;Santa Ponça|santa ponsa|39.50626|2.46674;Peguera|paguera|39.53793|2.44701;Camp de Mar||39.54012|2.41825;Port d'Andratx|andratx,andraitx,puerto de andratx|39.54377|2.38988;Sant Elm|san telmo|39.58013|2.35179
+Sóller|port de soller|39.796|2.692;Cala Sant Vicenç|cala san vicente de mallorca|39.91924|3.05507;Port de Pollença|pollensa,pollenca,puerto de pollensa|39.90594|3.08015;Bonaire|cocodrilo|39.86469|3.14958;Alcúdia|alcudia,alcudiamar,puerto de alcudia|39.837|3.138;Can Picafort||39.76432|3.15685;Colònia de Sant Pere|colonia de san pedro|39.7372|3.27882
+Cala Ratjada|cala rajada|39.70947|3.4621;Cala Bona||39.61383|3.38994;Porto Cristo|portocristo|39.54369|3.33444;Portocolom|porto colom|39.41715|3.25525;Cala d'Or||39.37317|3.22698;Portopetro|porto petro|39.36119|3.20811;Cala Figuera de Santanyí||39.3303|3.16888;Colònia de Sant Jordi|colonia san jordi,la colonia|39.31826|2.99195;Sa Ràpita|la rapita,rapita|39.36569|2.9419;s'Estanyol|estanyol|39.360|2.920
+Cabrera|isla de cabrera,puerto de cabrera|39.13812|2.9455;Marina Botafoch|botafoch,botafoc,ibiza nueva|38.912|1.448;Marina Ibiza|ibiza magna|38.912|1.442;Santa Eulalia|santa eularia,santa eulalia del rio,santa eularia des riu|38.983|1.540;San Antonio|sant antoni,sant antoni de portmany,san antonio abad,portmany|38.980|1.300;Portinatx||39.10952|1.51876;Cala Sant Vicent||39.07546|1.59817
+La Savina|savina,sabina,la sabina,puerto de la savina|38.73492|1.41528;Es Caló|calo de sant agusti|38.67665|1.5173;s'Espalmador|espalmador|38.7879|1.42511;Cala Saona||38.69348|1.38867
+"""
+
 # nombre | maneras de decirlo | puntos de su costa, de punta a punta | lo mismo como destino: nombre de cada tramo
 _COSTAS = {
     "Mediterráneo francés": ("francia,mediterraneo frances,med frances,costa francesa,sur de francia,costa mediterranea francesa,el sur de francia,aguas francesas",
@@ -69,7 +80,7 @@ def _clave(t):
 @lru_cache(maxsize=1)
 def _puertos():
     d = {}
-    for x in _PUERTOS.replace("\n", ";").split(";"):
+    for x in (_PUERTOS + _BALEARES).replace("\n", ";").split(";"):
         if x.strip():
             nombre, otros, lat, lon = x.split("|")
             for n in (nombre, *filter(None, otros.split(","))):
@@ -81,10 +92,26 @@ def _puertos():
 MANDAN = {("genova",), ("oliva",), ("vilanova",)}
 
 
+def manda(texto):
+    """Si ese nombre, a secas o con «puerto de», es un puerto balear o uno de los que se confunden con un paraje."""
+    k = _clave(texto)
+    return k in MANDAN or any(x in _de_casa() for x in (k, k[1:] if k[:1] in (("port",), ("badia",)) else k))
+
+
+@lru_cache(maxsize=1)
+def _de_casa():
+    return {_clave(n) for x in _BALEARES.replace("\n", ";").split(";") if x.strip() for n in (x.split("|")[0], *x.split("|")[1].split(",")) if n.strip()}
+
+
+def nombres():
+    """Todos los nombres de los puertos, para corregir erratas."""
+    return [n for x in (_PUERTOS + _BALEARES).replace("\n", ";").split(";") if x.strip() for n in (x.split("|")[0], *x.split("|")[1].split(",")) if n]
+
+
 def puerto(texto):
     """(nombre, lat, lon) de un puerto principal por cualquiera de sus nombres; None si no lo es."""
     k = _clave(texto)
-    return _puertos().get(k) or (_puertos().get(k[1:]) if k[:1] == ("port",) else None)
+    return _puertos().get(k) or (_puertos().get(k[1:]) if k[:1] in (("port",), ("badia",)) else None)
 
 
 @lru_cache(maxsize=1)

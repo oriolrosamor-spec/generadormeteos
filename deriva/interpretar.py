@@ -10,7 +10,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from . import contexto
+from . import contexto, dicho
 from . import hipotesis as H
 from .geo import a_geo, componentes, texto_posicion
 from .unidades import distancia
@@ -77,9 +77,9 @@ def _sitio(trozo, patera=False):
         k = H.clave(dicho)
         if not k:
             continue
-        if k == ("port", "eivissa") or k == ("eivissa",) and not patera or k in toponimia.MANDAN:
+        if k == ("port", "eivissa") or k == ("eivissa",) and not patera or toponimia.manda(dicho):
             nombre, lat, lon = PUERTO_IBIZA if k[-1] == "eivissa" else toponimia.puerto(dicho)
-            return f"{nombre} · {texto_posicion(lat, lon)}", nombre, (lat, lon)
+            return nombre if k[-1] != "eivissa" and toponimia.manda(nombre) else f"{nombre} · {texto_posicion(lat, lon)}", nombre, (lat, lon)
         if H.costa(dicho):
             return H._isla(dicho), H._isla(dicho), None
         try:
@@ -146,15 +146,19 @@ def _por_papeles(plano, patera):
     if papel[0] and papel[0] == papel[1]:
         return None
     orden = papel == [None, None]
-    if orden and not re.search(r"\b(?:linea|ruta|travesia|trayecto|zarp\w+|sal(?:e|io|ida)|naveg\w+|retras\w+)\b", plano):
+    if orden and not re.search(r"\b(?:linea|ruta|travesia|trayecto|zarp\w+|sal(?:e|io|ida)|naveg\w+|retras\w+|velero|catamaran|lancha|motora|yate|barco|buque|mercante|ferry|pesquero|llaut|embarcacion|semirrigida|trackline)\b", plano):
         return None
     uno = papel[0] or otro.get(papel[1]) or "origen"
     return {uno: hay[0][1], otro[uno]: hay[1][1], "orden": orden}
 
 
+A_DONDE = "Destino: ¿hacia dónde iba? Dilo así, «hacia Cabrera». Si solo salió a dar una vuelta, di dónde se vio por última vez"
+
+
 def _ruta(plano, patera):
     """{origen, destino: [(campo, nombre, punto)], falta: [texto]} si alguien salió de un sitio hacia otro; None si no se cuenta eso."""
     fallos, plano = None, re.sub(r"  +", " ", CUANDO.sub(" ", plano))       # «el 17 de agosto de madrugada de Mahón»: ese «de» no es un sitio
+    plano = re.sub(r"\b(?:velero|lancha|barco|yate|embarcacion|ferry|mercante|buque) (?:(?:en|con|de) )?(?=(?:ruta|travesia|trayecto|linea) )", "", dicho.sitios(plano))
     for m in GUION.finditer(plano):        # «ferry Valencia-Palma»; «Port-Vendres - Palma» también lleva guion dentro
         partes = re.split(r"\s*-\s*", m["todo"])
         for i in range(1, len(partes)):
@@ -162,6 +166,7 @@ def _ruta(plano, patera):
                 return {"origen": _sitio(" ".join(partes[:i]), patera), "destino": _sitio(" ".join(partes[i:]), patera), "falta": [], "sale": False}
             except ValueError:
                 pass
+    plano = dicho.una(plano)
     for r in RUTAS:
         for m in r.finditer(plano):
             sitios, falta = {}, []
@@ -195,9 +200,12 @@ def _ruta(plano, patera):
         return {"origen": p["origen"], "destino": p["destino"], "falta": [], "sale": True, "orden": p["orden"]}
     if fallos is None and (m := SALE_DE.search(plano)):
         try:
-            fallos = {"origen": _sitio(m["a"], patera), "falta": ["Destino: ¿hacia dónde iba? Dilo así, «hacia Cabrera». Si solo salió a dar una vuelta, di dónde se vio por última vez"], "sale": True}
+            fallos = {"origen": _sitio(m["a"], patera), "falta": [A_DONDE], "sale": True}
         except ValueError:
             pass
+    if dicho.SIN_NOMBRE.search(plano) and "origen" not in (fallos or {}):      # «sale de puerto», sin decir de cuál
+        fallos = {**({k: v for k, v in fallos.items()} if fallos else {}), **({"destino": suelto["destino"]} if "destino" in suelto else {}), "sale": True}
+        fallos["falta"] = ["Salida: ¿de qué puerto salió?"] + ([] if "destino" in fallos else [A_DONDE])
     return fallos
 
 
@@ -354,7 +362,17 @@ CENTRO = {"Ibiza": (38.98, 1.43), "Mallorca": (39.62, 2.99), "Menorca": (39.96, 
 MARGEN_MN = 15          # a cada lado, si solo se dice «al sur de Ibiza»
 
 
-def _contacto(plano, ruta, patera):
+def _navega(plano, objetos):
+    """Cómo de cerca de la costa iba: «altura» un buque; «cabotaje» una embarcación menor; "" si no se supone nada (pateras, pesqueros en faena, personas)."""
+    if re.search(H._BUQUE + r"|\bbuque|mercante|ferry|ferri\b|ro-?pax|crucero(?! de)|petrolero|carguero|portacontenedores|granelero|quimiquero|gasero|remolcador", plano):
+        return "altura"
+    e = H.eslora(plano)
+    if not set(objetos) & ((CASCOS - {"patera", "pesquero"}) | LIGEROS):
+        return ""
+    return "cabotaje" if not e or float(e) < 24 else "altura"
+
+
+def _contacto(plano, ruta, patera, navega=""):
     """{que, puntos, hecho, millas, supuesto}: dónde de la ruta se perdió el contacto, si se dice; None si no."""
     from . import derrota
     a, b = ruta["origen"][2], ruta["destino"][2]
@@ -378,7 +396,7 @@ def _contacto(plano, ruta, patera):
             continue
         if not p:
             continue
-        camino = (tuple(a), *derrota.giros(tuple(a), tuple(b)), tuple(b))
+        camino = (tuple(a), *derrota.giros(tuple(a), tuple(b), navega=navega), tuple(b))
         pasos = np.concatenate([np.linspace(u, v, max(int(derrota.millas(u, v)), 2), endpoint=False) for u, v in zip(camino, camino[1:])] + [[camino[-1]]])
         hecho = np.r_[0, np.cumsum(np.hypot(np.diff(pasos[:, 0]), np.diff(pasos[:, 1]) * np.cos(np.radians(pasos[1:, 0]))) * 60)]
         x, y = (pasos[:, 1] - p[1]) * np.cos(np.radians(p[0])) * 60, (pasos[:, 0] - p[0]) * 60
@@ -478,11 +496,13 @@ def interpretar(dichos, ahora=None):
     """{mensaje, preguntas, hipotesis: [{titulo, porque, dudas, campos, entendido}]}. `dichos`: lo contado y cada contestación, por orden. Horas de los campos, en UTC."""
     dichos = [unicodedata.normalize("NFC", d) for d in ([dichos] if isinstance(dichos, str) else dichos) if d.strip()]
     dichos, sabe = contexto.aparta(dichos)
+    dichos, erratas = zip(*map(dicho.corrige, dichos)) if dichos else ((), ())
+    dichos, erratas = list(dichos), list(dict.fromkeys(x for e in erratas for x in e))
     ahora = (ahora or datetime.now(timezone.utc)).replace(second=0, microsecond=0)
     entero = ". ".join(d.strip().rstrip(".") for d in dichos)
     plano = H.normalizar(H.llano(entero))
     campos, faltas, notas = _juntar(dichos, ahora)
-    objetos, dudas, preguntas = campos.get("objetos", []), [], []
+    objetos, dudas, preguntas = campos.get("objetos", []), [f"«{a}» se entiende como {b}" for a, b in erratas], []
     if "Hora" in faltas and HALLADO.search(plano) and "última noticia" in faltas["Hora"] and "varias" not in faltas["Hora"]:
         faltas["Hora"] = "Hora: ¿a qué hora se encontró?"
     if re.search(r"(?<![\d.,])[6789]\d{2}[ .-]?\d{3}[ .-]?\d{3}(?![\d.,])", entero):
@@ -519,10 +539,19 @@ def interpretar(dichos, ahora=None):
     patera, ruta = "patera" in objetos, None
     if not baliza and not campos.get("hacia_atras") and "posicion" not in campos:
         ruta = _ruta(plano, patera)
+        if not ruta and "cerca" in campos and set(objetos) & CASCOS and not _PIERDE.search(plano):
+            # Un barco y su puerto, sin más, o «a cero millas»: salió de ahí.
+            if dicho.CON_LUGAR.search(plano) or any(re.fullmatch(r"\s*(?:a )?(?:0|cero|ninguna|nada|en el (?:mismo )?(?:puerto|sitio)|(?:sale|salio|salia) de (?:ahi|alli|el puerto))(?: ?millas?| ?mn| de distancia)*\.?\s*", H.llano(t)) for t in dichos[1:]):
+                nombre = _nombre_cerca(campos["cerca"]) or texto_posicion(*campos["cerca"])
+                ruta = {"origen": (nombre, nombre, tuple(campos["cerca"])), "falta": [A_DONDE], "sale": True}
+    if ruta and not objetos and _navega(plano, objetos) == "altura":
+        objetos = campos["objetos"] = ["buque a la deriva"]
+        faltas.pop("Objeto", None)
+        dudas.append("Se busca el buque sin gobierno. Si puede haber gente en balsas o en el agua, añádelo en el objeto")
     if ruta:
         for t in dichos[1:]:        # «a Ciutadella», «de Palma»: la contestación a lo que faltaba
             m = re.match(r"\s*(?:iba |salio |creo que )?(a|al|hacia|para|de|desde|del)?\s*(.+)", H.normalizar(H.llano(t)))
-            k = "origen" if m and m[1] in ("de", "desde", "del") else "destino"
+            k = "origen" if m and (m[1] in ("de", "desde", "del") or not m[1] and "origen" not in ruta) else "destino"
             if m and (k not in ruta or ruta[k][2] is None):
                 try:
                     sitio = _sitio(m[2], patera)
@@ -533,7 +562,7 @@ def interpretar(dichos, ahora=None):
         campos.pop("cerca", None)
         faltas.pop("LKP", None)
         faltas.pop("Hora", None)
-        travesia = {"origen": [], "destino": [], "salida": [], "nudos": [f"{v:g}".replace(".", ",") for v in _nudos(plano)]}
+        travesia = {"origen": [], "destino": [], "salida": [], "nudos": [f"{v:g}".replace(".", ",") for v in _nudos(plano)], **({"navega": n} if (n := _navega(plano, objetos)) else {})}
         desde_argelia = patera or ruta.get("origen") and ruta["origen"][2] and ruta["origen"][2][0] < ARGELIA_LAT
         for k in ("origen", "destino"):
             if k not in ruta:
@@ -586,7 +615,7 @@ def interpretar(dichos, ahora=None):
             else:
                 dudas.append("Sin velocidad: se suponen de 4 a 8 nudos" + ("" if patera else ". Ponla si se sabe"))
         # Dónde se perdió el contacto: lo navegado hasta allí ya no se busca. La travesía sigue desde ese punto.
-        contacto_en = _contacto(plano, ruta, patera) if travesia["origen"] and travesia["destino"] else None
+        contacto_en = _contacto(plano, ruta, patera, travesia.get("navega", "")) if travesia["origen"] and travesia["destino"] else None
         if contacto_en:
             c, v = contacto_en, [float(x.replace(",", ".")) for x in travesia["nudos"]] or [4, 8]
             hora = [travesia["visto"]] if travesia.get("visto") else []
@@ -622,6 +651,8 @@ def interpretar(dichos, ahora=None):
                 if travesia.get(k):
                     lista.append((que, _dicha(travesia[k]), ""))
             if travesia["nudos"]:
+                if travesia.get("navega"):
+                    lista.append(("Derrota", "Cerca de la costa" if travesia["navega"] == "cabotaje" else "A más de una milla de la costa", "supuesto, por la clase de embarcación"))
                 lista.append(("Velocidad", " a ".join(travesia["nudos"]) + " kt", "" if dice else "supuesta"))
         else:
             lista = [(k.capitalize(), ruta[k][1], "") for k in ("origen", "destino") if k in ruta]

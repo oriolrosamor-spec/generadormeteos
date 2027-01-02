@@ -125,7 +125,7 @@ def situar(texto):
     if not plano:
         raise ValueError("Escribe un sitio o unas coordenadas, o pulsa en el mapa")
     from . import toponimia
-    if clave(texto) in toponimia.MANDAN:
+    if toponimia.manda(texto):
         return toponimia.puerto(texto)
     lugar = _argelia().get(plano)
     if not lugar and not ((aqui := buscar_lugar(texto)) and isinstance(aqui, tuple) and clave(aqui[0]) == clave(texto)) and (p := toponimia.puerto(texto)):
@@ -160,7 +160,8 @@ _HORA_ESCRITA = {"una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis":
 
 def normalizar(plano):
     """Las formas habituales en una guardia, puestas como las entienden las reglas de abajo. Recibe y devuelve texto llano."""
-    plano = re.sub(r"\s*(?:→|->|=>|–|—)\s*", " - ", plano)
+    from .dicho import horas
+    plano = horas(re.sub(r"\s*(?:→|->|=>|–|—)\s*", " - ", plano))
     plano = re.sub(r"(\bhora:? |\bsalida:? |, )([01]\d|2[0-3])\.([0-5]\d)(?=\s*(?:h\b|horas|hl\b|lt\b|[,;.]|$))(?!,\s*-?\d)", r"\1\2:\3", plano)     # «, 18.00»
     for de, a in ((r"\bx (?=la\b|ultim|ahi)", "por "), (r"\bx (?=manana|tarde|noche)", "por la "), (r"(?<=[a-z0-9] )q(?= )", "que"), (r"\b1 (?:pax|personas?)\b", "1 persona"), (r"\bpax\b", "personas"), (r"\b(?:tfno|tlf|movil)\b", "telefono")):
         plano = re.sub(de, a, plano)
@@ -431,9 +432,9 @@ def leer(texto, ahora=None):
     if e := eslora(plano):
         campos["eslora"] = f"{e:g}".replace(".", ",")
         entendido.append(("Eslora", campos["eslora"] + " m", "para el ancho de barrido"))
-    atras = bool(re.search(r"(?<!, )de donde (?:vino|viene|venia|procede|salio|cayo|pudo)|hacia atras|backtrack|posible (?:zona|lugar) (?:de|del) (?:naufragio|caida|origen)|origen", plano))
+    atras = bool(re.search(r"(?<!, )de donde (?:vino|viene|venia|procede|salio|cayo|pudo)|hacia atras|backtrack|posible (?:zona|lugar) (?:de|del) (?:naufragio|caida|origen)|(?:buscar|calcular|hallar|estimar|averiguar|cual (?:es|fue|era)|conocer|saber) (?:el |su )?(?:punto de )?origen|origen (?:de la deriva|del (?:cuerpo|objeto|resto)|desconocido)", plano))
     campos["hacia_atras"] = atras
     entendido.append(("Sentido", "Hacia atrás" if atras else "Hacia delante", "pides de dónde vino" if atras else ""))
     if re.search(r"\b(?:viento|corriente|ola|olas|oleaje)\b", plano):
-        falta.append("El viento, la corriente y la ola del texto no se usan: los baja GARBÍ. Los tuyos, en CÁLCULO MANUAL")
+        falta.append("El viento, la corriente y la ola del texto no se usan: los baja GARBÍ. Los tuyos, en MANUAL")
     return {"campos": campos, "entendido": entendido, "falta": falta}

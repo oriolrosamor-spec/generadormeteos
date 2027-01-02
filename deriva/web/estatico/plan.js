@@ -152,8 +152,8 @@ $("#plan-zona").addEventListener("change", () => { quitarPlan(); llegadas(); });
 let aplicada = false, turnoSugerir = 0;
 const corta = iso => utc(iso, { hour: "2-digit", minute: "2-digit" });
 const unBoton = (t, f, clase) => { const b = nodo("button", t, clase); b.type = "button"; b.onclick = f; return b; };
-/** Tras calcular, qué unidades mandar, cuándo entran, cómo buscan y qué aporta cada una. En PROPUESTA IA sale en la ventana central, ya
- *  desplegada en el mapa a falta de aceptarla; en CÁLCULO MANUAL, en la columna y sin desplegar nada. */
+/** Tras calcular, qué unidades mandar, cuándo entran, cómo buscan y qué aporta cada una. En AUTOMÁTICO sale en la ventana central, ya
+ *  desplegada en el mapa a falta de aceptarla; en MANUAL, en la columna y sin desplegar nada. */
 async function sugerirUnidades() {
   const caja = $("#unidades-sugeridas"), turno = ++turnoSugerir, r = resultado, hs = r.horizontes.map((h, i) => ({ h, i })).filter(({ h }) => h.relieve && h.zonas.length && h.etiqueta[0] === "+");
   aplicada = false; ventanaBusqueda = null; caja.hidden = !hs.length; centro.medios(null); if (!hs.length) return centro.cerrar();

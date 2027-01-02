@@ -237,7 +237,8 @@ function verPanel(cual) {
   // La lista de unidades es una sola: va donde se mira.
   (cual === "unidades" ? $("#panel-unidades") : $("#hueco-flota")).append($("#flota-caja"));
   for (const b of document.querySelectorAll("nav [data-panel]")) b.setAttribute("aria-pressed", b.dataset.panel === cual);
-  $("#volver-caso").hidden = !modo;
+  // De Unidades y Capas siempre se vuelve: al caso si hay uno; si no, al menú de capas.
+  for (const b of document.querySelectorAll(".volver")) { b.hidden = !modo && cual === "capas"; b.querySelector("span").textContent = modo ? "Volver al caso" : "Volver al menú"; }
   ponerAncho(anchoMenu);   // pedir un panel lo enseña, aunque el menú estuviera escondido
   acomodar();
 }
@@ -367,7 +368,8 @@ $("#arranque").addEventListener("click", e => {
   limpiar(); modo = b.dataset.modo; accion.simulacion = modo !== "emergencia";
   verPanel("caso"); form.posicion.focus();
 });
-$("#volver-caso").onclick = () => verPanel("caso");
+const volver = () => verPanel(modo ? "caso" : "capas");
+for (const b of document.querySelectorAll(".volver")) b.onclick = volver;
 /** Con los datos y el resultado: al abrirlo sale lo que se vio, aunque la previsión ya sea otra. */
 function guardarCaso() {
   const campos = Object.fromEntries([...form.elements].filter(c => c.name).map(c => [c.name, c.value]));
@@ -442,7 +444,7 @@ document.addEventListener("click", e => {
   const m = e.target.closest("[data-menu]"), p = e.target.closest("[data-panel]"), a = $(".menu");
   if (m || !e.target.closest(".menu")) a.open = false;
   if (m) MENU[m.dataset.menu]();
-  if (p) verPanel(p.dataset.panel);
+  if (p) p.closest("nav") && p.getAttribute("aria-pressed") === "true" && !document.body.classList.contains("sin-izquierda") ? volver() : verPanel(p.dataset.panel);      // otra vez en el mismo botón, vuelve
 });
 addEventListener("keydown", e => { if (e.key === "Escape") $(".menu").open = false; });
 

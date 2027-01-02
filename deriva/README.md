@@ -176,7 +176,7 @@ El 100 % no es lo que pasará en una guardia: las reglas y las frases son de la 
 
 ### Quién elige los parámetros
 
-En pantalla, **PROPUESTA IA** solo pide posición, hora y objeto: GARBÍ elige el resto (`deriva/parametros.py`) y dice por qué. **CÁLCULO MANUAL** lo abre todo;
+En pantalla, **AUTOMÁTICO** solo pide posición, hora y objeto: GARBÍ elige el resto (`deriva/parametros.py`) y dice por qué. **MANUAL** lo abre todo;
 lo que se deja vacío lo sigue eligiendo GARBÍ, y lo escrito lleva una luz: verde si es lo recomendado, ámbar si es distinto y roja si se sale de lo que
 aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 
@@ -204,8 +204,10 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
   801 Escuadrón. Base de las lanchas, velocidades, autonomías y alcance son provisionales y salen como «por revisar». Cada unidad se dibuja con su forma y su librea.
 - **Ajustes de la respuesta** (botón derecho en el mapa): «No buscar sobre tierra», marcado de serie; «Respetar límites SAR», también de serie (donde no hay límites cargados no recorta), para buscar solo en la zona de
   España; propuesta para el MRCC vecino, que GARBÍ no envía. Si cerca no hay hueco solo de agua, se busca igual y se avisa. El tránsito no cuenta.
-- **Ventana central** (`web/estatico/centro.js`): en PROPUESTA IA, la hipótesis, el cálculo y el despliegue salen en el centro. Se quitan y se añaden unidades, se cambia el
-  patrón y las cifras se rehacen. Al aceptar, pasa todo a la columna derecha. En CÁLCULO MANUAL la sugerencia sigue en la columna.
+- **Las maneras de decirlo** (`dicho.py`): «sale del varadero de…», «tenía previsto arrumbar a la bahía de…», «ETD 0900», «last port of call…». Todo se reduce a «sale de» y «hacia» antes de aplicar las reglas. Una salida de puerto es distancia cero: solo se pregunta el puerto si no se dice. Las erratas en los nombres se corrigen y se avisa. Las frases normalizadas de la OMI (SMCP) han servido de referencia de vocabulario.
+- **Distancia a la costa** (`derrota.NAVEGA`): una embarcación menor costea y se aparta poco de su ruta; un buque (o más de 24 m de eslora) va siempre a más de una milla, y mejor a más de tres, salvo junto a los puertos. Se elige sola por el objeto y se puede cambiar. Son cifras propias, pendientes de ajustar con trazas AIS. A una patera o a un pesquero no se les supone nada.
+- **Ventana central** (`web/estatico/centro.js`): en AUTOMÁTICO, la hipótesis, el cálculo y el despliegue salen en el centro. Se quitan y se añaden unidades, se cambia el
+  patrón y las cifras se rehacen. Al aceptar, pasa todo a la columna derecha. En MANUAL la sugerencia sigue en la columna.
 - **Qué unidades** (`sugerir.py`): primero, la aeronave y la embarcación que antes llegan; después, las que más POS suman, si pasan del 10 %. Las que llegan con
   la búsqueda avanzada quedan de relevo, con su hora. Las de otro organismo cuentan 15 minutos más, por el aviso: cifra propia, sin medir.
 - **Alistamiento** según la hora local, de 9 a 17 h y de 17 a 9 h (Manual SAR I, cap. 2): Salvamar 20 y 30 min, buques 20, helicóptero 15, avión 60. El de Cruz Roja, el Cuco y el 801 es provisional.

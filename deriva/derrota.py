@@ -47,8 +47,10 @@ def libre(a, b, resguardo=True):
 
 
 @lru_cache(maxsize=64)
-def giros(a, b, holgura=HOLGURA, cerrado=None):
+def giros(a, b, holgura=HOLGURA, cerrado=None, navega=""):
     """((lat, lon), …) de los puntos de giro entre `a` y `b`, sin ellos; () si se va derecho. ValueError si no hay paso por mar."""
+    if navega:
+        return _giros_costa(a, b, holgura, cerrado, navega)
     if not cerrado and libre(a, b):
         return ()
     from scipy.sparse import coo_matrix
@@ -105,6 +107,106 @@ def giros(a, b, holgura=HOLGURA, cerrado=None):
     return tuple((round(x, 4), round(y, 4)) for x, y in salida[:-1])
 
 
+# Cómo se navega según la embarcación. Cifras propias, de partida, hasta tener trazas AIS: (millas a la costa, lo que cuesta cada milla ahí).
+NAVEGA = {"cabotaje": ((0, 0.3, 0.6, 1, 4, 8, 15), (40, 20, 5, 1, 1, 1.15, 1.25)),        # a la vista de la costa, sin pegarse a las rocas
+          "altura": ((0, 1, 1.5, 3, 5, 8), (80, 40, 12, 2.2, 1.15, 1))}                       # un buque: nunca a menos de una milla y, si puede, a cinco o más
+MINIMO_MN = {"cabotaje": 0.25, "altura": 1.0}
+LIBRE_MN = 5            # alrededor de los dos puertos no se exige distancia
+
+
+@lru_cache(maxsize=24)
+def _a_costa(sur, norte, oeste, este, malla):
+    """(lats, lons, millas a la costa más próxima, 0 en tierra) de un rectángulo."""
+    from scipy.ndimage import distance_transform_edt
+    lats, lons = np.arange(sur, norte + malla / 2, malla), np.arange(oeste, este + malla / 2, malla)
+    la, lo = np.meshgrid(lats, lons, indexing="ij")
+    tierra = _tierra(la.ravel(), lo.ravel()).reshape(la.shape)
+    if not tierra.any():
+        return lats, lons, np.full(la.shape, 99.0)
+    return lats, lons, distance_transform_edt(~tierra, sampling=(60 * malla, 60 * malla * np.cos(np.radians((sur + norte) / 2))))
+
+
+def a_costa(lat, lon):
+    """Millas a la costa de cada punto, con un error de media milla."""
+    from scipy.ndimage import map_coordinates
+    lat, lon = np.atleast_1d(lat).astype(float), np.atleast_1d(lon).astype(float)
+    caja = (np.floor(lat.min() - .25), np.ceil(lat.max() + .25), np.floor(lon.min() - .25), np.ceil(lon.max() + .25))
+    lats, lons, d = _a_costa(*map(float, caja), 0.01 if (caja[1] - caja[0]) * (caja[3] - caja[2]) <= 20 else 0.025)
+    return map_coordinates(d, [(lat - lats[0]) / (lats[1] - lats[0]), (lon - lons[0]) / (lons[1] - lons[0])], order=1, mode="nearest")
+
+
+def _giros_costa(a, b, holgura, cerrado, navega):
+    """Como `giros`, eligiendo la distancia a la costa que lleva cada clase de embarcación."""
+    from scipy.ndimage import map_coordinates
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    sur, norte, oeste, este = (float(x) for x in (np.floor((min(a[0], b[0]) - holgura) * 2) / 2, np.ceil((max(a[0], b[0]) + holgura) * 2) / 2, np.floor((min(a[1], b[1]) - holgura) * 2) / 2, np.ceil((max(a[1], b[1]) + holgura) * 2) / 2))
+    area = (norte - sur) * (este - oeste)
+    malla = 0.0125 if area < 12 else 0.02 if area < 40 else 0.035
+    lats, lons, d = _a_costa(sur, norte, oeste, este, malla)
+    la, lo = np.meshgrid(lats, lons, indexing="ij")
+    precio = np.interp(d, *NAVEGA[navega])
+    for p in (a, b):            # de un puerto se sale como se puede
+        r = np.hypot(la - p[0], (lo - p[1]) * np.cos(np.radians(p[0]))) * 60
+        precio = np.where(r < LIBRE_MN, np.minimum(precio, 1.5), precio)
+    tierra = d <= 0
+    if cerrado:
+        (y1, x1), (y2, x2) = cerrado
+        for f in np.linspace(-0.05, 1.05, 200):
+            tierra = tierra | (np.hypot(la - (y1 + f * (y2 - y1)), (lo - (x1 + f * (x2 - x1))) * 0.77) < max(1.5 * malla, .02))
+    n, (nf, nc) = np.arange(la.size).reshape(la.shape), la.shape
+    de, a_, pesos = [], [], []
+    for di, dj in ((0, 1), (1, 0), (1, 1), (1, -1), (1, 2), (2, 1), (1, -2), (2, -1)):
+        x = (slice(0, nf - di), slice(max(0, -dj), nc - max(0, dj)))
+        y = (slice(di, nf), slice(max(0, dj), nc + min(0, dj)))
+        mar = ~tierra[x] & ~tierra[y]
+        cerca = np.flatnonzero((mar & (np.minimum(d[x], d[y]) < 180 * malla)).ravel())     # que los extremos sean mar no basta: puede haber un cabo en medio
+        for f in (.25, .5, .75):
+            (la0, lo0), (la1, lo1) = (la[x].ravel()[cerca], lo[x].ravel()[cerca]), (la[y].ravel()[cerca], lo[y].ravel()[cerca])
+            mar.ravel()[cerca[_tierra(la0 + f * (la1 - la0), lo0 + f * (lo1 - lo0))]] = False
+        largo_ = 60 * malla * np.hypot(di, dj * np.cos(np.radians(la[x])))
+        de.append(n[x][mar]); a_.append(n[y][mar]); pesos.append((largo_ * (precio[x] + precio[y]) / 2)[mar])
+    red = coo_matrix((np.concatenate(pesos), (np.concatenate(de), np.concatenate(a_))), (la.size, la.size)).tocsr()
+
+    def boca(p):
+        r = np.hypot(la - p[0], (lo - p[1]) * np.cos(np.radians(p[0])))
+        r[tierra] = np.inf
+        return np.argsort(r, axis=None)[:12]
+    llegada = boca(b)
+    for i in map(int, boca(a)):
+        dist, antes = dijkstra(red, False, i, return_predecessors=True)
+        fin = llegada[np.isfinite(dist[llegada])]
+        if len(fin) and np.isfinite(dist).sum() > 200:
+            break
+    else:
+        if holgura < 4:
+            return _giros_costa(a, b, 4.0, cerrado, navega)
+        raise ValueError("No encuentro por dónde ir por mar entre esos dos sitios")
+    k, paso = int(fin[0]), []
+    while k != i:
+        paso.append((float(la.flat[k]), float(lo.flat[k])))
+        k = antes[k]
+    paso = [a, (float(la.flat[i]), float(lo.flat[i])), *paso[::-1], b]
+
+    def coste(p, q):
+        """Lo que cuesta ir derecho; infinito si toca tierra o pasa más cerca de lo que debe."""
+        t = np.linspace(0, 1, max(int(millas(p, q) / 0.3), 2) + 1)
+        y, x = p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])
+        puerto = np.minimum(*(np.hypot(y - c[0], (x - c[1]) * .77) * 60 for c in (a, b)))
+        if _tierra(y, x)[puerto > PUERTO_MN].any() or cerrado and _cruza(p, q, *cerrado):
+            return np.inf
+        ij = [(y - sur) / malla, (x - oeste) / malla]
+        v = np.where(puerto < LIBRE_MN, 1.5, np.interp(map_coordinates(d, ij, order=1, mode="nearest"), *NAVEGA[navega]))
+        return float((v[1:] + v[:-1]).sum() / 2 * millas(p, q) / (len(t) - 1))
+    tramos = np.r_[0, np.cumsum([min(coste(p, q), 50) for p, q in zip(paso, paso[1:])])]
+    salida, k = [], 0
+    while k < len(paso) - 1:
+        # El más lejano al que se va derecho sin que cueste más que bordear: con holgura, para que no salga un viraje por milla.
+        j = next((j for j in range(len(paso) - 1, k + 1, -1) if coste(paso[k], paso[j]) <= 1.03 * (tramos[j] - tramos[k]) + 0.3), k + 1)
+        salida.append(paso[j]); k = j
+    return tuple((round(x, 4), round(y, 4)) for x, y in salida[:-1])
+
+
 def _cruza(a, b, c, d):
     """Si el tramo a-b corta al c-d."""
     lado = lambda p, q, r: (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1])
@@ -120,15 +222,15 @@ def _pasa(p):
 
 
 @lru_cache(maxsize=64)
-def rutas(a, b):
+def rutas(a, b, navega=""):
     """[(nombre, giros)]: la más corta y, si hay otra casi igual por fuera de un canal, también. A cuál de las dos fue no se sabe."""
-    mejor = giros(a, b)
+    mejor = giros(a, b, navega=navega)
     camino = (a, *mejor, b)
     pasa = _pasa(camino)
     hechas = [(" y ".join(x[0] for x in pasa), mejor)]
     for _, canal, fuera in pasa:
         try:
-            otra = giros(a, b, HOLGURA, canal)
+            otra = giros(a, b, HOLGURA, canal, navega)
         except ValueError:
             continue
         p = (a, *otra, b)
@@ -138,6 +240,6 @@ def rutas(a, b):
     return hechas
 
 
-def largo(a, b):
+def largo(a, b, navega=""):
     """Millas por mar."""
-    return _largo((a, *giros(a, b), b))
+    return _largo((a, *giros(a, b, navega=navega), b))
