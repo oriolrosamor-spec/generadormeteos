@@ -196,7 +196,7 @@ function listaSugerida(d, h, ver, abrir) {
   }
   resto.append(nodo("summary", `Las otras ${d.fuera.length}`), ...d.fuera.map(u => nodo("p", `${u.nombre}: ${u.por}`)));
   fila.append(unBoton(d.falta_barrido ? "Marcar estas" : "Ver en el mapa", ver, "principal"), abrir);
-  return [nodo("p", d.falta_barrido ? SIN_BARRIDO : `${h.zonas[0].nombre} ${h.etiqueta} · búsqueda de ${corta(d.desde)} a ${corta(d.hasta)} UTC · POS ${cifra(d.pos * 100, 1)} % en ${cifra(d.area)} mn²`), lista,
+  return [nodo("p", d.falta_barrido ? SIN_BARRIDO : `${h.zonas[0].nombre} ${h.etiqueta} · búsqueda de ${corta(d.desde)} a ${corta(d.hasta)} UTC · POS ${aCien(d.pos)} en ${cifra(d.area)} mn²`), lista,
     ...(d.costeo ?? []).map(u => nodo("p", `Costeo, a confirmar: ${u.nombre}, en zona ${corta(u.entrada)} UTC. ${u.porque}.`)),
     ...(d.noche ? [nodo("p", DE_NOCHE, "ojo")] : []), ...(d.fuera.length ? [resto] : []), fila];
 }
@@ -281,7 +281,7 @@ function pintarPlan() {
     const s = nodo("section", null, "salida"); s.append(nodo("h4", u.nombre));
     if (u.error) { s.append(p("⚠ " + u.error[0].toUpperCase() + u.error.slice(1), "ojo")); return s; }
     const t = nodo("table"), cab = nodo("tr"), fila = nodo("tr");
-    for (const [n, v] of [["POC", u.poc], ["POD", u.pod], ["POS", u.pos]]) { cab.append(nodo("th", n)); fila.append(nodo("td", `${cifra(v * 100, 1)} %`)); }
+    for (const [n, v] of [["POC", u.poc], ["POD", u.pod], ["POS", u.pos]]) { cab.append(nodo("th", n)); fila.append(nodo("td", `${aCien(v)}`)); }
     t.append(cab, fila);
     const [, alto, az] = u.sol[1];
     const corta = iso => utc(iso, { hour: "2-digit", minute: "2-digit" });
@@ -299,8 +299,8 @@ function pintarPlan() {
     return s;
   }));
   const total = nodo("section", null, "salida");
-  total.append(nodo("h4", "En conjunto"), p(`Cubren ${cifra(plan.area, 1)} ${plan.elegida || plan.propia ? "" : `de ${cifra(plan.zona_area)} `}mn² · POC ${cifra(plan.poc * 100, 1)} % · POS ${cifra(plan.pos * 100, 1)} %`));
-  if (plan.elegida) total.append(p(`Tamaño y sitio elegidos por GARBÍ: los que dan más POS con estas unidades.${plan.doble > plan.pos ? ` Con el doble de unidades, la POS sería del ${cifra(plan.doble * 100, 1)} %.` : ""}`));
+  total.append(nodo("h4", "En conjunto"), p(`Cubren ${cifra(plan.area, 1)} ${plan.elegida || plan.propia ? "" : `de ${cifra(plan.zona_area)} `}mn² · POC ${aCien(plan.poc)} · POS ${aCien(plan.pos)}`));
+  if (plan.elegida) total.append(p(`Tamaño y sitio elegidos por GARBÍ: los que dan más POS con estas unidades.${plan.doble > plan.pos ? ` Con el doble de unidades, la POS sería del ${aCien(plan.doble)}.` : ""}`));
   if (plan.respeta_sar) total.append(p(`Límites SAR respetados: toda la búsqueda queda dentro de la zona SAR de España.`));
   if (plan.queda != null) total.append(p(`Si no aparece, en la zona ${plan.zona.nombre || ""} queda un ${cifra(plan.queda * 100, 1)} % de probabilidad.`));
   const ola = plan.ola;
@@ -327,7 +327,7 @@ function pintarPlan() {
   plan.t0 = Math.min(...plan.van.map(u => u.traza[0][0])); plan.t1 = Math.max(...plan.van.map(u => u.traza.at(-1)[0]));
   plan.suavizado = (plan.t1 - plan.t0) / duracion() * 1.1;
   const real = posDeriva(plan.t1);
-  if (real != null) total.append(p(`Contando que la zona deriva mientras se busca: POS ${cifra(real * 100, 1)} %.`));
+  if (real != null) total.append(p(`Contando que la zona deriva mientras se busca: POS ${aCien(real)}.`));
   pintarGraficas();
   $("#tiempo").value = 0;
   verReloj();
@@ -463,9 +463,9 @@ function mover() {
     const e = nodo("div", null, "medio");
     e.innerHTML = plantaUnidad(u, rumbo * 180 / Math.PI, giroRotor(t) * 180 / Math.PI);
     e.append(nodo("span", t >= u.t0 && t <= u.t1 ? `${u.nombre} · huella ${cifra(u.barrido, 2)} mn` : u.nombre));
-    L.marker(aqui, { icon: L.divIcon({ html: e, className: "", iconSize: [64, 64] }), interactive: false, zIndexOffset: 1000 }).addTo(capaMovil);
+    L.marker(aqui, { icon: L.divIcon({ html: e, className: "", iconSize: [44, 44] }), interactive: false, zIndexOffset: 1000 }).addTo(capaMovil);
   }
-  $("#estado").textContent = `${hora(t)} UTC · barrido ${cifra(area / (plan.elegida ? plan.area : plan.zona_area) * 100, 1)} % de la zona · POS acumulada ${cifra((posDeriva(t) ?? pos) * 100, 1)} %`;
+  $("#estado").textContent = `${hora(t)} UTC · barrido ${cifra(area / (plan.elegida ? plan.area : plan.zona_area) * 100, 1)} % de la zona · POS acumulada ${aCien((posDeriva(t) ?? pos))}`;
   ponerCentro(t);
   if (en3d) pintar3d();
 }

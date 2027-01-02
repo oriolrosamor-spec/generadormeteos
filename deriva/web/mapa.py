@@ -1,5 +1,6 @@
 """Lo que enseña el mapa sin ningún caso: viento, corriente, ola, radares y boyas de ahora. Siempre la zona entera."""
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime
 
 import numpy as np
@@ -11,14 +12,16 @@ from .capas import Importar, importar
 from .plan import _utc
 
 ruta = APIRouter()
-CENTRO = 39.4, 2.2         # cada fuente baja los grados enteros de alrededor: de 37° a 42° N y de 0° a 5° E
+CENTRO = 39.4, 2.2         # cada fuente baja los grados enteros de alrededor
+MAS = 6                    # grados de más, para todo el Mediterráneo occidental: lo que entra en la zona española viene de fuera
+OESTE, ESTE, SUR, NORTE = -5.5, 10.0, 35.25, 44.5
 MALLA = 0.125              # la pantalla enseña menos puntos cuanto más lejos
 VALE_S = 600
 COMUN = 40.9, 1.5          # un punto que ven los dos radares de contraste
 
 
 def _rejilla():
-    lats, lons = np.arange(37.25, 42, MALLA), np.arange(0.125, 5, MALLA)
+    lats, lons = np.arange(SUR, NORTE, MALLA), np.arange(OESTE, ESTE, MALLA)
     lo, la = (x.ravel() for x in np.meshgrid(lons, lats))
     from opendrift.readers.reader_global_landmask import get_mask
     mar = ~np.asarray(get_mask().contains_many(lo, la))
@@ -27,6 +30,10 @@ def _rejilla():
 
 def _rejilla_guardada():
     return datos._una_vez(("mapa", "mar"), _rejilla, 1e9)
+
+
+def _ancho(modelo):
+    return replace(modelo, margen=modelo.margen + MAS)
 
 
 def _lista(la, lo, z):
@@ -61,11 +68,18 @@ def _todos(pedidos):
 def viento():
     t = _hora()
     with ThreadPoolExecutor(16) as hilos:
+        la, lo = _rejilla_guardada()
+        z, nombres = np.full(len(la), np.nan, complex), []
+        # Donde no llega el modelo fino, el siguiente.
         for modelo in (datos.AROME, datos.ARPEGE, datos.ECMWF):
-            for c in _todos([lambda: datos.descargar(modelo, datos.VIENTO, t, t + datos.HORA, *CENTRO, hilos)]):
-                if c.cubre(t):
-                    la, lo = _rejilla_guardada()
-                    return {"hora": t, "nombre": c.nombre, "puntos": _lista(la, lo, _en(c, t, la, lo))}
+            for c in _todos([lambda: datos.descargar(_ancho(modelo), datos.VIENTO, t, t + datos.HORA, *CENTRO, hilos)]):
+                if c.cubre(t) and (pone := np.isnan(z) & np.isfinite(nuevo := _en(c, t, la, lo))).any():
+                    z[pone] = nuevo[pone]
+                    nombres.append(c.nombre)
+            if np.isfinite(z).all():
+                break
+        if nombres:
+            return {"hora": t, "nombre": "; donde no llega, ".join(nombres), "puntos": _lista(la, lo, z)}
 
 
 def corriente():
@@ -73,8 +87,8 @@ def corriente():
     t = _hora()
     with ThreadPoolExecutor(16) as hilos:
         campos = _todos([lambda: datos.descargar_wmop(t, t + datos.HORA, *CENTRO, hilos),
-                         lambda: datos.descargar_medsea(t, t + datos.HORA, *CENTRO, hilos),
-                         lambda: datos.descargar(datos.SMOC, datos.CORRIENTE, t, t + datos.HORA, *CENTRO, hilos)])
+                         lambda: datos.descargar_medsea(t, t + datos.HORA, *CENTRO, hilos, MAS),
+                         lambda: datos.descargar(_ancho(datos.SMOC), datos.CORRIENTE, t, t + datos.HORA, *CENTRO, hilos)])
     campos = [c for c in campos if c.cubre(t)]
     if campos:
         la, lo = _rejilla_guardada()
@@ -87,7 +101,7 @@ def corriente():
 
 def ola():
     t = _hora()
-    campos = _todos([lambda: oleaje._mfwam(t, t + datos.HORA, *CENTRO)])
+    campos = _todos([lambda: oleaje._mfwam(t, t + datos.HORA, *CENTRO, MAS)])
     if campos and campos[0].cubre(t):
         la, lo = _rejilla_guardada()
         return {"hora": t, "nombre": campos[0].nombre, "puntos": _lista(la, lo, _en(campos[0], t, la, lo))}
@@ -137,7 +151,7 @@ def boyas():
 
 def agua(t=None):
     """Temperatura de la superficie del mar, a la hora del caso si lo hay. Siempre la zona entera: no dice dónde es."""
-    r = supervivencia.agua_malla(t or _hora(), 36, 42.5, -2, 6)
+    r = supervivencia.agua_malla(t or _hora(), SUR, NORTE, OESTE, ESTE)
     if r:
         hora, lats, lons, z = r
         z, lats, lons = z[::2, ::2], lats[::2], lons[::2]

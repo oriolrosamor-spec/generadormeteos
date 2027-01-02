@@ -10,9 +10,12 @@ from pathlib import Path
 
 import numpy as np
 
+from .geo import texto_posicion
+
 TIPOS = {"puerto": "Puertos", "playa": "Playas", "cala": "Calas y ensenadas", "cabo": "Cabos y puntas", "isla": "Islas e islotes", "faro": "Faros", "pueblo": "Poblaciones"}
 ORDEN = ("puerto", "isla", "pueblo", "cala", "playa", "cabo", "faro")     # a igual parecido, lo primero que se piensa como salida o llegada
 
+CONOCIDO = 1500     # habitantes: por encima, el más poblado es el que se quiere decir
 OTROS = {"argel": "algiers", "bugia": "bejaia"}
 
 
@@ -22,13 +25,28 @@ def _costas():
     return json.loads(f.read_text(encoding="utf-8"))["lugares"] if f.exists() else []
 
 
-@lru_cache(maxsize=512)
+@lru_cache(maxsize=1)
+def _indice():
+    from .hipotesis import clave
+    d = {}
+    for x in _costas():
+        for k in {clave(n) for n in (x[0], *x[6])} - {()}:
+            d.setdefault(k, []).append(x)
+    return d
+
+
 def fuera(texto):
     """(nombre, lat, lon) del lugar más poblado de la costa extranjera que se llama así, o None."""
     from .hipotesis import clave
     k = clave(texto)
-    hay = [x for x in _costas() if k and k in map(clave, (x[0], *x[6]))]
-    return max(hay, key=lambda x: (x[5], x[3] == "puerto"))[:3] if hay else None
+    hay = _indice().get(k)
+    if not hay:
+        return None
+    mejor = max(hay, key=lambda x: (x[5] >= CONOCIDO, x[5] if x[5] >= CONOCIDO else 0, x[3] == "puerto", x[5]))
+    # Dos aldeas o dos calas que se llaman igual, lejos una de otra: no se elige por nadie.
+    if mejor[5] < CONOCIDO and mejor[3] != "puerto" and (lejos := [x for x in hay if abs(x[1] - mejor[1]) + abs(x[2] - mejor[2]) > 0.1]):
+        raise ValueError("Hay varios sitios con ese nombre: " + "; ".join(f"{x[0]} ({x[4]}, {texto_posicion(*x[1:3])})" for x in (mejor, *lejos)[:5]))
+    return tuple(mejor[:3])
 
 
 @lru_cache(maxsize=1)

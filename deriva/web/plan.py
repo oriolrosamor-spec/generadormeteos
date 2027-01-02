@@ -12,6 +12,7 @@ from ..despliegue import DE_NOCHE, Encargo, barrido_defecto, conjunto, poc_en, p
 from ..geo import KT, leer_posicion, texto_posicion
 from ..limites import ADYACENTES, conocido, repartida
 from ..limites import dentro as en_sar
+from ..manuales import consulta, registro
 from ..objetos import NOMBRES, propiedades, se_ve, tabla
 from ..oleaje import Automatico
 from .. import tablas
@@ -144,6 +145,22 @@ def _a_la_vista(objetos, eslora_m):
     return False, d and min(filas, key=lambda f: d["avion"]["300"][f["aerea"]][3] * (0.5 if f["pequeno"] else 1)), pequeno
 
 
+def _con_chaleco(objetos):
+    """Solo si en todos los supuestos lo lleva: ante la duda, el barrido de quien no lo lleva."""
+    return bool(objetos) and all(o.strip().lower().startswith("persona con chaleco") for o in objetos)
+
+
+@ruta.get("/api/tablas")
+def las_tablas():
+    """Qué tablas de los manuales se usan y cuáles no, y por qué."""
+    return registro() | {"cargadas": tablas.leer() is not None}
+
+
+@ruta.get("/api/tablas/consulta")
+def consultar_tablas():
+    return consulta()
+
+
 @ruta.get("/api/unidades")
 def unidades():
     return {"tipos": TIPOS, "sistemas": SISTEMAS, "patrones": PATRONES, "flota": [
@@ -182,7 +199,7 @@ def _leer_relieve(d):
 def _encargos(p):
     hasta, desde = _utc(getattr(p, "hasta", None)), _utc(getattr(p, "desde", None))
     _, vista, _ = _a_la_vista(p.objetos, p.eslora_m)
-    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn, patron="auto" if m.solo_costa else m.patron, se_ve=vista) for m in p.unidades]
+    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn, patron="auto" if m.solo_costa else m.patron, se_ve=vista, chaleco=_con_chaleco(p.objetos)) for m in p.unidades]
     if hasta:
         encargos = [en_ventana(e, desde or _utc(p.aviso), hasta) for e in encargos]
     if any((e.horas is not None and e.horas <= 0) or (e.barrido_mn is not None and e.barrido_mn <= 0) for e in encargos):
@@ -303,8 +320,9 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
         zona = replace(zona, poc=poc_en(zona, relieve))
     limite = _limite(getattr(p, "respetar_sar", False), zona.lat, zona.lon)
     mar = getattr(p, "sin_tierra", True)
-    persona, vista, pequeno = _a_la_vista(p.objetos if hasattr(p, "objetos") else p.caso.objetos, getattr(p, "eslora_m", None))
-    encargos = [replace(e, se_ve=vista) for e in encargos]
+    objetos = p.objetos if hasattr(p, "objetos") else p.caso.objetos
+    persona, vista, pequeno = _a_la_vista(objetos, getattr(p, "eslora_m", None))
+    encargos = [replace(e, se_ve=vista, chaleco=_con_chaleco(objetos)) for e in encargos]
     if p.ola_m is not None and not 0 <= p.ola_m <= 20:
         raise ValueError("La altura de ola tiene que estar entre 0 y 20 m")
     ola = Automatico(zona.lat, zona.lon) if p.ola_m is None else lambda *_: p.ola_m

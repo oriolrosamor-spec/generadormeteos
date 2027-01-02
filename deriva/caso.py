@@ -12,7 +12,8 @@ FACTORES_SEGURIDAD = (1.1, 1.6, 2.0, 2.3, 2.5)
 
 # Error probable de la situación, en millas. Orientativos (IAMSAR II, cuadro N-1):
 # hay que contrastarlos con la edición en vigor.
-ERROR_NAVEGACION = {"gps": 0.1, "radar": 1.0, "visual": 1.0, "astronomica": 2.0}
+ERROR_NAVEGACION = {"gps": 0.1, "radar": 1.0, "visual": 1.0, "astronomica": 2.0,
+                    "desconocida": 15.0, "desconocida_buque": 5.0}      # sin saber cómo navegaba: cuadro N-2
 
 
 def a_utc(t):

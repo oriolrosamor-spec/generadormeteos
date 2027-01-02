@@ -36,7 +36,14 @@ function ponerInterpretacion(d, cual = 0) {
     van.push(nodo("h4", h.titulo === "Lo que cuentas" ? "Lo que he entendido" : h.titulo), ...(h.titulo === "Lo que cuentas" ? [] : [nodo("p", h.porque)]),
       ...h.entendido.map(([que, valor, porque]) => { const p = renglon("buena", [que + ": ", nodo("b", valor)]); if (porque) p.append(nodo("small", porque)); return p; }));
   } else van.push(nodo("p", "No he sacado ningún dato del texto."));
+  if (d.amplitud) van.push(renglon("regular", d.amplitud, "duda"));
   van.push(...d.preguntas.map(t => renglon("regular", t, "duda")));
+  if (d.contexto.length) van.push(nodo("p", "Ayudaría saber", "confirmar"), ...d.contexto.map(q => {
+    const s = nodo("section", null, "pregunta"), o = nodo("div");
+    o.append(...q.opciones.map(t => { const x = nodo("button", t[0].toUpperCase() + t.slice(1)); x.type = "button"; x.onclick = () => interpretar([...dichos, `${q.de}: ${t}`]); return x; }));
+    const otro = nodo("button", "Escribirlo"); otro.type = "button"; otro.onclick = () => { const c = $("#contestar"); c.value = `${q.de}: `; c.focus(); }; o.append(otro);
+    s.append(nodo("b", q.texto), nodo("small", q.porque), o); return s;
+  }));
   if (h?.dudas.length) { const l = nodo("ul", null, "por-confirmar"); l.append(...h.dudas.map(t => nodo("li", t))); van.push(nodo("p", "Por confirmar", "confirmar"), l); }
   if (d.fase) {
     const c = nodo("details", null, "fase-sar"), l = nodo("ul", null, "por-confirmar"); l.append(...d.fase.primero.map(t => nodo("li", t)));
@@ -53,6 +60,16 @@ function ponerInterpretacion(d, cual = 0) {
   }));
   $("#sugerido").replaceChildren(...van); centro.listo(!h?.campos.hora); if (d.preguntas.length) c.focus({ preventScroll: true });
 }
+
+/** Qué tablas de los manuales se usan, dónde, y cuáles no. */
+$("#tablas").addEventListener("toggle", async e => {
+  const c = $("#tablas-cuerpo"); if (!e.target.open || c.childElementCount) return;
+  const d = await fetch("api/tablas").then(r => r.json()).catch(() => null); if (!d) return;
+  const grupos = ["pendiente", "consulta", "en uso", "en los datos", "no aplica"].map(k => [k, d.tablas.filter(t => t.estado === k)]).filter(([, t]) => t.length);
+  c.replaceChildren(...(d.cargadas ? [] : [nodo("p", "⚠ El fichero con los valores del apéndice N no está: el ancho de barrido sale de los ejemplos del Manual SAR.", "ojo")]),
+    ...grupos.flatMap(([k, t]) => [nodo("h4", `${k[0].toUpperCase() + k.slice(1)} · ${t.length}`), ...t.map(x => { const p = nodo("p"); p.append(nodo("b", `${x.tabla}. ${x.que}`), nodo("small", `${x.donde}. ${x.manual}`)); return p; })]),
+    nodo("h4", "No disponible"), ...d.faltan.map(x => nodo("p", x + ".")));
+});
 
 /* ---------- Claude, sin salir de aquí: GARBÍ llama al programa de Claude de este ordenador, donde cada cual entra con su cuenta ---------- */
 let esperaClaude = 0;

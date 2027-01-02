@@ -4,7 +4,8 @@ const respuesta = { sinTierra: true, respetar: false, vecina: false, ...ajustes.
 const capaExtras = L.layerGroup().addTo(mapa), capaVecina = L.layerGroup().addTo(mapa);
 
 /* ---------- Zonas SAR ---------- */
-const NOMBRE_SAR = { espana: "España", argelia: "Argelia", otra: "Otra zona SAR" }, COLOR_SAR = { espana: "var(--poc)", argelia: "var(--pod)", otra: "var(--otra)" };
+const NOMBRE_SAR = { espana: "España", francia: "Francia", italia: "Italia", argelia: "Argelia", marruecos: "Marruecos", otra: "Otra zona SAR" };
+const COLOR_SAR = { espana: "var(--poc)", francia: "#7f9bb8", italia: "#b39a6a", argelia: "var(--pod)", marruecos: "#a06a5c", otra: "var(--otra)" };
 const contornoSar = k => LIMITES_SAR[k].cerrada ??= [...LIMITES_SAR[k].linea, ...LIMITES_SAR[k].tierra];
 function dentroDe(poligono, la, lo) {
   let si = false;
@@ -16,10 +17,10 @@ function dentroDe(poligono, la, lo) {
 }
 /** Donde valen estos límites; los del Cantábrico, Galicia y Canarias no están. */
 const hayLimites = (la, lo) => la >= 34 && la <= 44.5 && lo >= -7.45 && lo <= 12 && !(la > 42.6 && lo < 2);
-const zonaSar = (la, lo) => dentroDe(contornoSar("sar_es"), la, lo) ? "espana" : dentroDe(contornoSar("sar_dz"), la, lo) ? "argelia" : "otra";
-/** Cuánto cae en cada zona SAR: [{ lat, lon, peso }] -> { espana, argelia, otra }, de 0 a 1. */
+const zonaSar = (la, lo) => dentroDe(contornoSar("sar_es"), la, lo) ? "espana" : dentroDe(contornoSar("sar_dz"), la, lo) ? "argelia" : lo < -2 && la < 36 ? "marruecos" : dentroDe(contornoSar("sar_fr"), la, lo) ? "francia" : lo >= 7.4 && la >= 38 ? "italia" : "otra";
+/** Cuánto cae en cada zona SAR: [{ lat, lon, peso }] -> { espana, francia, italia… }, de 0 a 1. */
 function repartoSar(puntos) {
-  const s = { espana: 0, argelia: 0, otra: 0 }; let total = 0;
+  const s = Object.fromEntries(Object.keys(NOMBRE_SAR).map(k => [k, 0])); let total = 0;
   for (const { lat, lon, peso } of puntos) { s[zonaSar(lat, lon)] += peso; total += peso; }
   for (const k in s) s[k] /= total || 1;
   return s;
@@ -232,9 +233,9 @@ decirRespuesta();
 /* ---------- Propuesta para la zona SAR adyacente ---------- */
 let turnoVecina = 0, idiomaVecina = "es";
 const TEXTOS = {
-  es: { idioma: "Español", titulo: "PROPUESTA DE BÚSQUEDA", zona: { argelia: "ZONA SAR DE ARGELIA", otra: "ZONA SAR ADYACENTE" }, objeto: "Objeto de la búsqueda", lkp: "Última posición conocida", valida: "Área válida para", area: "Área", centro: "centro", eje: "eje", esquinas: "Vértices", poc: "Probabilidad contenida (POC)", parte: "Probabilidad total en esa zona SAR", deriva: "Deriva prevista", patron: "Patrón sugerido", tramos: "trayectos paralelos al eje", sep: "Separación entre trayectos", superficie: "superficie", aerea: "aeronave", propia: "igual al ancho de barrido de cada unidad", fin: "Propuesta calculada, sujeta a la decisión del coordinador de esa zona SAR." },
-  en: { idioma: "English", titulo: "PROPOSED SEARCH", zona: { argelia: "ALGERIA SEARCH AND RESCUE REGION", otra: "ADJACENT SEARCH AND RESCUE REGION" }, objeto: "Search object", lkp: "Last known position", valida: "Area valid for", area: "Area", centro: "centre", eje: "axis", esquinas: "Corner points", poc: "Probability of containment (POC)", parte: "Total probability in that region", deriva: "Expected drift", patron: "Suggested pattern", tramos: "parallel tracks along the axis", sep: "Track spacing", superficie: "surface unit", aerea: "aircraft", propia: "equal to the sweep width of each unit", fin: "Computed proposal, subject to the decision of the SAR coordinator of that region." },
-  fr: { idioma: "Français", titulo: "PROPOSITION DE RECHERCHE", zona: { argelia: "RÉGION SAR ALGÉRIENNE", otra: "RÉGION SAR ADJACENTE" }, objeto: "Objet de la recherche", lkp: "Dernière position connue", valida: "Zone valable pour", area: "Zone", centro: "centre", eje: "axe", esquinas: "Sommets", poc: "Probabilité de présence (POC)", parte: "Probabilité totale dans cette région", deriva: "Dérive prévue", patron: "Circuit suggéré", tramos: "routes parallèles à l'axe", sep: "Espacement des routes", superficie: "navire", aerea: "aéronef", propia: "égal à la largeur de balayage de chaque unité", fin: "Proposition calculée, soumise à la décision du coordonnateur SAR de cette région." } };
+  es: { idioma: "Español", titulo: "PROPUESTA DE BÚSQUEDA", zona: { francia: "ZONA SAR DE FRANCIA", italia: "ZONA SAR DE ITALIA", marruecos: "ZONA SAR DE MARRUECOS", argelia: "ZONA SAR DE ARGELIA", otra: "ZONA SAR ADYACENTE" }, objeto: "Objeto de la búsqueda", lkp: "Última posición conocida", valida: "Área válida para", area: "Área", centro: "centro", eje: "eje", esquinas: "Vértices", poc: "Probabilidad contenida (POC)", parte: "Probabilidad total en esa zona SAR", deriva: "Deriva prevista", patron: "Patrón sugerido", tramos: "trayectos paralelos al eje", sep: "Separación entre trayectos", superficie: "superficie", aerea: "aeronave", propia: "igual al ancho de barrido de cada unidad", fin: "Propuesta calculada, sujeta a la decisión del coordinador de esa zona SAR." },
+  en: { idioma: "English", titulo: "PROPOSED SEARCH", zona: { francia: "FRANCE SEARCH AND RESCUE REGION", italia: "ITALY SEARCH AND RESCUE REGION", marruecos: "MOROCCO SEARCH AND RESCUE REGION", argelia: "ALGERIA SEARCH AND RESCUE REGION", otra: "ADJACENT SEARCH AND RESCUE REGION" }, objeto: "Search object", lkp: "Last known position", valida: "Area valid for", area: "Area", centro: "centre", eje: "axis", esquinas: "Corner points", poc: "Probability of containment (POC)", parte: "Total probability in that region", deriva: "Expected drift", patron: "Suggested pattern", tramos: "parallel tracks along the axis", sep: "Track spacing", superficie: "surface unit", aerea: "aircraft", propia: "equal to the sweep width of each unit", fin: "Computed proposal, subject to the decision of the SAR coordinator of that region." },
+  fr: { idioma: "Français", titulo: "PROPOSITION DE RECHERCHE", zona: { francia: "RÉGION SAR FRANÇAISE", italia: "RÉGION SAR ITALIENNE", marruecos: "RÉGION SAR MAROCAINE", argelia: "RÉGION SAR ALGÉRIENNE", otra: "RÉGION SAR ADJACENTE" }, objeto: "Objet de la recherche", lkp: "Dernière position connue", valida: "Zone valable pour", area: "Zone", centro: "centre", eje: "axe", esquinas: "Sommets", poc: "Probabilité de présence (POC)", parte: "Probabilité totale dans cette région", deriva: "Dérive prévue", patron: "Circuit suggéré", tramos: "routes parallèles à l'axe", sep: "Espacement des routes", superficie: "navire", aerea: "aéronef", propia: "égal à la largeur de balayage de chaque unité", fin: "Proposition calculée, soumise à la décision du coordonnateur SAR de cette région." } };
 const OBJETO = { "persona": ["Person in water", "Personne à l'eau"], "persona con chaleco, consciente": ["Person in water with lifejacket", "Personne à l'eau avec gilet de sauvetage"], "balsa con lastre": ["Liferaft", "Radeau de survie"],
   "kayak": ["Kayak", "Kayak"], "tabla de surf": ["Surfboard", "Planche de surf"], "lancha": ["Motorboat", "Canot à moteur"], "patera": ["Small open boat", "Petite embarcation ouverte"], "velero": ["Sailing vessel", "Voilier"], "pesquero": ["Fishing vessel", "Navire de pêche"] };
 function textoVecina(z, idioma) {
@@ -257,8 +258,8 @@ async function pedirVecina() {
     const pintar = () => caja.replaceChildren(titulo, ...zonas.flatMap(z => {
       const a = nodo("textarea"), fila = nodo("div", null, "fila"), b = nodo("button", "Copiar"), s = nodo("select"); a.readOnly = true; a.value = textoVecina(z, idiomaVecina); a.setAttribute("aria-label", "Texto de la propuesta");
       b.type = "button"; b.onclick = () => copiar(b, a.value); s.setAttribute("aria-label", "Idioma"); s.append(...Object.entries(TEXTOS).map(([k, x]) => new Option(x.idioma, k, false, k === idiomaVecina))); s.onchange = () => { idiomaVecina = s.value; pintar(); };
-      fila.append(s, b); return [nodo("p", `${z.cual === "argelia" ? "Argelia" : "Otra zona SAR"} · ${cifra(z.area)} mn² · POC ${cifra(z.poc * 100, 1)} % de un ${cifra(z.parte * 100, 1)} % en esa zona`), a, fila];
-    }), nodo("p", "GARBÍ no lo envía a nadie. Límite según el Manual SAR."));
+      fila.append(s, b); return [nodo("p", `${NOMBRE_SAR[z.cual]} · ${cifra(z.area)} mn² · POC ${aCien(z.poc)} de un ${cifra(z.parte * 100, 1)} % en esa zona`), a, fila];
+    }), nodo("p", `GARBÍ no lo envía a nadie. Límites según el Manual SAR${zonas.some(z => /francia|italia/.test(z.cual)) ? "; entre Francia e Italia, aproximado" : ""}.`));
     pintar();
     for (const z of zonas) L.polygon(z.vertices, { color: "#1b6e3c", weight: 1.8, dashArray: "8 5", fill: false }).bindTooltip("Propuesta para la zona SAR adyacente", { sticky: true }).addTo(capaVecina);
   } catch (x) { if (turno === turnoVecina) caja.replaceChildren(titulo, nodo("p", x.message, "fallo")); }
@@ -273,7 +274,7 @@ function figura(titulo, ...dentro) { const f = nodo("figure", null, "grafica"); 
 /** `tope`: el mismo en las tres, para que se puedan comparar entre sí. */
 function barras(titulo, color, filas, tope) {
   const g = nodo("div", null, "barras");
-  for (const [n, v] of filas) { const c = nodo("span"), i = nodo("i"); i.style.cssText = `width:${v / tope * 100}%;background:${color}`; i.title = `${n}: ${cifra(v * 100, 1)} %`; c.append(i); g.append(nodo("span", n), c, nodo("b", `${cifra(v * 100, 1)} %`)); }
+  for (const [n, v] of filas) { const c = nodo("span"), i = nodo("i"); i.style.cssText = `width:${v / tope * 100}%;background:${color}`; i.title = `${n}: ${aCien(v)}`; c.append(i); g.append(nodo("span", n), c, nodo("b", `${aCien(v)}`)); }
   return figura(titulo, g);
 }
 function repartoBarra(titulo, s) {
@@ -281,7 +282,7 @@ function repartoBarra(titulo, s) {
   for (const k in s) {
     if (s[k] < 0.0005) continue;
     const t = `${NOMBRE_SAR[k]} ${cifra(s[k] * 100, s[k] < 0.1 ? 1 : 0)} %`, i = nodo("i"), q = nodo("span"), m = nodo("i");
-    i.style.cssText = `flex:${s[k]} 1 0;background:${COLOR_SAR[k]}`; i.title = t; m.style.background = COLOR_SAR[k]; q.append(m, t); b.append(i); l.append(q);
+    i.style.cssText = `flex:${s[k]} 1 0;background:${COLOR_SAR[k]}`; i.title = t; m.style.background = COLOR_SAR[k]; q.append(...(BANDERAS[k] ? [m, bandera(k)] : [m]), t); b.append(i); l.append(q);
   }
   return figura(titulo, b, l);
 }
@@ -292,14 +293,14 @@ function curvaPos() {
   for (let k = 0; k < 2; k++) { const a = [...v]; for (let i = 1; i < n; i++) v[i] = (a[i - 1] + a[i] + a[i + 1]) / 3; }
   const W = 320, H = 130, x0 = 34, x1 = 312, y0 = 104, y1 = 10, bruto = Math.max(v[n], 1e-4) * 100, paso = [.01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 20, 25, 50].find(p => bruto / p <= 4) ?? 50, tope = Math.ceil(bruto / paso) * paso;
   const X = i => mitad(x0, x1, i / n), Y = p => mitad(y0, y1, p * 100 / tope), S = "http://www.w3.org/2000/svg", s = document.createElementNS(S, "svg"), pon = (t, a, texto) => { const e = document.createElementNS(S, t); for (const k in a) e.setAttribute(k, a[k]); if (texto != null) e.textContent = texto; s.append(e); return e; };
-  s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("role", "img"); s.setAttribute("aria-label", `POS acumulada: ${cifra(v[n] * 100, 1)} % al terminar`);
+  s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.setAttribute("role", "img"); s.setAttribute("aria-label", `POS acumulada: ${aCien(v[n])} al terminar`);
   for (let p = 0; p <= tope + 1e-9; p += paso) { const y = Y(p / 100); pon("line", { x1: x0, x2: x1, y1: y, y2: y, class: "reja" }); pon("text", { x: x0 - 5, y: y + 4, "text-anchor": "end", class: "flojo" }, cifra(p, paso < .1 ? 2 : paso < 1 ? 1 : 0)); }
   const corta = t => utc(new Date(t).toISOString(), { hour: "2-digit", minute: "2-digit" });
   for (const [f, a] of [[0, "start"], [.5, "middle"], [1, "end"]]) pon("text", { x: mitad(x0, x1, f), y: 120, "text-anchor": a, class: "flojo" }, corta(mitad(plan.t0, plan.t1, f)));
   const d = v.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(p).toFixed(1)}`).join("");
   pon("path", { d, fill: "none", stroke: "var(--pos)", "stroke-width": 1.8, "stroke-linejoin": "round" });
   const guia = pon("line", { y1, y2: y0, stroke: "var(--tinta2)", "stroke-width": 1, visibility: "hidden" }), bola = pon("circle", { r: 4, fill: "var(--pos)", stroke: "var(--fondo)", "stroke-width": 2, cx: X(n), cy: Y(v[n]) });
-  const lee = nodo("p", null, "clave"), dice = i => { lee.textContent = `${corta(mitad(plan.t0, plan.t1, i / n))} UTC · POS ${cifra(v[i] * 100, 1)} %`; guia.setAttribute("x1", X(i)); guia.setAttribute("x2", X(i)); bola.setAttribute("cx", X(i)); bola.setAttribute("cy", Y(v[i])); }, donde = e => { const q = s.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, ((e.clientX - q.left) / q.width * W - x0) / (x1 - x0))) * n); };
+  const lee = nodo("p", null, "clave"), dice = i => { lee.textContent = `${corta(mitad(plan.t0, plan.t1, i / n))} UTC · POS ${aCien(v[i])}`; guia.setAttribute("x1", X(i)); guia.setAttribute("x2", X(i)); bola.setAttribute("cx", X(i)); bola.setAttribute("cy", Y(v[i])); }, donde = e => { const q = s.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, ((e.clientX - q.left) / q.width * W - x0) / (x1 - x0))) * n); };
   s.style.cursor = "pointer"; s.onpointermove = e => { dice(donde(e)); guia.setAttribute("visibility", "visible"); }; s.onpointerleave = () => { dice(n); guia.setAttribute("visibility", "hidden"); };
   s.onclick = e => { parar(); $("#tiempo").value = donde(e) / n * 1000; mover(); }; dice(n);
   return figura("POS acumulada, con la deriva de la zona, %", s, lee);

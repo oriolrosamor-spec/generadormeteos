@@ -34,6 +34,8 @@ const nodo = (tipo, texto, clase) => {
 };
 const cifra = (v, d = 0) => v.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
 const porcentaje = v => `${cifra(v * 100)} %`;
+/** POC, POD y POS: ninguna búsqueda garantiza el 100 %. */
+const aCien = v => v > .99 ? "> 99 %" : `${cifra(v * 100, 1)} %`;
 
 /* ---------- Mapa ---------- */
 const mapa = L.map("mapa", { preferCanvas: true }).setView([39.4, 2.6], 8);
@@ -527,7 +529,7 @@ function simbolos() {
     if (textos.length) L.marker([en(las, 1), en(los, .5)], { icon: L.divIcon({ html: rotulo, className: "", iconSize: [230, 44], iconAnchor: [115, mapa.latLngToContainerPoint([en(las, 1), en(los, .5)]).y < 56 ? -6 : 50] }), zIndexOffset: 1400, interactive: false }).addTo(capaFlujo);
   }
   // Todo el mar a la vista, con la misma separación en pantalla a cualquier zoom; más sueltos con unidades o con la simulación en marcha.
-  const b = mapa.getBounds(), grado = mapa.getSize().x / (b.getEast() - b.getWest()), minimo = (marco ? 100 : 66) / grado;
+  const b = mapa.getBounds(), grado = mapa.getSize().x / (b.getEast() - b.getWest()), minimo = (marco && !resultado.travesia ? 100 : 62) / grado;
   const doble = 2 ** Math.ceil(Math.log2(minimo)), paso = doble * .75 >= minimo ? doble * .75 : doble;
   const ejes = [[b.getSouth(), b.getNorth()], [b.getWest(), b.getEast()]].map(([x, y]) => Array.from({ length: Math.max(0, Math.floor(y / paso) - Math.ceil(x / paso) + 1) }, (_, k) => (Math.ceil(x / paso) + k) * paso));
   for (const la of ejes[0]) for (const lo of ejes[1]) {

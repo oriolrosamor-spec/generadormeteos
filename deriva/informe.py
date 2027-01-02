@@ -185,7 +185,7 @@ def _n(v, d=1):
 
 
 def _pct(v):
-    return "–" if v is None else f"{_n(v * 100)} %"
+    return "–" if v is None else "> 99 %" if v > .99 else f"{_n(v * 100)} %"
 
 
 def _h(t, dia=False):

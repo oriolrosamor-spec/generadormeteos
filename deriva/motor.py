@@ -159,7 +159,14 @@ def alrededor(caso, horizontes, malla=0.125, cada_h=3):
     En tierra y donde no hay ningún dato el punto es None; si solo falta uno de los dos, van a None sus dos números.
     """
     from opendrift.readers.reader_global_landmask import get_mask
-    ejes = [np.arange(np.floor(x) - 2, np.floor(x) + 3 + malla / 2, malla) for x in caso.centro]   # lo que baja `datos`
+    bordes = [(np.floor(x) - 2, np.floor(x) + 3) for x in caso.centro]   # lo que baja `datos`
+    if caso.travesia:       # y toda la ruta, con un grado a cada lado
+        from .datos import puntos_ruta
+        ruta = puntos_ruta(caso)
+        bordes = [(min(a, np.floor(x.min()) - 1), max(b, np.ceil(x.max()) + 1)) for (a, b), x in zip(bordes, ruta.T)]
+        if np.prod([b - a for a, b in bordes]) > 40:
+            malla *= 2      # si no, son demasiados números para la pantalla
+    ejes = [np.arange(a, b + malla / 2, malla) for a, b in bordes]
     la, lo = (m.ravel() for m in np.meshgrid(*ejes, indexing="ij"))
     mar = ~np.asarray(get_mask().contains_many(lo, la))
     fin = caso.instante(horizontes[-1].horas)

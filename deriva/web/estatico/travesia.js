@@ -64,7 +64,7 @@ async function leerSitios() {
 async function ponerGiros(o, d, turno) {
   const medio = p => p.length > 2 ? p[p.length >> 1] : [(p[0][0] + p.at(-1)[0]) / 2, (p[0][1] + p.at(-1)[1]) / 2], en = ([la, lo]) => `${la.toFixed(4)}, ${lo.toFixed(4)}`;
   const giros = await Promise.all(d.map(x => fetch(`api/derrota?de=${encodeURIComponent(en(medio(o)))}&a=${encodeURIComponent(en(medio(x)))}`).then(r => r.ok ? r.json() : []).catch(() => [])));
-  if (turno === turnoRuta && esTravesia() && !resultado && giros.some(g => g.length)) dibujarRuta({ origen: o, destino: d, giros: [giros] });
+  if (turno === turnoRuta && esTravesia() && !resultado && giros.some(g => g.length > 1 || g[0]?.giros.length)) dibujarRuta({ origen: o, destino: d, giros: [giros.map(g => g[0]?.giros ?? [])], otras: [giros.map(g => g[1]?.giros ?? null)], pasos: [...new Set(giros.filter(g => g.length > 1).flatMap(g => g.map(x => x.nombre)))] });
 }
 const quitados = () => form.tr_quitados.value.split("|").filter(Boolean), quedan = () => situados.tr_destino.destinos.filter(x => !quitados().includes(x.nombre));
 function pintarDestinos(varios) {
@@ -74,17 +74,25 @@ function pintarDestinos(varios) {
     l.append(c, " " + nombre); return l;
   }));
 }
+/** Lo navegado hasta el último contacto: se ve, pero ahí no se busca. */
+let previa = null;
 /** El tramo de salida, el de destino y las rutas que quería hacer, en discontinuo; continua, por dónde la llevaría el mar. */
-function dibujarRuta({ origen, destino, traza, giros }, texto) {
+function dibujarRuta({ origen, destino, traza, giros, otras, pasos }, texto) {
   capaRuta?.remove(); capaRuta = L.layerGroup().addTo(mapa); marca?.remove(); marca = null;
   if (typeof destino[0]?.[0] === "number") { destino = [destino]; traza = traza && [traza]; }   // un caso guardado antes de haber varios destinos
   const linea = (p, o) => L.polyline(p, { interactive: false, ...o }).addTo(capaRuta);
+  if (previa && form.tr_origen.value === previa.origen) linea(previa.puntos, { color: "#55646f", weight: 1.6, dashArray: "1 6", lineCap: "round" });
   if (origen.length && destino.length) {
-    const por = (k, i) => giros?.at(k)?.[i] ?? [], rutas = destino.flatMap((d, i) => [[origen[0], ...por(0, i), d[0]], [origen.at(-1), ...por(-1, i), d.at(-1)]]);
+    const por = (k, i) => giros?.at(k)?.[i] ?? [], otra = (k, i) => otras?.at(k)?.[i], rutas = destino.flatMap((d, i) => [[origen[0], ...por(0, i), d[0]], [origen.at(-1), ...por(-1, i), d.at(-1)],
+      ...(otra(0, i) ? [[origen[0], ...otra(0, i), d[0]]] : []), ...(otra(-1, i) ? [[origen.at(-1), ...otra(-1, i), d.at(-1)]] : [])]);
     for (const r of rutas.filter((r, i) => rutas.findIndex(x => `${x}` === `${r}`) === i)) { linea(r, { color: "#fff", weight: 4, opacity: .7 }); const l = linea(r, { color: "#0f4a96", weight: 2, dashArray: "7 6", interactive: !!texto }); if (texto) l.bindTooltip(nodo("span", texto), { className: "ruta-nota" }); }
   }
+  // Con dos pasos posibles, el nombre de cada uno a mitad de la parte en que se separan.
+  if (pasos?.length === 2 && destino.length === 1) [giros, otras].forEach((g, i) => {
+    const q = g?.[0]?.[0]?.[0], o = origen[0], p = q && [q[0] + .14 * (o[0] - q[0]), q[1] + .14 * (o[1] - q[1])]; if (p) L.marker(p, { icon: L.divIcon({ html: nodo("span", pasos[i], "paso"), className: "", iconSize: [150, 16], iconAnchor: i ? [-8, 8] : [158, 8] }), interactive: false, keyboard: false }).addTo(capaRuta);
+  });
   for (const t of traza ?? []) if (t.length > 1) { linea(t, { color: "#fff", weight: 5, opacity: .8 }); linea(t, { color: "#0f4a96", weight: 3, interactive: true }).bindTooltip("Por dónde la llevarían la corriente y el viento si no corrigiera, saliendo a media hora y a media velocidad", { sticky: true, className: "ruta-nota" }); }
-  for (const [p, color, letra] of [[origen, "#dc3c3d", "Salida"], ...destino.map((d, i) => [d, "#0f4a96", i ? null : "Destino"])]) {
+  for (const [p, color, letra] of [[origen, "#dc3c3d", previa && form.tr_origen.value === previa.origen ? "Último contacto" : "Salida"], ...destino.map((d, i) => [d, "#0f4a96", i ? null : "Destino"])]) {
     if (p.length > 1) { linea(p, { color: "#fff", weight: 8 }); linea(p, { color, weight: 5 }); }
     p.forEach((q, i) => { const c = L.circleMarker(q, { radius: 6, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 }).addTo(capaRuta); if (!i && letra) c.bindTooltip(letra, { permanent: true, direction: "left", offset: [-6, 0], className: "lkp" }); });
   }
@@ -142,7 +150,8 @@ function leerTravesia() {
     tope: form.tr_falta.value ? form.tr_falta.value + "Z" : new Date().toISOString(), ...(form.tr_visto.value && { visto: form.tr_visto.value + "Z" }) };
 }
 /** Una travesía propuesta (las reglas o Claude) -> los campos. */
-function rellenarTravesia({ origen, destino, salida, nudos, visto, falta, gobierno, desvio }) {
+function rellenarTravesia({ origen, destino, salida, nudos, visto, falta, gobierno, desvio, previa: hecha }) {
+  previa = hecha ? { puntos: hecha, origen: origen[0] } : null;
   for (const [k, v] of [["tr_origen", origen], ["tr_destino", destino], ["tr_salida", salida], ["tr_nudos", nudos]]) { form[k].value = v?.[0] ?? ""; form[k + "2"].value = v?.[1] ?? ""; }
   form.tr_visto.value = visto ?? ""; form.tr_falta.value = falta ?? ""; form.tr_gobierno.value = gobierno ?? "incierto"; form.tr_desvio.value = desvio ?? "";
   form.tr_quitados.value = ""; ponerTipo("travesia");

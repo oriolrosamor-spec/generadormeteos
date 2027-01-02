@@ -191,7 +191,7 @@ def resolver(entrada, pasadas=(), mas=()):
             "mar": h.mar and {"prioritaria": _zona("Prioritaria", "prioritaria", h.mar[0]), "amplia": _zona("Amplia", "amplia", h.mar[1]), "relieve": _relieve(h.mar[2])},
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return caso, r, {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(),
-            "travesia": caso.travesia and {"viaje": _viaje(entrada.travesia, caso.travesia), "origen": caso.travesia.origen, "destino": caso.travesia.destino, "giros": caso.travesia.giros, "traza": r.traza and [[[round(la, 4), round(lo, 4)] for la, lo in t] for t, _ in r.traza]}, "parametros": parametros,
+            "travesia": caso.travesia and {"viaje": _viaje(entrada.travesia, caso.travesia), "origen": caso.travesia.origen, "destino": caso.travesia.destino, "giros": caso.travesia.giros, "otras": caso.travesia.otras, "pasos": caso.travesia.pasos, "traza": r.traza and [[[round(la, 4), round(lo, 4)] for la, lo in t] for t, _ in r.traza]}, "parametros": parametros,
             "nube_atras": _nube_atras(r.nube) if caso.ajustes.hacia_atras else None,
             "particulas": _particulas(r.nube, pasadas, caso.ajustes.hacia_atras),
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),

@@ -102,7 +102,7 @@ class Deriva:
 
 
 def _pct(v):
-    return f"{v * 100:.0f} %"
+    return "> 99 %" if v > .99 else f"{v * 100:.0f} %"      # ninguna búsqueda garantiza el 100 %
 
 
 def _area(v):
@@ -282,7 +282,7 @@ def _probabilidades(d, color, fuerte, nota):
               nota("POC: probabilidad de contención en la zona. POD: probabilidad de detección si el objeto se encuentra en ella. POS = POC × POD: probabilidad de éxito.")]
     if d.busqueda:
         b = d.busqueda
-        return [*partes, _p(f"Con la búsqueda aceptada: POC {_n(b.poc * 100)} %, POD {_n(b.pos / b.poc * 100 if b.poc else 0)} %, POS {_n(b.pos * 100)} %. Desglose por unidades en el apartado 8.", 8.4, 11.4)]
+        return [*partes, _p(f"Con la búsqueda aceptada: POC {_pct(b.poc)}, POD {_pct(b.pos / b.poc if b.poc else 0)}, POS {_pct(b.pos)}. Desglose por unidades en el apartado 8.", 8.4, 11.4)]
     p, (poc, _) = con[0], con[0].pocs
     return [*partes, _p(f"Valores orientativos, sin unidades asignadas: barrido completo del recuadro del 50 % de {_cuando(d, p)}, de {_area(p.prioritaria[2])} mn².", 8.4, 11.4, spaceBefore=6, spaceAfter=3),
             _rayada(("COBERTURA", "SUPERFICIE A BARRER", "POC", "POD", "POS"), [[fuerte(_n(c, 2)), _p(f"{_area(c * p.prioritaria[2])} mn²"), _p(_pct(poc)), _p(_pct(pod(c, False))), _p(_pct(poc * pod(c, False)))] for c in COBERTURAS], (0.2, 0.26, 0.18, 0.18, 0.18)),

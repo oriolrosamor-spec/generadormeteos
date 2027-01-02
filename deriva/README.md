@@ -152,6 +152,11 @@ Propios: `error_viento_kt`, `memoria_viento_h`, `error_corriente_kt`, `memoria_c
 #### Por dónde va y con qué se ve
 
 - `derrota.py`: la ruta por mar entre dos puertos, con sus puntos de giro para no cruzar tierra. La travesía se reparte a lo largo de ella.
+- **Ruta** (`derrota.py`): a 4 mn de cabos e islas. Si hay otra por fuera de un canal y es hasta un 10 % más larga, se calculan las dos, mitad y mitad, y se dibujan con su nombre.
+- **Lo que falta por saber** (`contexto.py`): según el caso se pregunta por radiobaliza, personas, último contacto, balsa, AIS, chaleco, móvil o avería, de tres en tres. «No se sabe» vale y queda como duda.
+  Con radiobaliza y sin señal, primero a la deriva con el barco; sin balsa, ese supuesto se quita.
+- **Área no abarcable**: si la POS es menor del 5 % y lo barrido menos de la cuarta parte de la zona prioritaria, se dice antes de la propuesta, con alternativas. Los dos límites son un supuesto.
+- **Zonas SAR** (`limites.py`): España, Francia, Italia, Argelia y Marruecos. El límite entre Francia e Italia es aproximado: falta la fuente oficial.
 - La eslora elige la fila de las tablas del apéndice N (`objetos.se_ve`): con ella hay ancho de barrido, POD y POS para lanchas, veleros, pesqueros y balsas. Entre dos tamaños se usa el menor. Sin eslora se supone una y se dice. Kayak, tabla o flotador no están en las tablas: se usa lo más pequeño que hay (aprox.).
 - Moto de agua, flotador, patín de pedales y kitesurf no están en la tabla de deriva: se usa el objeto más parecido y se avisa.
 
@@ -301,8 +306,10 @@ Pendiente: casos de hasta 10 días con animación cada
 
 Pendiente: los patrones coordinados entre buque y aeronave, y los nocturnos con bengalas.
 
-Pendiente, del apéndice N del IAMSAR II: qué fila de la tabla toca a cada objeto y su tamaño, con el ×4 de quien lleva chaleco a 150 m; el factor de búsqueda
-óptimo (figuras N-5 y N-6) para proponer el tamaño de zona según el esfuerzo.
+Tablas de los manuales: `manuales.py` las declara todas, con dónde se usa cada una o por qué no, y una prueba falla si falta alguna. Se ve en Ajustes de la respuesta, y los valores, con diseño propio, en Herramientas, «Consulta de tablas SAR»: salen del fichero privado, que no está en el repositorio. Pendientes: el patrón
+
+Si el aviso dice dónde se perdió el contacto («al sur de Ibiza», «llegando a San Antonio», «a 10 millas al sur de…»), la búsqueda empieza ahí: lo navegado antes se dibuja con puntos y no se busca. Sin distancia, el contacto es un tramo de 30 mn de la ruta prevista, y se pide confirmar. Viento, corriente y ola se dibujan en todo el Mediterráneo occidental y, con un caso, en toda su ruta: lo que pasa en la zona SAR vecina decide lo que llega a la nuestra. POC, POD y POS nunca se enseñan como 100 %.
+de aeronave a la escucha de una radiobaliza (Manual SAR, 5-5) y la búsqueda por radar (5-6). Del IAMSAR II solo se tiene el apéndice N.
 
 Prioridades acordadas: a) datos disponibles 24 h, los 365 días, hacia delante y hacia atrás; b) su calidad; c) ajustar el modelo a la
 realidad; d) que la pantalla sea rápida; e) informes antes, durante y después de la búsqueda; f) datos externos (AIS) para evaluar lo
@@ -323,7 +330,7 @@ su viento HARMONIE pide usuario. De Copernicus Marine quedan los derivadores.
 
 `error_corriente_kt` (0,4 kt), `memoria_corriente_h` (8 h) y `minimo_deriva_kt` (0,3 kt) salen de comparar con boyas de
 Baleares, hasta +48 h, y `error_viento_kt` (3,5 kt) y `memoria_viento_h` (8 h), con las boyas fijas: ver [validación](validacion/README.md).
-Es un supuesto, no una cifra de un manual, `error_estima` (15 %). Los errores de `navegacion` hay que contrastarlos con el cuadro N-1 del IAMSAR.
+`error_estima` (15 %) es el de una embarcación en el cuadro N-3 del IAMSAR II; en un buque o una aeronave grande es el 5 %. Los de `navegacion` son los de los cuadros N-1 y, si no se sabe cómo navegaba, N-2.
 
 El abatimiento sale de la tabla de OpenDrift. Para «persona» da menos que el ejemplo del Manual SAR
 (0,22 frente a 0,29 nudos con 20 de viento); `abatimientos` permite poner el valor oficial.

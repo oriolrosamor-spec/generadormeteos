@@ -42,6 +42,7 @@ class Encargo:
     hasta: object = None          # cuándo tenía que dejar la zona
     patron: str | None = None     # clave de `patrones.NOMBRES`; sin él, paralelos
     se_ve: dict | None = None     # fila de las tablas del apéndice N, de `objetos.se_ve`; sin ella, persona en el agua o a mano
+    chaleco: bool = False         # se sabe que la persona lleva chaleco: a 150 m o menos se ve mucho más (N-5 y N-6, nota)
 
 
 @dataclass
@@ -122,6 +123,8 @@ def barrido_defecto(unidad, es_persona):
 
 
 PERSONA = "persona"  # su fila en las tablas del apéndice N
+CHALECO, CHALECO_M = 4, 150
+ALTURA_RECOMENDADA = {"una persona en el agua": (60, 150), "una balsa": (300, 900)}      # metros (N-11 y tabla 5-1)
 
 
 def _mn(v):
@@ -144,7 +147,18 @@ def _wu(encargo, es_persona, cielo):
     if tabla is None:
         return ejemplo, "ejemplos del Manual SAR II, sin contar la visibilidad"
     # La tabla de superficie es de buques mercantes, con los ojos mucho más altos que en una salvamar: nunca más que el ejemplo.
+    if u.aerea and encargo.chaleco and u.altura_m <= CHALECO_M:
+        return tabla * CHALECO, tablas.leer()["fuente"] + f", ×{CHALECO} por llevar chaleco"
     return (tabla if u.aerea else min(tabla, ejemplo)), tablas.leer()["fuente"]
+
+
+def _mirar_altura(b, es_persona, se_ve):
+    """Aviso si la aeronave va a una altura que no es la recomendada para lo que busca."""
+    que = "una persona en el agua" if es_persona else "una balsa" if se_ve and se_ve["aerea"] in ("balsa4", "balsa6", "balsa8", "balsa10", "balsa15", "balsa20", "balsa25") else None
+    if b.unidad.aerea and que:
+        bajo, alto = ALTURA_RECOMENDADA[que]
+        if not bajo <= b.unidad.altura_m <= alto:
+            b.avisos.append(f"Altura de búsqueda de {b.unidad.altura_m:.0f} m: para {que} se recomiendan de {bajo} a {alto} m")
 
 
 def _mirar_cielo(b):
@@ -284,6 +298,7 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         fv = (tablas.factor_velocidad(u, PERSONA) or (1.5 if u.busqueda_kt <= 60 else 1.0)) if es_persona and u.aerea else tablas.factor_velocidad(u, e.se_ve["velocidad"]) or 1.0 if e.se_ve and u.aerea and not e.barrido_mn else 1.0
         if b.cielo:
             _mirar_cielo(b)
+        _mirar_altura(b, es_persona, e.se_ve)
         b.ola_m = ola(b.entrada, fin) if ola else None
         fw = factor_meteo(viento_kt, pequeno, b.ola_m)
         if b.ola_m is not None and (peor := factor_meteo(viento_kt, pequeno, b.ola_m + OLA_DUDA_M)) < fw:

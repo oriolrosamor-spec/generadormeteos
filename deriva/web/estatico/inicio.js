@@ -13,7 +13,7 @@ const DEL_MAR = {
   agua: { texto: "Temperatura del mar", fuentes: [], si: false },
   boyas: { texto: "Boyas", fuentes: ["boyas", "boyas_puertos"], si: true } };
 const DEL_CASO = ["viento", "corriente"];  // con un caso calculado mandan los suyos, que son de otra hora
-const encendidas = { ...Object.fromEntries(Object.entries(DEL_MAR).map(([k, c]) => [k, c.si])), marino: true, fondo: "carta", bases: true, sar_es: false, sar_dz: false, ...ajustes.leer(PREFERENCIAS, {}) };
+const encendidas = { ...Object.fromEntries(Object.entries(DEL_MAR).map(([k, c]) => [k, c.si])), marino: true, fondo: "carta", bases: true, sar_es: false, sar_dz: false, sar_fr: false, ...ajustes.leer(PREFERENCIAS, {}) };
 const recordar = () => ajustes.guardar(PREFERENCIAS, encendidas);
 const PALABRA = { buena: "Al día", regular: "Con retraso", mala: "Sin datos" };
 
@@ -51,7 +51,7 @@ async function verCapa(k) {
 }
 /** Menos símbolos cuanto más lejos, y solo los que se ven. */
 function aclarar(puntos) {
-  const z = mapa.getZoom(), paso = z <= 7 ? 0.5 : z === 8 ? 0.375 : z === 9 ? 0.25 : 0.125, marco = mapa.getBounds().pad(0.05), en = v => Math.abs(v / paso - Math.round(v / paso)) < 1e-6;
+  const z = mapa.getZoom(), paso = z <= 6 ? 1 : z === 7 ? 0.5 : z === 8 ? 0.375 : z === 9 ? 0.25 : 0.125, marco = mapa.getBounds().pad(0.05), en = v => Math.abs(v / paso - Math.round(v / paso)) < 1e-6;
   return puntos.filter(([la, lo]) => en(la) && en(lo) && marco.contains([la, lo]));
 }
 const simbolo = (grupo, la, lo, html, texto, lado = 40) => L.marker([la, lo], { icon: L.divIcon({ html, className: "", iconSize: [lado, lado] }), keyboard: false, interactive: !!texto })
@@ -111,11 +111,26 @@ const FRONTERA = [[39, 4 + 40 / 60], [38 + 20 / 60, 3.75], [36.25, -1.5], [35 + 
 const LIMITES_SAR = {
   sar_es: { texto: "Zona SAR de España", nota: "Mediterráneo y golfo de Cádiz, según el Manual SAR", tierra: [[38, -7], [40, -6], [42.43, -1]], rotulo: "SAR ESPAÑA", color: "#b3261e", donde: [[38.62, 3.55], [36.5, -2.6]],
     linea: [[42.437, 3.177], [42, 4 + 40 / 60], ...FRONTERA, [35 + 50 / 60, -7.383], [35.967, -7.383], [37.17, -7.425]] },
-  sar_dz: { texto: "Zona SAR de Argelia", nota: "Según el Manual SAR", tierra: [[33, 8.6], [33, -2.2]], rotulo: "SAR ARGELIA", color: "#1b6e3c", trazos: "7 7", donde: [[37.75, 3.55], [36.35, 0.1]],
-    linea: [[35.1, -2.21], ...[...FRONTERA].reverse(), [39, 8], [36.95, 8.64]] } };
+  sar_dz: { texto: "Zona SAR de Argelia", nota: "Según el Manual SAR", tierra: [[33, 8.6], [33, -2.2]], rotulo: "SAR ARGELIA", color: "#1b6e3c", trazos: "7 7", bandera: "argelia", donde: [[37.75, 3.55], [36.35, 0.1]],
+    linea: [[35.1, -2.21], ...[...FRONTERA].reverse(), [39, 8], [36.95, 8.64]] },
+  // Con España y con Argelia, del Manual SAR. Entre Francia e Italia, aproximada: no está en el manual.
+  sar_fr: { texto: "Zonas SAR de Francia e Italia", nota: "Aproximada entre Francia e Italia", tierra: [[44.6, 7], [44.6, 2], [42.43, 2]], rotulo: "SAR FRANCIA", color: "#33557a", trazos: "2 6", bandera: "francia", donde: [[41.9, 6.3]],
+    linea: [[42.437, 3.177], [42, 4 + 40 / 60], [39, 4 + 40 / 60], [39, 8], [41.2, 8], [41.3, 9], [41.35, 9.75], [43.25, 9.5], [43.79, 7.53]], mas: [["SAR ITALIA (aprox.)", "italia", [42, 10.3]]] } };
+/* Banderas dibujadas: las de texto no se ven en todos los ordenadores. */
+const BANDERAS = {
+  francia: '<path fill="#21468b" d="M0 0h6v12H0z"/><path fill="#fff" d="M6 0h6v12H6z"/><path fill="#c8313e" d="M12 0h6v12h-6z"/>',
+  italia: '<path fill="#1f8a4c" d="M0 0h6v12H0z"/><path fill="#fff" d="M6 0h6v12H6z"/><path fill="#c8313e" d="M12 0h6v12h-6z"/>',
+  argelia: '<path fill="#1b6e3c" d="M0 0h9v12H0z"/><path fill="#fff" d="M9 0h9v12H9z"/><path fill="#c8313e" d="M10.9 3.3a3.3 3.3 0 1 0 0 5.4 2.7 2.7 0 1 1 0-5.4zM9.2 6l1.6-.5v-1.6l1 1.3 1.5-.5L12.4 6l.9 1.3-1.5-.5-1 1.3V6.5z"/>',
+  marruecos: '<path fill="#b9252f" d="M0 0h18v12H0z"/><path fill="none" stroke="#1b6e3c" stroke-width=".8" d="M9 2.8l1.9 5.8L6 5h6L7.1 8.6z"/>' };
+function bandera(k) { const e = nodo("span", null, "bandera"); e.setAttribute("aria-hidden", "true"); e.innerHTML = `<svg viewBox="0 0 18 12">${BANDERAS[k]}</svg>`; return e; }
+function rotuloSar(texto, cual, color, p) {
+  const e = nodo("span", null, "limite"); e.style.color = color; if (BANDERAS[cual]) e.append(bandera(cual)); e.append(texto);
+  return L.marker(p, { icon: L.divIcon({ html: e, className: "", iconSize: [150, 16] }), interactive: false, keyboard: false, zIndexOffset: 1200 });
+}
 for (const [k, z] of Object.entries(LIMITES_SAR)) {
   const capa = L.layerGroup([L.polyline(z.linea, { color: z.color, weight: 1.6, opacity: 0.9, dashArray: z.trazos, interactive: false }),
-    ...z.donde.map(p => { const e = nodo("span", z.rotulo, "limite"); e.style.color = z.color; return L.marker(p, { icon: L.divIcon({ html: e, className: "", iconSize: [110, 16] }), interactive: false, keyboard: false, zIndexOffset: 1200 }); })]);
+    ...z.donde.map(p => rotuloSar(z.rotulo, z.bandera, z.color, p)), ...(z.mas ?? []).map(([t, b, p]) => rotuloSar(t, b, z.color, p))]);
+  z.capa = capa;
   z.poner = si => { encendidas[k] = z.control.checked = si; recordar(); ponerCapa(capa, k); };
   z.control = casilla("#capas-carta", z.texto, encendidas[k], z.poner, z.nota).control;
   ponerCapa(capa, k);
@@ -149,13 +164,13 @@ function juntarBases() {
   capaBases.clearLayers();
   const juntas = [];
   for (const u of flota.filter(u => u.operativa && sitios[u.posicion])) {
-    const p = sitios[u.posicion], q = mapa.project([p.lat, p.lon]), otra = juntas.find(j => Math.abs(j.q.x - q.x) < 25 * (j.us.length + 1) && Math.abs(j.q.y - q.y) < 28);
+    const p = sitios[u.posicion], q = mapa.project([p.lat, p.lon]), otra = juntas.find(j => Math.abs(j.q.x - q.x) < 15 * (j.us.length + 1) && Math.abs(j.q.y - q.y) < 17);
     otra ? otra.us.push(u) : juntas.push({ p, q, us: [u] });
   }
   for (const { p, us } of juntas) {
     const e = nodo("div", null, "ficha-boya"); e.append(...us.map(u => nodo("p", u.nombre)));
-    const caja = nodo("div", null, "base"), ancho = 50 * us.length; caja.append(...us.map(u => iconoUnidad(u)));
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ html: caja, className: "", iconSize: [ancho, 28] }), alt: us.map(u => u.nombre).join(", "), zIndexOffset: 1000, bubblingMouseEvents: false })
+    const caja = nodo("div", null, "base"), ancho = 30 * us.length; caja.append(...us.map(u => iconoUnidad(u)));
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ html: caja, className: "", iconSize: [ancho, 18] }), alt: us.map(u => u.nombre).join(", "), zIndexOffset: 1000, bubblingMouseEvents: false })
       .bindTooltip(e).bindPopup(e.cloneNode(true)).addTo(capaBases);
   }
 }

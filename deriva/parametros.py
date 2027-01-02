@@ -66,6 +66,9 @@ def _del_caso(caso, texto, ahora):
     r["memoria_corriente_h"] = DE_SERIE.memoria_corriente_h, "Ajustada con las mismas boyas"
     r["error_viento_kt"] = DE_SERIE.error_viento_kt, "Ajustado con las boyas fijas"
     r["memoria_viento_h"] = DE_SERIE.memoria_viento_h, "Ajustada con las boyas fijas"
+    if a.estima_mn:
+        buque = bool(caso.objetos) and all(o == "buque a la deriva" for o in caso.objetos)
+        r["error_estima"] = (0.05, "El de un buque en el IAMSAR II (N-3)") if buque else (0.15, "El de una embarcación en el IAMSAR II (N-3)")
     r["formula_error"] = "manual", "La del Manual SAR"
     r["num_busqueda"] = 1, "Sube con cada búsqueda sin éxito"
     r["error_deriva"] = DE_SERIE.error_deriva, "1/8 de la deriva, el valor del Manual SAR"
@@ -77,7 +80,7 @@ def _del_caso(caso, texto, ahora):
 NOMBRE = {"horizontes_h": "Horizontes", "metodos": "Método", "particulas": "Partículas", "paso_min": "Paso de tiempo", "costa_deslizante": "Al llegar a la costa",
           "error_posicion_mn": "Error de la posición", "error_corriente_kt": "Error de la corriente", "memoria_corriente_h": "Memoria del error de la corriente",
           "error_viento_kt": "Error del viento", "memoria_viento_h": "Memoria del error del viento", "formula_error": "Fórmula del error",
-          "num_busqueda": "Búsqueda número", "error_deriva": "Error de deriva", "minimo_deriva_kt": "Mínimo del error de deriva", "error_medio_mn": "Error de la unidad de búsqueda"}
+          "num_busqueda": "Búsqueda número", "error_deriva": "Error de deriva", "error_estima": "Error de la estima", "minimo_deriva_kt": "Mínimo del error de deriva", "error_medio_mn": "Error de la unidad de búsqueda"}
 UNIDAD = {"paso_min": " min", "error_posicion_mn": " mn", "error_corriente_kt": " kt", "memoria_corriente_h": " h", "error_viento_kt": " kt", "memoria_viento_h": " h",
           "minimo_deriva_kt": " kt por hora", "error_medio_mn": " mn"}
 PRINCIPALES = ("horizontes_h", "metodos", "particulas", "error_posicion_mn", "error_corriente_kt", "error_viento_kt")
@@ -92,7 +95,7 @@ def _texto(clave, v, signo="+"):
         return "Resbala y sigue" if v else "Se queda varado"
     if clave == "formula_error":
         return "Manual SAR" if v == "manual" else "SARMAP (suma)"
-    if clave == "error_deriva":
+    if clave in ("error_deriva", "error_estima"):
         return f"{_es(v * 100)} %"
     return _es(v) + UNIDAD.get(clave, "")
 

@@ -38,7 +38,8 @@
 <section id="panel-capas" class="panel" aria-label="Capas">
   <button type="button" id="volver-caso" class="principal" hidden>Volver al caso</button>
   <details class="pliegue" id="pliegue-dibujos"><summary>Herramientas<small id="dibujos-cuantos"></small></summary>
-  <div id="capas-dibujos"></div></details>
+  <div id="capas-dibujos"></div>
+  <button type="button" id="consultar" class="discreto">Consulta de tablas SAR</button></details>
   <details class="pliegue" id="pliegue-mias"><summary>Mis capas</summary>
   <div id="capas-mias"></div>
   <button type="button" id="importar" data-menu="importar">Importar SHP, KML, KMZ o GPX</button></details>
@@ -165,7 +166,7 @@
       <label>Sentido<select name="a_hacia_atras" data-tipo="si"><option value="">Hacia delante</option><option value="1">Hacia atrás (¿de dónde vino?)</option></select></label>
       <label>Última hora posible (UTC)<input name="hora_hasta" type="datetime-local"></label>
       <label>Posición final de la derrota<input name="posicion_hasta" placeholder="solo si iba en ruta" spellcheck="false"></label>
-      <label>Navegación<select name="a_navegacion" data-tipo="t"><option value="">GPS</option><option value="radar">Radar</option><option value="visual">Visual</option><option value="astronomica">Astronómica</option></select></label>
+      <label>Navegación<select name="a_navegacion" data-tipo="t"><option value="">GPS</option><option value="radar">Radar</option><option value="visual">Visual</option><option value="astronomica">Astronómica</option><option value="desconocida">No se sabe: embarcación</option><option value="desconocida_buque">No se sabe: buque</option></select></label>
       <label>Distancia a la estima, en mn<input name="a_estima_mn" data-tipo="n" inputmode="decimal" placeholder="0"></label>
       <label>Error de la estima, en %<input name="a_error_estima" data-tipo="pct" inputmode="decimal" placeholder="15"></label>
     </div>
@@ -256,6 +257,7 @@
       <label>Tripulación<select id="plan-fatiga"><option value="1">Descansada</option><option value="0.9">Fatigada</option></select></label></div>
       <label>Visibilidad, en mn<input id="plan-visibilidad" inputmode="decimal" placeholder="automática"></label>
       <label>Altura de ola, en m<input id="plan-ola" inputmode="decimal" placeholder="automática"></label>
+      <details id="tablas"><summary>Tablas del IAMSAR y del Manual SAR</summary><div id="tablas-cuerpo"></div></details>
       </div>
     </div>
     <div id="arranque">
@@ -349,6 +351,10 @@
   <footer id="centro-pie"></footer>
 </section>
 <button type="button" id="centro-volver" hidden></button>
+<section id="consulta" role="dialog" aria-labelledby="consulta-titulo" hidden>
+  <header><h2 id="consulta-titulo">Tablas SAR</h2><button type="button" id="consulta-cerrar" aria-label="Cerrar">×</button></header>
+  <div id="consulta-cuerpo"></div>
+</section>
 <dialog id="cerrado"><h2>GARBÍ cerrado</h2><p>Ajustes guardados. Ya se puede cerrar esta pestaña.</p></dialog>
 <script src="ajustes.js"></script>
 <script src="leaflet/leaflet.js"></script>
@@ -364,6 +370,7 @@
 <script src="travesia.js"></script>
 <script src="centro.js"></script>
 <script src="hipotesis.js"></script>
+<script src="consulta.js"></script>
 <script src="accion.js"></script>
 <script src="ais.js"></script>
 <script src="reporte.js"></script>

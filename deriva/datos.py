@@ -672,13 +672,17 @@ def completar(caso):
     return preparar(caso)[:2]
 
 
+def puntos_ruta(caso):
+    """[lat, lon] de salidas, destinos y cambios de rumbo de la travesía."""
+    r = caso.travesia
+    return np.array([*r.origen, *(p for d in r.destino for p in d), *(p for fila in (*r.giros, *r.otras) for g in fila for p in g or ())])
+
+
 def _de_mas(caso):
     """Grados de más alrededor del centro para que el recuadro tape toda la travesía: fuera de él se usaría el valor del borde."""
     if not caso.travesia:
         return 0
-    r = caso.travesia
-    puntos = np.array([*r.origen, *(p for d in r.destino for p in d), *(p for fila in r.giros for g in fila for p in g)])
-    return max(int(np.ceil(np.abs(puntos - np.array(caso.centro)).max() - 2.5)), 0)
+    return max(int(np.ceil(np.abs(puntos_ruta(caso) - np.array(caso.centro)).max() - 2.5)), 0)
 
 
 def bajar(caso):

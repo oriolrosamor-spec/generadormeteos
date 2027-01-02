@@ -4,7 +4,7 @@ Copernicus en el resto del Mediterráneo y MFWAM en lo demás.
 El Manual SAR II (tabla 4-4) corrige el barrido por viento u ola, lo peor de los dos.
 """
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -167,9 +167,9 @@ def _medsea(t0, t1, lat, lon):
     return datos.Campo(MEDSEA, min(dia, datetime(t1.year, t1.month, t1.day)), tiempos, lats[i], lons[j], _sin_tierra(z), np.zeros(z.shape))
 
 
-def _mfwam(t0, t1, lat, lon):
+def _mfwam(t0, t1, lat, lon, mas=0):
     with ThreadPoolExecutor(8) as hilos:
-        c = datos.descargar(MFWAM, ("wave_height",) * 2, t0, t1, lat, lon, hilos)
+        c = datos.descargar(replace(MFWAM, margen=MFWAM.margen + mas), ("wave_height",) * 2, t0, t1, lat, lon, hilos)
     if not c or not c.dentro(lat, lon) or not (c.cubre(t0) and c.cubre(t1)):
         return None
     return datos.Campo(c.nombre, c.pasada, c.tiempos, c.lats, c.lons, c.u * KT, c.v * 0)  # `descargar` lo pasa todo a nudos

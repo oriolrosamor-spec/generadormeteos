@@ -10,6 +10,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from . import contexto
 from . import hipotesis as H
 from .geo import a_geo, componentes, texto_posicion
 from .unidades import distancia
@@ -334,6 +335,89 @@ def _pais(nombre, punto):
 H_ARGELIA = 37.2
 
 
+LARGO_DIAS = 7
+
+
+def _amplitud(campos, ahora):
+    """Aviso si desde que pudo empezar a derivar ha pasado tanto que la zona va a ser enorme. El cálculo se puede hacer igual."""
+    t = (campos.get("travesia", {}).get("salida") or [campos.get("hora")])[0]
+    if not t or campos.get("hacia_atras"):
+        return None
+    dias = (ahora.replace(tzinfo=None) - datetime.fromisoformat(t)).total_seconds() / 86400
+    return None if dias < LARGO_DIAS else (f"{dias:.0f} días transcurridos: la zona será previsiblemente muy superior a la que pueden cubrir los medios. El cálculo queda como referencia; "
+                                         "antes de asignar medios de búsqueda conviene acotarlo con un último contacto, un avistamiento o el AIS")
+
+
+_PIERDE = re.compile(r"ultim\w+ (?:contacto|noticia|comunicacion|posicion|vez|llamada)|desapar\w+|perdi\w+|visto|vieron|avista\w+")
+_LUGAR = re.compile(rf"(?:(?P<mn>\d+(?:[.,]\d+)?) (?:mn|millas?)(?: nauticas)?,? )?(?:justo )?(?:(?:al?|hacia el|por el) (?P<r>{H._R}) del?|(?P<j>llegando a|entrando en|a la altura de|cerca del?|frente a|por el traves de|pasad[oa]) (?:la |el )?(?:isla de )?)\s*(?P<s>[^.,;]+)")
+CENTRO = {"Ibiza": (38.98, 1.43), "Mallorca": (39.62, 2.99), "Menorca": (39.96, 4.08), "Formentera": (38.70, 1.45)}
+MARGEN_MN = 15          # a cada lado, si solo se dice «al sur de Ibiza»
+
+
+def _contacto(plano, ruta, patera):
+    """{que, puntos, hecho, millas, supuesto}: dónde de la ruta se perdió el contacto, si se dice; None si no."""
+    from . import derrota
+    a, b = ruta["origen"][2], ruta["destino"][2]
+    if not a or not b:
+        from .travesia import Travesia
+        from .toponimia import region
+        def medio(x):
+            r = region(x[1])
+            return Travesia.medio([(p["lat"], p["lon"]) for p in r["costa"]]) if r and r["costa"] else None
+        a, b = a or medio(ruta["origen"]), b or medio(ruta["destino"])
+    if not a or not b:
+        return None
+    for m in _LUGAR.finditer(plano):
+        frase = re.split(r"[.;]", plano[:m.start()])[-1]
+        if not _PIERDE.search(frase):
+            continue
+        sitio = re.split(r"\b(?:ayer|hoy|anoche|a las|sobre las|sin|con|el \d|hace|de madrugada|por la|y)\b", m["s"])[0].strip()
+        try:
+            nombre, p = (isla, CENTRO[isla]) if (isla := H._isla(sitio)) in CENTRO else _sitio(sitio, patera)[1:]
+        except ValueError:
+            continue
+        if not p:
+            continue
+        camino = (tuple(a), *derrota.giros(tuple(a), tuple(b)), tuple(b))
+        pasos = np.concatenate([np.linspace(u, v, max(int(derrota.millas(u, v)), 2), endpoint=False) for u, v in zip(camino, camino[1:])] + [[camino[-1]]])
+        hecho = np.r_[0, np.cumsum(np.hypot(np.diff(pasos[:, 0]), np.diff(pasos[:, 1]) * np.cos(np.radians(pasos[1:, 0]))) * 60)]
+        x, y = (pasos[:, 1] - p[1]) * np.cos(np.radians(p[0])) * 60, (pasos[:, 0] - p[0]) * 60
+        lejos, hacia = np.hypot(x, y), H.RUMBOS.get(m["r"])
+        que = plano[m.start():m.start("s")].strip() + " " + nombre
+        if m["mn"] and hacia is not None:
+            punto, otra = _a_millas(p, hacia, float(m["mn"].replace(",", ".")))
+            if otra:
+                que += ", contadas desde la isla que queda en medio"
+            k = int(np.hypot(pasos[:, 0] - punto[0], (pasos[:, 1] - punto[1]) * .77).argmin())
+            return {"que": que, "puntos": [punto], "hecho": float(hecho[k]), "supuesto": False, "camino": camino, "k": k, "pasos": pasos}
+        sirve = np.ones(len(x), bool) if hacia is None else np.abs((np.degrees(np.arctan2(x, y)) - hacia + 180) % 360 - 180) <= 45
+        if not sirve.any() or lejos[sirve].min() > 80:
+            continue
+        k = len(pasos) - 1 if m["j"] and m["j"].startswith(("llegando", "entrando")) and lejos[-1] < 15 else int(np.where(sirve, lejos, np.inf).argmin())
+        i, j = (int(np.abs(hecho - np.clip(hecho[k] + d, 0, hecho[-1] - 2)).argmin()) for d in (-MARGEN_MN, MARGEN_MN))
+        return {"que": que, "puntos": [tuple(map(float, pasos[i])), tuple(map(float, pasos[j]))], "hecho": float(hecho[k]), "supuesto": True, "camino": camino, "k": i, "pasos": pasos}
+    return None
+
+
+def _antes(q, c):
+    """Si ese vértice de la ruta ya se había pasado al perder el contacto."""
+    k = int(np.hypot(c["pasos"][:, 0] - q[0], c["pasos"][:, 1] - q[1]).argmin())
+    return k < c["k"]
+
+
+def _a_millas(p, hacia, mn):
+    """(punto, si hay otra isla en medio): a `mn` de la costa por ese rumbo, saliendo de un punto que puede estar tierra adentro; si ahí hay otra isla, a `mn` de ella."""
+    from .derrota import _tierra
+    d = np.arange(0, 45, .25)
+    la, lo = a_geo(*componentes(hacia, d), *p)
+    tierra = _tierra(la, lo)
+    sale = 0 if not tierra[0] else d[int((~tierra).argmax())]
+    otra = bool(tierra[(d > sale + .5) & (d <= sale + mn)].any())
+    if otra:
+        sale = d[np.flatnonzero(tierra)[-1]]
+    return tuple(float(v) for v in a_geo(*componentes(hacia, sale + mn), *p)), otra
+
+
 def _fase(plano, campos, objetos, ruta, baliza):
     """{fase, porque, primero: [texto]}: la fase de emergencia que sugiere lo contado y lo primero que mirar. La declara el SMC, no esto. Manual SAR II, 3.2 y 3.3."""
     persona, barco = any(o.startswith("persona") for o in objetos), bool(set(objetos) & CASCOS)
@@ -393,6 +477,7 @@ def _supuestos(base, plano, objetos):
 def interpretar(dichos, ahora=None):
     """{mensaje, preguntas, hipotesis: [{titulo, porque, dudas, campos, entendido}]}. `dichos`: lo contado y cada contestación, por orden. Horas de los campos, en UTC."""
     dichos = [unicodedata.normalize("NFC", d) for d in ([dichos] if isinstance(dichos, str) else dichos) if d.strip()]
+    dichos, sabe = contexto.aparta(dichos)
     ahora = (ahora or datetime.now(timezone.utc)).replace(second=0, microsecond=0)
     entero = ". ".join(d.strip().rstrip(".") for d in dichos)
     plano = H.normalizar(H.llano(entero))
@@ -500,6 +585,25 @@ def interpretar(dichos, ahora=None):
                 dudas.append(f"Velocidad supuesta, de {' a '.join(travesia['nudos'])} nudos, la de {q}: ponla si se sabe")
             else:
                 dudas.append("Sin velocidad: se suponen de 4 a 8 nudos" + ("" if patera else ". Ponla si se sabe"))
+        # Dónde se perdió el contacto: lo navegado hasta allí ya no se busca. La travesía sigue desde ese punto.
+        contacto_en = _contacto(plano, ruta, patera) if travesia["origen"] and travesia["destino"] else None
+        if contacto_en:
+            c, v = contacto_en, [float(x.replace(",", ".")) for x in travesia["nudos"]] or [4, 8]
+            hora = [travesia["visto"]] if travesia.get("visto") else []
+            if not hora and salida:         # sin hora del contacto: la que sale de la salida y la velocidad
+                t0, t1 = datetime.fromisoformat(salida[0]), datetime.fromisoformat(salida[-1])
+                topes = [min(t, ahora.replace(tzinfo=None) - timedelta(minutes=30)) for t in (t0 + timedelta(hours=c["hecho"] / max(v)), t1 + timedelta(hours=c["hecho"] / min(v)))]
+                hora = sorted({_iso(t) for t in topes})
+                dudas.append("Hora del último contacto: sale de la velocidad supuesta. Confirmarla acota mucho la zona")
+            if hora:
+                travesia |= {"origen": [texto_posicion(*p) for p in c["puntos"]], "salida": hora,
+                             "previa": [[round(float(x), 4) for x in p] for p in (*(q for q in c["camino"] if _antes(q, c)), c["puntos"][0])]}
+                travesia.pop("visto", None)
+                preguntas = [q for q in preguntas if not q.startswith("Salida: ¿a qué hora salió")]
+                if c["supuesto"]:
+                    dudas.append(f"Posición del último contacto, {c['que']}: tramo de {2 * MARGEN_MN} mn de la ruta prevista. Confirmar distancia y demora")
+            else:
+                preguntas = [q for q in preguntas if not q.startswith("Salida: ¿a qué hora salió")] + ["Último contacto: ¿a qué hora fue?"]
         de_buque = bool(GRANDES.search(plano)) and any(o.startswith("persona") for o in objetos)
         if de_buque:
             travesia |= {"gobierno": "gps", "desvio": "5"}
@@ -510,7 +614,9 @@ def interpretar(dichos, ahora=None):
         if travesia["origen"] and travesia["destino"]:
             a, b = ruta["origen"], ruta["destino"]
             lista = [("Travesía", f"{a[1]} a {b[1]}", "puede haberse parado en cualquier punto de la ruta")]
-            if salida:
+            if contacto_en and travesia.get("previa"):
+                lista.append(("Último contacto", f"{contacto_en['que']}, {_dicha(*travesia['salida'])}", "la búsqueda empieza ahí; lo anterior queda descartado"))
+            elif salida:
                 lista.append(("Salida", _dicha(*salida), "cualquiera entre las dos" if len(salida) > 1 else ""))
             for k, que in (("visto", "Visto por última vez"), ("falta", "Echado en falta")):
                 if travesia.get(k):
@@ -541,7 +647,10 @@ def interpretar(dichos, ahora=None):
             preguntas.append(faltas[que])
     dudas += [v for k, v in faltas.items() if k not in ("LKP", "Hora", "Objeto")]
 
-    casos = _supuestos(campos, plano, objetos) if objetos and not baliza else [("Lo que cuentas", "Con los datos del texto, sin suponer nada más", objetos, [])]
+    sabe = contexto.dichas(plano, sabe)
+    unico = " una persona" if sabe.get("personas") == "1" else ""
+    casos = contexto.aplicar(_supuestos(campos, plano + unico, objetos), sabe) if objetos and not baliza else [("Lo que cuentas", "Con los datos del texto, sin suponer nada más", objetos, [])]
+    dudas += contexto.dudas(sabe)
     salida = []
     for t, por, o, mas in casos:
         suyos = [("Objeto", " y ".join(x.capitalize() for x in o), "se calculan los dos supuestos" if len(o) == 2 else "") if x[0] == "Objeto" and len(casos) > 1 else x for x in lista]
@@ -549,4 +658,5 @@ def interpretar(dichos, ahora=None):
                        "dudas": [*mas, *dudas], "campos": {**campos, **({"objetos": o} if o else {})}, "entendido": suyos})
     mensaje = ("Falta esto para poder calcular." if preguntas else "Está todo: repásalo y calcula." if len(salida) == 1 else
                "Caben varios supuestos. Está puesto el primero; cada uno se calcula aparte.")
-    return {"mensaje": mensaje, "fase": _fase(plano, campos, objetos, ruta, baliza) if objetos else None, "preguntas": preguntas[:3], "hipotesis": salida if lista else []}
+    return {"mensaje": mensaje, "contexto": contexto.preguntas(campos, objetos, sabe) if objetos and not baliza else [], "amplitud": _amplitud(campos, ahora),
+            "fase": _fase(plano + unico, campos, objetos, ruta, baliza) if objetos else None, "preguntas": preguntas[:3], "hipotesis": salida if lista else []}

@@ -1,0 +1,122 @@
+"""Lo que falta por saber del caso y cambia la búsqueda: qué preguntar, según el tipo de caso, y qué se hace con cada respuesta.
+
+Se pregunta de tres en tres y por orden de lo que más mueve la zona. «No se sabe» vale: no se vuelve a preguntar y queda como duda.
+Una respuesta es una frase corta, «Radiobaliza: no llevaba»: así la charla entera se puede volver a leer desde el principio.
+"""
+import re
+
+from .hipotesis import llano, normalizar
+
+NOSE = "no se sabe"
+NO_SABE = re.compile(r"^(?:ni idea|no (?:lo )?(?:se\b|sabe\w*|consta)|(?:de momento )?sin datos|se desconoce|desconocid[oa]|ns/?nc|ns)")
+
+# clave: (cómo empieza la respuesta, pregunta, botones, por qué importa)
+PREGUNTAS = {
+    "baliza": ("Radiobaliza", "¿Llevaba radiobaliza y se ha recibido alguna señal?", ("sí, sin señal recibida", "no llevaba"), "Si llevaba y no hay señal, es más probable que siga a flote"),
+    "personas": ("Personas a bordo", "¿Cuántas personas iban a bordo?", ("1", "2", "3 o más"), "Con una sola cabe que cayera al agua y el barco siga sin nadie"),
+    "balsa": ("Balsa", "¿Llevaba balsa salvavidas?", ("sí", "no"), "Una balsa deriva mucho más que una persona y distinto que el casco"),
+    "ais": ("AIS", "¿Llevaba AIS? ¿Cuál es su último punto?", ("no llevaba",), "El último punto AIS acorta la ruta y la zona"),
+    "contacto": ("Último contacto", "¿Cuándo fue el último contacto: móvil, VHF o alguien que los viera?", ("ninguno",), "Lo navegado antes de esa hora queda descartado"),
+    "chaleco": ("Chaleco", "¿Llevaba chaleco o traje de neopreno?", ("sí, chaleco", "sí, neopreno", "no"), "Cambia la deriva, lo que se ve y el tiempo de supervivencia"),
+    "movil": ("Móvil", "¿Llevaba móvil? ¿Hay última antena o posición?", ("no llevaba",), "Una última posición reduce la zona más que ninguna otra cosa"),
+    "motor": ("Propulsión", "¿Se sabe si tenía avería o se quedaba sin combustible?", ("avería", "sin combustible", "ninguna conocida"), "Con avería la deriva empieza antes de llegar"),
+}
+_RESPUESTA = re.compile(r"\s*(" + "|".join(llano(v[0]) for v in PREGUNTAS.values()) + r"): *(.+)")
+DE = {llano(v[0]): k for k, v in PREGUNTAS.items()}
+
+_BALIZA = r"(?:radiobaliza|baliza|epirb|plb)"
+_NEGADA = re.compile(r"(?:(?:sin|no (?:llev\w+|tiene|tenia|hay|habia|disp\w+(?: de)?)) (?:(?:ninguna?|la|una|ni) )?(?:senal(?:es)? (?:de (?:la )?)?)?" + _BALIZA + r"|" + _BALIZA + r"[^.;]{0,30}?\b(?:no llev\w+|no tenia))")
+_MUDA = re.compile(_BALIZA + r"[^.;]{0,60}?\b(?:no (?:se )?(?:ha |han |fue )?(?:\w+ )?(?:activ\w+|emit\w+|detect\w+|recib\w+|salt\w+|transmit\w+|sonado|dado)|sin (?:senal|activar|alerta|detectar|emitir)|no hay (?:senal|alerta))"
+                   r"|(?:sin|no (?:hay|se (?:ha )?recib\w+|se (?:ha )?detect\w+)) (?:ninguna |la )?(?:senal(?:es)?|alertas?|aviso) de (?:la |su |ninguna )?" + _BALIZA)
+
+
+def aparta(dichos):
+    """(dichos sin lo del contexto, {clave: respuesta}). Lo dicho de la radiobaliza que no es una alerta se quita: si no, parecería que la hay."""
+    limpios, sabe = [], {}
+    for d in dichos:
+        if m := _RESPUESTA.fullmatch(llano(d)):
+            k, r = DE[m[1]], normalizar(m[2]).strip(" .")
+            sabe[k] = NOSE if NO_SABE.match(r) else r
+            # Estas las sabe leer ya el intérprete: se le pasan como si se hubieran contado.
+            if sabe[k] != NOSE and (k == "chaleco" and not r.startswith("no") or k in ("ais", "contacto", "movil", "motor") and not re.match(r"ningun|no\b", r)):
+                limpios.append({"chaleco": "con " + r.removeprefix("si, ").removeprefix("si "), "contacto": "último contacto " + d.split(":", 1)[1].strip()}.get(k, d.split(":", 1)[1].strip()))
+            continue
+        trozos = re.split(r"(?<=[.;\n])", d)
+        for i, t in enumerate(trozos):
+            p = normalizar(llano(t))
+            for patron, valor in ((_MUDA, "si, sin senal recibida"), (_NEGADA, "no llevaba")):
+                if m := patron.search(p):
+                    sabe["baliza"] = valor
+                    partes = re.split(r"(,| y | pero )", t)
+                    trozos[i] = "".join(x for x in _sin_baliza(partes))
+                    break
+        limpios.append("".join(trozos))
+    return [x for x in limpios if x.strip(" .,;")] or dichos[:1], sabe
+
+
+def _sin_baliza(partes):
+    """Quita el trozo que nombra la baliza y el que sigue, si solo dice que calla."""
+    salida, quitado = [], False
+    for x in partes:
+        p = normalizar(llano(x))
+        if re.search(_BALIZA, p) or quitado and re.search(r"activ|emit|detect|recib|senal|salt", p) and not re.search(r"\d", p):
+            quitado = True
+            continue
+        salida.append(x)
+    return salida
+
+
+def dichas(plano, sabe):
+    """Lo que ya dice el texto, para no preguntarlo."""
+    d = dict(sabe)
+    if m := re.search(r"\b(\d{1,3}) (?:persona|tripulante|ocupante|pasajero)", plano):
+        d.setdefault("personas", m[1])
+    elif re.search(r"solitari|\bsol[oa]\b|\b(?:una|un|unic[oa]) (?:persona|tripulante|ocupante)", plano):
+        d.setdefault("personas", "1")
+    elif re.search(r"\b(?:dos|tres|cuatro|cinco|seis|matrimonio|pareja|familia)\b", plano):
+        d.setdefault("personas", "2 o mas")
+    for k, r in (("balsa", r"\bbalsa"), ("ais", r"\bais\b"), ("contacto", r"ultim[oa] (?:contacto|comunicacion|noticia|vez|llamada|mensaje)|\bllamo\b|visto por"), ("chaleco", r"chaleco|neopreno|traje de superv"),
+                 ("movil", r"\bmovil|telefono|antena"), ("motor", r"averia|sin motor|combustible|gasolina")):
+        if re.search(r, plano):
+            d.setdefault(k, "no" if k == "balsa" and re.search(r"(?:sin|no (?:llev\w+|tenia|tiene)) balsa", plano) else "dicho")
+    return d
+
+
+def orden(campos, objetos):
+    """Qué conviene saber en este tipo de caso, de lo que más a lo que menos."""
+    from .interpretar import LIGEROS
+    persona, patera = any(o.startswith("persona") for o in objetos), "patera" in objetos
+    if campos.get("hacia_atras") or "persona fallecida" in objetos:
+        return ()
+    if "travesia" in campos:
+        return ("contacto", "chaleco") if persona else ("contacto", "personas", "motor") if patera else ("baliza", "personas", "contacto", "balsa", "ais", "motor")
+    if persona and len(objetos) == 1:
+        return ("chaleco",)
+    if set(objetos) & LIGEROS:
+        return ("chaleco", "movil")
+    return () if persona or "balsa" in " ".join(objetos) else ("personas", "motor")
+
+
+def preguntas(campos, objetos, sabe, tope=3):
+    """[{clave, texto, opciones, porque}] de lo que aún no se ha dicho ni contestado."""
+    return [{"clave": k, "de": PREGUNTAS[k][0], "texto": PREGUNTAS[k][1], "opciones": [*PREGUNTAS[k][2], NOSE], "porque": PREGUNTAS[k][3]} for k in orden(campos, objetos) if k not in sabe][:tope]
+
+
+def dudas(sabe):
+    return [f"{PREGUNTAS[k][0]}: no se sabe" for k, v in sabe.items() if v == NOSE]
+
+
+def aplicar(casos, sabe):
+    """Con lo contestado, los supuestos cambian de orden o se caen. `casos`: [(título, porqué, objetos, dudas)]."""
+    baliza, balsa, gente = (sabe.get(k, "") for k in ("baliza", "balsa", "personas"))
+    if balsa.startswith("no") and balsa != NOSE and len(casos) > 1:
+        casos = [c for c in casos if not c[0].startswith("En ba") and c[0] != "En la balsa"] or casos
+    if baliza.startswith("si"):
+        def con(c):
+            if c[0] == "A bordo":
+                return (c[0], c[1] + ". Llevaba radiobaliza y no consta señal: apunta a que sigue a flote", c[2], [*c[3], "La falta de señal no lo demuestra: radiobaliza sin registrar, averiada, atrapada o sin cielo a la vista"])
+            return (c[0], c[1] + ". Menos probable: un hundimiento suele activar la radiobaliza", c[2], c[3]) if c[0].startswith("En balsa") else c
+        casos = sorted(map(con, casos), key=lambda c: (c[0] != "A bordo", c[0].startswith("En balsa")))
+    elif baliza.startswith("no") and baliza != NOSE:
+        casos = [(c[0], c[1] + ". Sin radiobaliza, el silencio no aclara si se hundió", *c[2:]) if c[0] == "A bordo" else c for c in casos]
+    return casos

@@ -107,7 +107,7 @@ def sitio(texto: str):
 @app.get("/api/derrota")
 def por_mar(de: str, a: str):
     """Los puntos de giro para ir por mar de un sitio a otro."""
-    return derrota.giros(leer_posicion(de), leer_posicion(a))
+    return [{"nombre": n, "giros": g} for n, g in derrota.rutas(leer_posicion(de), leer_posicion(a))]
 
 
 @app.get("/api/nomenclator")

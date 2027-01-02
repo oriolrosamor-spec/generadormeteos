@@ -278,6 +278,11 @@ def _dia(plano, ahora):
     elif m := re.search(rf"\b(?:el|del|este|pasado) ({'|'.join(SEMANA)})\b", plano):
         return hoy - timedelta(days=(hoy.weekday() - SEMANA.index(m[1])) % 7), True
     else:
+        if (m := re.search(r"\bhace (?:unas? |unos )?(\w+) (semana|mes)(?:es|s)?\b", plano) or re.search(r"\bhace ()(semana|mes)(?:es|s)\b", plano)) and (n := 1 if m[1] in ("un", "una") else _cantidad(m[1]) if m[1] else None):
+            return hoy - timedelta(days=int(n * (7 if m[2] == "semana" else 30))), True
+        # «hace 3 días a las 9», «hace tres días por la mañana»: el día, no 72 horas justas.
+        if (m := re.search(r"\bhace (?:unos )?(\w+) dias?\b(?= (?:a|sobre|hacia|por|de) las? )", plano)) and (n := 1 if m[1] == "un" else _cantidad(m[1]) if re.fullmatch(r"[\d.,]+", m[1]) or m[1] in CIFRAS else None):
+            return hoy - timedelta(days=int(n)), True
         for palabra, n in (("anteayer", 2), ("antes de ayer", 2), ("ayer", 1), ("anoche", 1)):
             if re.search(rf"\b{palabra}\b", plano):
                 return hoy - timedelta(days=n), True
@@ -320,6 +325,8 @@ def _hora(plano, ahora):
             return campos(t1, t2) if t2 <= ahora + timedelta(minutes=10) else futura
     vistas = []
     for m in HACE.finditer(plano):
+        if m[2][0] == "d" and re.match(r" (?:a|sobre|hacia) las? \d", plano[m.end():]):      # lleva su hora: ya es la del día
+            continue
         n = _cantidad(m[1]) if m[1] else 1 if m[2] == "hora" else None
         if n is not None:
             n += 0.5 if m[3] else 0
@@ -361,7 +368,7 @@ BARCOS = (("moto de agua", r"motos? (?:de agua|nautica|acuatica)|jet ?ski"), ("p
 def eslora(plano):
     """Metros de eslora que se dicen; None si no."""
     m = re.search(rf"{NUM}\s*(?:m|mts?|metros)?\.?\s*(?:de )?eslora\b", plano) or re.search(rf"\beslora\s*(?:de|:|son|total)?\s*{NUM}", plano) \
-        or re.search(rf"(?:{'|'.join(r for _, r in BARCOS)})(?: [a-z]+){{0,3}},? (?:de )?{NUM} ?(?:m|mts|metros)\b(?! (?:al?|del?) )", plano)
+        or re.search(rf"(?:{'|'.join(r for _, r in BARCOS)})(?: [a-z]+){{0,3}},? (?:de )?{NUM} ?(?:m|mts|metros)\b(?! (?:al?|del?) (?!estrecho))", plano)
     v = float(next(g for g in m.groups() if g).replace(",", ".")) if m else 0
     return v if 2 <= v <= 400 else None
 

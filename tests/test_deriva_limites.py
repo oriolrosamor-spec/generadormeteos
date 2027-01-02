@@ -35,7 +35,12 @@ class Limites(unittest.TestCase):
         for n, p in argelia.items():
             self.assertFalse(limites.dentro(*p), n)
             self.assertTrue(limites.argelia(*p), n)
-        self.assertTrue(limites.otra(41.0, 6.5))
+        for cual, p in {"francia": (41.0, 6.5), "italia": (40.0, 12.0), "marruecos": (35.3, -4.0), "otra": (37.0, 10.8)}.items():
+            self.assertEqual([k for k, f in limites.ADYACENTES.items() if f(*p)], [cual], p)
+        for p in ((42.6, 8.5), (43.1, 6.5), (43.6, 7.3)):       # Córcega, Tolón y Niza
+            self.assertTrue(limites.francia(*p), p)
+        la, lo = (x.ravel() for x in np.meshgrid(np.arange(35, 44.5, .25), np.arange(-7, 15, .25)))
+        self.assertTrue((limites.dentro(la, lo).astype(int) + sum(f(la, lo).astype(int) for f in limites.ADYACENTES.values()) == 1).all())     # ni huecos ni solapes
         self.assertEqual([limites.conocido(*p) for p in ((39, 2), (43.6, -4), (28, -15))], [True, False, False])
 
     def test_la_pantalla_dibuja_la_misma_linea(self):
@@ -49,6 +54,9 @@ class Limites(unittest.TestCase):
             linea = numeros(antes) + (frontera[::-1] if "reverse" in medio else frontera) + numeros(despues)
             np.testing.assert_allclose(linea, limites.LINEAS[cual])
             np.testing.assert_allclose(tierra, limites.POR_TIERRA[cual])
+
+        suelto = numeros(re.search(r"sar_fr: \{.*?linea: \[(.*?)\], mas", js, re.S)[1])
+        np.testing.assert_allclose(suelto, [*limites.LINEAS["francia"][:3], *limites.FRANCIA_ITALIA[::-1]])
 
     def test_el_reparto_suma_uno(self):
         r = limites.repartida(NUBE)

@@ -80,7 +80,11 @@ class Travesia:
         object.__setattr__(self, "_costa", (np.r_[0, np.cumsum(largos)], np.cumsum([0, *trozos]), np.array(trozos)))
         punto = lambda k, f: tuple(round(x + f * (y - x), 4) for x, y in zip(self.origen[k], self.origen[k + 1]))
         # {sección: {destino: puntos de giro}}
-        object.__setattr__(self, "giros", [[derrota.giros(punto(k, f), tuple(round(x, 4) for x in self.medio(d))) for d in self.destino] for k, f in secciones])
+        rutas = [[derrota.rutas(punto(k, f), tuple(round(x, 4) for x in self.medio(d))) for d in self.destino] for k, f in secciones]
+        object.__setattr__(self, "giros", [[r[0][1] for r in fila] for fila in rutas])
+        # La otra ruta casi igual de corta, si la hay: la mitad va por ella
+        object.__setattr__(self, "otras", [[r[1][1] if len(r) > 1 else None for r in fila] for fila in rutas])
+        object.__setattr__(self, "pasos", list(dict.fromkeys(n for fila in rutas for r in fila if len(r) > 1 for n, _ in r)))
         millas = np.array([self._largo(a, g, b) for a, k in ((self.origen[0], 0), (self.origen[-1], -1)) for d, g in zip(self.destino, self.giros[k]) for b in d])
         object.__setattr__(self, "_millas", (float(millas.min()), float(millas.max())))
 
@@ -112,16 +116,17 @@ class Travesia:
         lat, lon = (p[k] + f[:, None] * (p[k + 1] - p[k])).T
         return lat, lon, antes[k] + np.minimum((f * trozos[k]).astype(int), trozos[k] - 1)
 
-    def _puntos(self, seccion, cual, la, lo, la2, lo2):
+    def _puntos(self, seccion, cual, la, lo, la2, lo2, otra):
         """(lats, lons, millas acumuladas) de la derrota de cada una, [punto, embarcación]: salida, giros y destino. Las más cortas repiten el destino."""
-        n = 2 + max((len(g) for fila in self.giros for g in fila), default=0)
+        n = 2 + max((len(g) for fila in (*self.giros, *self.otras) for g in fila if g is not None), default=0)
         lat, lon = np.tile(la2, (n, 1)), np.tile(lo2, (n, 1))
         lat[0], lon[0] = la, lo
         for s in np.unique(seccion) if n > 2 else ():
             for j in range(len(self.destino)):
-                k = np.flatnonzero((seccion == s) & (cual == j))
-                for i, g in enumerate(self.giros[s][j], 1):
-                    lat[i, k], lon[i, k] = g
+                suyas, hay = (seccion == s) & (cual == j), self.otras[s][j] is not None
+                for giros, k in ((self.giros[s][j], np.flatnonzero(suyas & ~otra if hay else suyas)), (self.otras[s][j] or (), np.flatnonzero(suyas & otra))):
+                    for i, g in enumerate(giros, 1):
+                        lat[i, k], lon[i, k] = g
         return lat, lon, np.concatenate([np.zeros((1, lat.shape[1])), np.cumsum(self.millas(lat[:-1], lon[:-1], lat[1:], lon[1:]), 0)])
 
     @property
@@ -226,7 +231,7 @@ class Travesia:
             cual = rng.integers(0, len(self.destino), m)
             d = np.array(self.destino)[cual]
             la2, lo2 = (d[:, 0] + w[:, None] * (d[:, 1] - d[:, 0])).T
-            puntos = self._puntos(seccion, cual, la, lo, la2, lo2)
+            puntos = self._puntos(seccion, cual, la, lo, la2, lo2, rng.random(m) < 0.5 if self.pasos else np.zeros(m, bool))
             millas = f * puntos[2][-1]
             sale, nudos = s * (self.salida[1] - self.salida[0]).total_seconds(), self.nudos[0] + k * (self.nudos[1] - self.nudos[0])
             t = sale + millas / nudos * 3600
@@ -267,6 +272,7 @@ class Travesia:
         return (f"Travesía {f'hacia {len(self.destino)} destinos posibles, a partes iguales, ' if len(self.destino) > 1 else ''}de {rango(*(round(m) for m in self._millas), 'mn')} a {rango(*self.nudos, 'kt')}".replace(".", ",")
                 + f". Llegada estimada: {f'entre el {a:%d/%m %H:%M} y el {b:%d/%m %H:%M}' if a != b else f'el {a:%d/%m %H:%M}'} UTC"
                 + f". Punto de parada desconocido: igual probabilidad en toda la derrota navegada {f'entre el {self.visto:%d/%m %H:%M} y' if self.visto else 'antes d'}el {self.fin:%d/%m %H:%M} UTC, con deriva desde ese punto"
+                + (f". Ruta desconocida; a partes iguales: {' o '.join(self.pasos[:4])}" if self.pasos else "")
                 + {"rumbo": ". Gobierno a rumbo fijo, con abatimiento y deriva durante la navegación", "gps": ". Gobierno con GPS, ceñido a la ruta",
                    "incierto": ". Modo de gobierno desconocido; hipótesis a partes iguales: rumbo sin corrección, corrección cada varias horas o rumbo hasta avistar un faro"}[self.gobierno]
                 + (f". Desvío de la ruta, {self.desvio * 100:.0f} % de lo navegado" if self.desvio else ""))

@@ -33,7 +33,7 @@ def _coma(v, d=1):
 
 
 def _pc(v):
-    return _coma(v * 100) + " %"
+    return "> 99 %" if v > .99 else _coma(v * 100) + " %"
 
 
 def ventana(llegadas, horizontes):

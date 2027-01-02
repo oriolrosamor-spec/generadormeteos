@@ -2,10 +2,11 @@
 /* Ventana central de PROPUESTA IA: lo contado a Claude o a GARBÍ, el cálculo y el despliegue propuesto, sin moverse de sitio. Al aceptar, todo pasa a la columna derecha. */
 const centro = (() => {
   const v = $("#centro"), medios = $("#centro-medios"), hipotesis = $("#centro-hipotesis"), pie = $("#centro-pie"), vuelve = $("#centro-volver");
+  const POS_MINIMA = .05, BARRIDO_MINIMO = .25;     // por debajo de las dos, el esfuerzo apenas cuenta
   let propuesta = null, turno = 0, reloj = null;
   const abrir = () => { v.hidden = false; vuelve.hidden = true; };
   const cerrar = () => { v.hidden = vuelve.hidden = true; clearInterval(reloj); };
-  const recoger = () => { v.hidden = true; vuelve.hidden = false; vuelve.textContent = propuesta && plan ? `Propuesta · POS ${cifra(plan.pos * 100, 1)} %` : $("#centro-titulo").textContent; };
+  const recoger = () => { v.hidden = true; vuelve.hidden = false; vuelve.textContent = propuesta && plan ? `Propuesta · POS ${aCien(plan.pos)}` : $("#centro-titulo").textContent; };
   const paso = (titulo, cual) => { $("#centro-titulo").textContent = titulo; hipotesis.hidden = cual !== hipotesis; medios.hidden = cual !== medios; v.querySelector("#centro-cuerpo").scrollTop = 0; };
   $("#centro-mapa").onclick = recoger; $("#centro-cerrar").onclick = cerrar; vuelve.onclick = abrir;
   v.addEventListener("keydown", e => { if (e.key === "Escape") recoger(); });
@@ -45,6 +46,15 @@ const centro = (() => {
   /** El paso en que va el despliegue, o el fallo. */
   function dice(...x) { clearInterval(reloj); propuesta = null; abrir(); paso("Medios", medios); medios.replaceChildren(...x); pie.replaceChildren(unBoton("Ver el mapa", recoger)); }
 
+  /** La zona es mucho mayor que lo que barren los medios propuestos. Se dice antes de la propuesta; el cálculo sigue ahí, como referencia. */
+  function noAbarcable() {
+    const hechas = plan?.unidades.filter(u => u.esfuerzo) ?? [], esfuerzo = hechas.reduce((s, u) => s + u.esfuerzo, 0), zona = resultado.horizontes[elegido].zonas[0].area;
+    if (!hechas.length || plan.pos >= POS_MINIMA || esfuerzo >= zona * BARRIDO_MINIMO) return null;
+    const s = nodo("section", null, "no-abarcable"), l = nodo("ul");
+    l.append(...["Acotar la zona: último contacto, AIS, antena del móvil, avistamientos", "Llamada general a buques y aeronaves en ruta", "Coordinación con los servicios SAR de las zonas afectadas", "Medios de búsqueda reservados para un indicio nuevo"].map(t => nodo("li", t)));
+    s.append(nodo("h4", "Área no abarcable con los medios disponibles"), nodo("p", `Zona prioritaria de ${cifra(zona, 0)} mn². El despliegue barre el ${cifra(esfuerzo / zona * 100, 1)} %, con una probabilidad de éxito del ${aCien(plan.pos)}. Rendimiento de búsqueda muy bajo; cálculo como referencia.`), nodo("p", "Alternativas", "confirmar"), l);
+    return s;
+  }
   function ponerMedios(d) { propuesta = d; turno++; if (d) pintar(); }
   function pintar() {
     clearInterval(reloj); abrir(); paso("Despliegue propuesto", medios);
@@ -52,7 +62,7 @@ const centro = (() => {
     const van = flota.filter(u => u.va && u.operativa), suya = n => plan?.unidades.find(u => u.nombre === n), puesta = d.elegidas.map(u => u.nombre);
     van.sort((a, b) => (suya(a.nombre)?.entrada ?? "").localeCompare(suya(b.nombre)?.entrada ?? ""));
     const cabeza = nodo("div", null, "cifras");
-    if (plan && !sin) for (const [n, x] of [["POC", plan.poc], ["POS", plan.pos]]) { const c = nodo("div"); c.append(nodo("b", `${cifra(x * 100, 1)} %`), nodo("span", n)); cabeza.append(c); }
+    if (plan && !sin) for (const [n, x] of [["POC", plan.poc], ["POS", plan.pos]]) { const c = nodo("div"); c.append(nodo("b", `${aCien(x)}`), nodo("span", n)); cabeza.append(c); }
     if (plan && !sin) { const c = nodo("div"); c.append(nodo("b", `${cifra(plan.area, 1)} mn²`), nodo("span", "Superficie")); cabeza.append(c); }
     const filas = van.map(u => fila(u, suya(u.nombre), d.elegidas.find(x => x.nombre === u.nombre)));
     const costeo = (d.costeo ?? []).filter(u => !van.some(x => x.nombre === u.nombre)).map(u => {
@@ -64,7 +74,7 @@ const centro = (() => {
     mas.onchange = () => { if (mas.value) cambiar(mas.value, true); };
     const noche = plan?.van.some(u => u.avisos.some(a => a.startsWith("Parte de la búsqueda en horario nocturno")));
     medios.replaceChildren(nodo("p", sin ? SIN_BARRIDO : `${h.zonas[0].nombre} ${h.etiqueta} · búsqueda de ${corta(d.desde)} a ${corta(d.hasta)} UTC${respuesta.respetar ? " · solo zona SAR de España" : ""}`),
-      cabeza, ...filas, ...costeo, mas, ...(noche ? [nodo("p", DE_NOCHE, "ojo")] : []));
+      ...[sin ? null : noAbarcable()].filter(Boolean), cabeza, ...filas, ...costeo, mas, ...(noche ? [nodo("p", DE_NOCHE, "ojo")] : []));
     const distinta = van.length !== puesta.length || van.some(u => !puesta.includes(u.nombre) || u.patron && u.patron !== "auto");
     const acepta = unBoton(sin ? "Usar estas unidades" : "Aceptar", aceptar, "principal"); acepta.disabled = !van.length || !sin && !plan?.van.length;
     pie.replaceChildren(acepta, unBoton("Ver el mapa", recoger), ...(distinta && !sin ? [unBoton("Volver a la propuesta", volver)] : []));
@@ -73,7 +83,7 @@ const centro = (() => {
   function fila(u, p, d) {
     const s = nodo("section", null, "medio-propuesto"), l = nodo("div"), q = unBoton("Quitar", () => cambiar(u.nombre, false));
     const horas = p?.entrada ? `sale ${corta(p.salida)} · en zona ${corta(p.entrada)}${p.fin ? ` a ${corta(p.fin)}` : ""} UTC` : d?.entrada ? `sale ${corta(d.salida)} · en zona ${corta(d.entrada)} UTC` : "";
-    l.append(nodo("b", u.nombre), nodo("small", [horas, p?.pos != null && `POS ${cifra(p.pos * 100, 1)} %`, u.organismo && `hay que pedirla: ${u.organismo}`].filter(Boolean).join(" · ")));
+    l.append(nodo("b", u.nombre), nodo("small", [horas, p?.pos != null && `POS ${aCien(p.pos)}`, u.organismo && `hay que pedirla: ${u.organismo}`].filter(Boolean).join(" · ")));
     s.append(l, q);
     if (p?.error) s.append(nodo("p", "⚠ " + p.error, "ojo"));
     if (!propuesta.falta_barrido) { const e = nodo("label", "Patrón "); e.append(elegirPatron(u, rehacer, p?.patron_nombre)); s.append(e); }
