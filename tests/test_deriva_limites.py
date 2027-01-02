@@ -1,4 +1,3 @@
-import json
 import re
 import unittest
 from pathlib import Path
@@ -102,13 +101,35 @@ class Web(unittest.TestCase):
         self.assertLess(r[0]["poc"], r[0]["parte"])
         self.assertEqual(set(r[0]["barrido"]), {"superficie", "aerea"})
 
-    def test_donde_no_hay_limites_lo_dice(self):
-        norte = pedido(unidades=[{"nombre": "X", "tipo": "salvamar", "posicion": "43 30 N 004 00 W", "velocidad_kt": 25, "busqueda_kt": 15, "autonomia_h": 8, "altura_m": 3, "alistamiento_min": 20}],
+    MIMOSA = {"nombre": "X", "tipo": "salvamar", "posicion": "38 45 N 003 00 E", "velocidad_kt": 25, "busqueda_kt": 15, "autonomia_h": 8, "altura_m": 3, "alistamiento_min": 10}
+
+    def sugerir(self, *lugares):
+        """Una hora de búsqueda por lugar: la nube, movida a (lat, lon)."""
+        hs = []
+        for k, (la, lo) in enumerate(lugares):
+            p = pedido()
+            for eje, d in (("sur", la - 38.07), ("norte", la - 38.07), ("oeste", lo - 3.05), ("este", lo - 3.05)):
+                p["relieve"][eje] += d
+            hs.append({"zona": {**p["zona"], "lat": la, "lon": lo, "poc": 0.5}, "relieve": p["relieve"], "instante": f"2026-12-30T{13 + 4 * k}:00:00Z", "viento_kt": 5})
+        r = self.web.post("/api/sugerir", json={"horizontes": hs, "unidades": [self.MIMOSA], "aviso": "2026-12-30T10:00:00Z", "objetos": ["persona"], "respetar_sar": True})
+        self.assertEqual(r.status_code, 200, r.text[:300])
+        return r.json()
+
+    def test_si_entra_despues_en_la_nuestra(self):
+        r = self.sugerir((37.3, 3.05), (38.9, 3.05))
+        self.assertEqual((r["horizonte"], [u["nombre"] for u in r["elegidas"]], r["fuera"]), (1, ["X"], []))
+
+    def test_si_todo_cae_fuera_lo_dice(self):
+        r = self.sugerir((37.3, 3.05))
+        self.assertEqual((r["elegidas"], r["todo_fuera"]), ([], True))
+
+    def test_donde_no_hay_limites_no_recorta(self):
+        norte = pedido(unidades=[{**self.MIMOSA, "posicion": "43 30 N 004 00 W"}],
                        instante="2026-12-30T12:00:00Z", aviso="2026-12-30T10:00:00Z", viento_kt=5, ola_m=0, visibilidad_mn=10, caso={}, respetar_sar=True)
         norte["zona"] |= {"lat": 43.6, "lon": -4}
         r = self.web.post("/api/desplegar", json=norte)
-        self.assertEqual(r.status_code, 422, r.text[:300])
-        self.assertIn("límites SAR", json.loads(r.text)["error"])
+        self.assertEqual(r.status_code, 200, r.text[:300])
+        self.assertFalse(r.json()["respeta_sar"])
         self.assertEqual(self.web.post("/api/vecina", json=norte).json(), [])
 
 

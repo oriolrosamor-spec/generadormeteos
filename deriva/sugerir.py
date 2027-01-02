@@ -65,14 +65,18 @@ def elegir(encargos, horizontes, aviso, costa=None, linea=None, viento_de=None, 
             fuera[i] = "solo costeo"
     solas = {}
     # Cuándo llega cada una: con una zona cualquiera basta, la ruta casi no cambia entre horizontes.
-    zona, instante, relieve, viento, _, _ = horizontes[0]
     llegan = {}
     for i, e in enumerate(encargos):
         if i in fuera:
             continue
-        try:
-            b = desplegar([replace(e, entrada=None, horas=1 / 2, hasta=None, patron=None)], zona, instante, aviso, relieve, viento, **comun)[0]
-        except FueraDeLimite:
+        b = None
+        for zona, instante, relieve, viento, _, _ in horizontes:        # si la primera cae fuera de la zona SAR, la siguiente puede haber entrado
+            try:
+                b = desplegar([replace(e, entrada=None, horas=1 / 2, hasta=None, patron=None)], zona, instante, aviso, relieve, viento, **comun)[0]
+                break
+            except FueraDeLimite:
+                pass
+        if b is None:
             fuera[i] = "sin probabilidad que buscar dentro de la zona SAR de España"
             continue
         if b.aviso:
@@ -109,6 +113,7 @@ def elegir(encargos, horizontes, aviso, costa=None, linea=None, viento_de=None, 
                 fuera[i] = b.aviso
             elif b.pos > 0:
                 solas[i] = b
+                fuera.pop(i, None)
             else:
                 fuera[i] = "no cubre nada de la zona"
         if solas:

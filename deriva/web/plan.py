@@ -115,9 +115,7 @@ class Plan(Llegadas):
 def _limite(respetar, lat, lon):
     if not respetar:
         return None
-    if not conocido(lat, lon):
-        raise ValueError("No están cargados los límites SAR de esta zona: solo los del Mediterráneo y el golfo de Cádiz. Desactivar «Respetar límites SAR»")
-    return en_sar
+    return en_sar if conocido(lat, lon) else None       # Cantábrico, Galicia y Canarias: sin límites cargados, no se recorta
 
 
 def _utc(t):
@@ -248,7 +246,8 @@ def sugerir_unidades(p: Peticion):
                costa=[(h.costa, h.varadas) for h in p.horizontes], linea=p.linea or None, viento_de=[h.viento_de for h in p.horizontes])
     fuera = [{"nombre": n, "por": "falta su ancho de barrido para este objeto"} for n in faltan]
     if not r:
-        return {"horizonte": None, "elegidas": [], "fuera": fuera, "pos": 0}
+        todo_fuera = limite is not None and all(repartida(m[2])["espana"] < 0.001 for m in momentos)
+        return {"horizonte": None, "elegidas": [], "fuera": fuera, "pos": 0, "todo_fuera": todo_fuera}
     de = dict(zip([i for i, _ in r["elegidas"]], r["busquedas"]))
     return {"horizonte": r["horizonte"], "pos": r["pos"], "area": sum(b.zona.area_mn2 for b in r["busquedas"]),
             "noche": any(a.startswith(DE_NOCHE) for b in r["busquedas"] for a in b.avisos),

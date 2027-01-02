@@ -157,7 +157,7 @@ const unBoton = (t, f, clase) => { const b = nodo("button", t, clase); b.type = 
 async function sugerirUnidades() {
   const caja = $("#unidades-sugeridas"), turno = ++turnoSugerir, r = resultado, hs = r.horizontes.map((h, i) => ({ h, i })).filter(({ h }) => h.relieve && h.zonas.length && h.etiqueta[0] === "+");
   aplicada = false; ventanaBusqueda = null; caja.hidden = !hs.length; centro.medios(null); if (!hs.length) return centro.cerrar();
-  const central = !manual, titulo = nodo("h4", respuesta.respetar ? "Despliegue sugerido, dentro de la zona SAR de España" : "Despliegue sugerido");
+  const central = !manual, titulo = nodo("h4", soloSar() ? "Despliegue sugerido, dentro de la zona SAR de España" : "Despliegue sugerido");
   const abrir = () => unBoton("Elegir a mano", () => { centro.cerrar(); $("#plan").open = true; $("#plan").scrollIntoView({ block: "start" }); });
   const dice = (...x) => { caja.replaceChildren(titulo, ...x); if (central) centro.dice(...x.map(y => y.cloneNode(true))); };
   dice(nodo("p", "Comparando las unidades: salida, tránsito y probabilidad que aporta cada una…"));
@@ -167,7 +167,7 @@ async function sugerirUnidades() {
       linea: entorno(hs[0].h).es_ruta ? entorno(hs[0].h).linea : [],
       horizontes: hs.map(({ h }) => { const { costa, varadas, viento_de } = entorno(h); return { zona: h.zonas[0], instante: h.instante, viento_kt: h.viento[1], relieve: h.relieve, costa, varadas, viento_de }; }) });
     if (turno !== turnoSugerir || r !== resultado) return;
-    if (!d.elegidas.length) { dice(nodo("p", "Ninguna unidad llega a tiempo a estas zonas.")); caja.append(abrir()); return; }
+    if (!d.elegidas.length) { dice(nodo("p", d.todo_fuera ? "A estas horas toda la probabilidad cae fuera de la zona SAR de España: coordinar con el MRCC vecino. Para buscar también allí: Ajustes, «Respetar límites SAR»." : "Ninguna unidad llega a tiempo a estas zonas.")); caja.append(abrir()); return; }
     const { i } = hs[d.horizonte], marcar = () => {
       const si = new Set(d.elegidas.map(u => u.nombre)); for (const u of flota) u.va = u.operativa && si.has(u.nombre);
       aplicada = true; if (elegido !== i) { elegido = i; mostrar(true); } $("#plan-zona").value = 0;

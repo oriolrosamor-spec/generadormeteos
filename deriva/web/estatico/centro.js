@@ -73,7 +73,9 @@ const centro = (() => {
     mas.append(new Option("Añadir otra unidad…", ""), ...flota.filter(u => u.operativa && !u.va).map(u => new Option(`${u.nombre}${fuera.has(u.nombre) ? ` · ${fuera.get(u.nombre)}` : ""}`, u.nombre)));
     mas.onchange = () => { if (mas.value) cambiar(mas.value, true); };
     const noche = plan?.van.some(u => u.avisos.some(a => a.startsWith("Parte de la búsqueda en horario nocturno")));
-    medios.replaceChildren(nodo("p", sin ? SIN_BARRIDO : `${h.zonas[0].nombre} ${h.etiqueta} · búsqueda de ${corta(d.desde)} a ${corta(d.hasta)} UTC${respuesta.respetar ? " · solo zona SAR de España" : ""}`),
+    const otroLado = soloSar() && h.relieve ? 1 - repartoProb(h.relieve).espana : 0;
+    medios.replaceChildren(nodo("p", sin ? SIN_BARRIDO : `${h.zonas[0].nombre} ${h.etiqueta} · búsqueda de ${corta(d.desde)} a ${corta(d.hasta)} UTC${soloSar() ? " · solo zona SAR de España" : ""}`),
+      ...(otroLado >= 0.02 ? [nodo("p", `El ${cifra(otroLado * 100)} % de la probabilidad está fuera de la zona SAR de España: aquí no se busca.${respuesta.vecina ? " Propuesta para el MRCC vecino, en la columna derecha." : ""}`, "ojo")] : []),
       ...[sin ? null : noAbarcable()].filter(Boolean), cabeza, ...filas, ...costeo, mas, ...(noche ? [nodo("p", DE_NOCHE, "ojo")] : []));
     const distinta = van.length !== puesta.length || van.some(u => !puesta.includes(u.nombre) || u.patron && u.patron !== "auto");
     const acepta = unBoton(sin ? "Usar estas unidades" : "Aceptar", aceptar, "principal"); acepta.disabled = !van.length || !sin && !plan?.van.length;

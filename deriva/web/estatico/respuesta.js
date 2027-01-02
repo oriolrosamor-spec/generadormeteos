@@ -1,6 +1,8 @@
 "use strict";
 /* Ajustes del mapa y de la respuesta: qué se ve del caso, qué hay en un punto, hasta dónde se busca, la propuesta para la zona SAR de al lado y las gráficas. */
-const respuesta = { sinTierra: true, respetar: false, vecina: false, ...ajustes.leer("garbi-respuesta", {}) };
+const respuesta = { sinTierra: true, ...ajustes.leer("garbi-respuesta", {}) };
+// De serie, solo nuestra zona SAR y la propuesta para la vecina. Lo guardado antes de que fuera así se pone al día una vez.
+if (respuesta.serie !== 2) Object.assign(respuesta, { respetar: true, vecina: true, serie: 2 });
 const capaExtras = L.layerGroup().addTo(mapa), capaVecina = L.layerGroup().addTo(mapa);
 
 /* ---------- Zonas SAR ---------- */
@@ -29,6 +31,7 @@ const puntosDe = r => Array.from(r.valores, (v, c) => ({ lat: r.sur + (Math.floo
 const repartos = new WeakMap();
 const repartoProb = r => { if (!repartos.has(r)) repartos.set(r, repartoSar(puntosDe(r))); return repartos.get(r); };
 const conSar = () => resultado && hayLimites(...resultado.lkp);
+const soloSar = () => respuesta.respetar && !!conSar();
 
 /* ---------- SAR EXT oculto ---------- */
 const tapando = () => vista.sarExt && !!conSar();
@@ -213,7 +216,7 @@ function cerrarConToque() { const si = !ventana.hidden; cerrarAjustes(); return 
 /* ---------- Ajustes de la respuesta ---------- */
 /** Los que están puestos se leen en el panel: con la ventana cerrada no pueden actuar sin que se sepa. */
 function decirRespuesta() {
-  const v = id => $(id).value.trim(), t = [!respuesta.sinTierra && "también sobre tierra", respuesta.respetar && "solo zona SAR de España", v("#plan-cobertura") && `cobertura ${v("#plan-cobertura")}`, $("#plan-fatiga").value !== "1" && "tripulación fatigada", v("#plan-visibilidad") && `visibilidad ${v("#plan-visibilidad")} mn`, v("#plan-ola") && `ola ${v("#plan-ola")} m`].filter(Boolean), p = $("#respuesta-puesta");
+  const v = id => $(id).value.trim(), t = [!respuesta.sinTierra && "también sobre tierra", !respuesta.respetar && "también fuera de la zona SAR de España", v("#plan-cobertura") && `cobertura ${v("#plan-cobertura")}`, $("#plan-fatiga").value !== "1" && "tripulación fatigada", v("#plan-visibilidad") && `visibilidad ${v("#plan-visibilidad")} mn`, v("#plan-ola") && `ola ${v("#plan-ola")} m`].filter(Boolean), p = $("#respuesta-puesta");
   p.hidden = !t.length; p.textContent = `Ajustes de la respuesta: ${t.join(" · ")}`;
 }
 $("#ajustes-respuesta").addEventListener("input", decirRespuesta);
@@ -254,7 +257,7 @@ async function pedirVecina() {
   try {
     const zonas = await pedir("vecina", { zona: h.zonas[0], relieve: h.relieve, objetos: r.objetos });
     if (turno !== turnoVecina || r !== resultado) return;
-    if (!zonas.length) return caja.replaceChildren(titulo, nodo("p", `Menos de un 2 % de la probabilidad ${h.etiqueta} fuera de la zona SAR de España: sin propuesta.`));
+    if (!zonas.length) { caja.hidden = true; return; }
     const pintar = () => caja.replaceChildren(titulo, ...zonas.flatMap(z => {
       const a = nodo("textarea"), fila = nodo("div", null, "fila"), b = nodo("button", "Copiar"), s = nodo("select"); a.readOnly = true; a.value = textoVecina(z, idiomaVecina); a.setAttribute("aria-label", "Texto de la propuesta");
       b.type = "button"; b.onclick = () => copiar(b, a.value); s.setAttribute("aria-label", "Idioma"); s.append(...Object.entries(TEXTOS).map(([k, x]) => new Option(x.idioma, k, false, k === idiomaVecina))); s.onchange = () => { idiomaVecina = s.value; pintar(); };

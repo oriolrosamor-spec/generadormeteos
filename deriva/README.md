@@ -202,7 +202,7 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
   Los valores iniciales de la salvamar de 21 m, la guardamar y el AW139 parten de lo publicado por Salvamento Marítimo.
 - **Medios de otros organismos**: lanchas de Cruz Roja (alcance de 15 mn desde su base, editable), el Cuco de la Guardia Civil (EC135) y el CN-235 del
   801 Escuadrón. Base de las lanchas, velocidades, autonomías y alcance son provisionales y salen como «por revisar». Cada unidad se dibuja con su forma y su librea.
-- **Ajustes de la respuesta** (botón derecho en el mapa): «No buscar sobre tierra», marcado de serie; «Respetar límites SAR», para buscar solo en la zona de
+- **Ajustes de la respuesta** (botón derecho en el mapa): «No buscar sobre tierra», marcado de serie; «Respetar límites SAR», también de serie (donde no hay límites cargados no recorta), para buscar solo en la zona de
   España; propuesta para el MRCC vecino, que GARBÍ no envía. Si cerca no hay hueco solo de agua, se busca igual y se avisa. El tránsito no cuenta.
 - **Ventana central** (`web/estatico/centro.js`): en PROPUESTA IA, la hipótesis, el cálculo y el despliegue salen en el centro. Se quitan y se añaden unidades, se cambia el
   patrón y las cifras se rehacen. Al aceptar, pasa todo a la columna derecha. En CÁLCULO MANUAL la sugerencia sigue en la columna.
