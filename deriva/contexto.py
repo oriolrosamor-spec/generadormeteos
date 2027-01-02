@@ -7,7 +7,8 @@ import re
 
 from datetime import datetime, timedelta, timezone
 
-from .hipotesis import LOCAL, MESES, SIN, llano, normalizar
+from .geo import texto_posicion
+from .hipotesis import LOCAL, MESES, SIN, isla_de, llano, normalizar, varios
 
 NOSE = "no se sabe"
 NO_SABE = re.compile(r"^(?:ni idea|no (?:lo )?(?:se\b|sabe\w*|consta)|(?:de momento )?sin datos|se desconoce|desconocid[oa]|ns/?nc|ns)")
@@ -15,6 +16,7 @@ NO_SABE = re.compile(r"^(?:ni idea|no (?:lo )?(?:se\b|sabe\w*|consta)|(?:de mome
 # clave: (cómo empieza la respuesta, pregunta, botones, por qué importa)
 PREGUNTAS = {
     "fecha": ("Fecha", "", (), ""),         # su pregunta la hace `fecha`
+    "sitio": ("Sitio", "", (), ""),         # la suya, `sitio`
     "baliza": ("Radiobaliza", "¿Llevaba radiobaliza y se ha recibido alguna señal?", ("sí, sin señal recibida", "no llevaba"), "Si llevaba y no hay señal, es más probable que siga a flote"),
     "personas": ("Personas a bordo", "¿Cuántas personas iban a bordo?", ("1", "2", "3 o más"), "Con una sola cabe que cayera al agua y el barco siga sin nadie"),
     "balsa": ("Balsa", "¿Llevaba balsa salvavidas?", ("sí", "no"), "Una balsa deriva mucho más que una persona y distinto que el casco"),
@@ -40,6 +42,9 @@ def aparta(dichos):
         if m := _RESPUESTA.fullmatch(llano(d)):
             k, r = DE[m[1]], normalizar(m[2]).strip(" .")
             sabe[k] = NOSE if NO_SABE.match(r) else r
+            if k == "sitio":
+                sabe[k] = d.split(":", 1)[1].strip()
+                continue
             if k == "fecha":
                 if not r.startswith("si"):
                     limpios, sabe[k] = _otra_fecha(limpios, r), ""
@@ -89,6 +94,14 @@ def fecha(campos, sabe, ahora):
     ano = hoy.year if (dia.month, dia.day) <= (hoy.month, hoy.day) else hoy.year - 1
     return {"clave": "fecha", "de": "Fecha", "texto": f"¿Seguro que fue el {dia.day} de {MESES[dia.month - 1]} de {dia.year}? Hace {dias} días",
             "opciones": [f"sí, de {dia.year}", *([f"no, de {ano}"] if ano != dia.year else [])], "porque": ""}
+
+
+def sitio(preguntas):
+    """La pregunta de cuál, si hay varios sitios que se llaman como el que se ha dicho; None si no."""
+    hay = next((varios(p) for p in preguntas if "Hay varios sitios" in p), [])
+    if not hay:
+        return None
+    return {"clave": "sitio", "de": "Sitio", "texto": f"¿Qué {re.sub('^(?:es|sa) ', '', hay[0][0], flags=re.I)}?", "opciones": [f"{isla_de(*p)} · {texto_posicion(*p)}" for _, *p in hay], "porque": ""}
 
 
 def _sin_baliza(partes):

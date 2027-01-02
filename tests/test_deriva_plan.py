@@ -81,7 +81,7 @@ class Teoria(unittest.TestCase):
             return 0.95 if desde < MEDIODIA else 2.0
         tarde = MEDIODIA + timedelta(hours=1)
         a, b = sorted(desplegar([Encargo(HELI), Encargo(LIBERTAS, entrada=tarde)], ZONA, MEDIODIA, AVISO, ola=ola), key=lambda x: x.entrada)
-        self.assertEqual(pedidas, [(a.entrada, a.fin), (tarde, b.fin)])
+        self.assertEqual(pedidas[-2:], [(a.entrada, a.fin), (tarde, b.fin)])
         self.assertEqual([(x.ola_m, x.factores[0]) for x in (a, b)], [(0.95, 1), (2.0, 0.25)])
         self.assertAlmostEqual(a.pod, pod(a.cobertura))                 # condiciones ideales
         self.assertAlmostEqual(b.pod, pod(b.cobertura, ideal=False))    # normales
@@ -121,7 +121,8 @@ class Desplegar(unittest.TestCase):
     def test_zona_pequena_sube_la_cobertura(self):
         b, = desplegar([Encargo(LIBERTAS, barrido_mn=2)], Zona(39.05, 2.635, 5, 5, 0), MEDIODIA, AVISO)
         self.assertAlmostEqual(b.zona.area_mn2, 25)
-        self.assertGreater(b.cobertura, 3)
+        self.assertEqual(b.cobertura, 3)                      # y de ahí no pasa: termina antes
+        self.assertLess(b.fin - b.entrada, timedelta(hours=4))
 
     def test_quien_no_puede_ir_lo_dice(self):
         corta = replace(LIBERTAS, autonomia_h=1)

@@ -1,5 +1,6 @@
 """Patrones de búsqueda del Manual SAR II (5.6), su elección automática y los tiempos de respuesta. Casos inventados."""
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta
 from io import BytesIO
 
@@ -8,7 +9,8 @@ import numpy as np
 from deriva import patrones
 from deriva.areas import Relieve, Zona
 from deriva.buscado import Pasada
-from deriva.despliegue import Encargo, conjunto, desplegar, pod
+from deriva.despliegue import Encargo, _rumbo_entre, conjunto, desplegar, pod, solo_en_la_mar
+from deriva.objetos import se_ve
 from deriva.sugerir import con_patrones, elegir
 from deriva.unidades import FLOTA, Unidad, _tierra, distancia
 
@@ -118,6 +120,9 @@ class Respuesta(unittest.TestCase):
         costa, flota = list(zip(la[si], lo[si]))[:200], [DE[n] for n in ("Helimer Palma (AW139)", "Salvamar Naos", "Cruz Roja Ibiza")]
         H = horizontes(DIA, 38.85, 1.45, 1)
         r = elegir([Encargo(u) for u in flota], H, DIA, mar=True, costa=[(costa, .35)] * 3)
+        self.assertEqual((r["costeo"], r["fuera"][2]), ([], "la costa con probabilidad ya la recorre otra unidad"))
+        flota = [flota[0], replace(flota[1], velocidad_kt=6, busqueda_kt=3), flota[2]]      # si la otra no da para toda
+        r = elegir([Encargo(u) for u in flota], H, DIA, mar=True, costa=[(costa, .35)] * 3)
         self.assertNotIn(2, [i for i, _ in r["elegidas"]])
         self.assertEqual([(i, b.patron) for i, b in r["costeo"]], [(2, "OS")])
         r = elegir([Encargo(u) for u in flota], H, DIA, mar=True, costa=[(costa, .01)] * 3)
@@ -180,8 +185,56 @@ class Automatico(unittest.TestCase):
     def test_tramos_demasiado_juntos(self):
         """En una zona pequeña, la aeronave repite con tramos más separados: la misma cobertura total."""
         b, = desplegar([Encargo(DE["Helimer Palma (AW139)"])], Zona(*CENTRO, 1.5, 1.5, 0, .5), DIA + timedelta(hours=2), DIA, nube(*CENTRO, .4), fija=True)
-        self.assertLess(b.separacion_mn, 0.1)
-        self.assertTrue(any("Con la misma cobertura total: " in a and "pasadas con tramos cada 0,1" in a for a in b.avisos), b.avisos)
+        self.assertGreaterEqual(b.separacion_mn, 0.099)
+        self.assertTrue(any("pasadas con tramos cada 0,1" in a for a in b.avisos), b.avisos)
+        vuela = distancia(b.puntos) / ((b.fin - b.entrada).total_seconds() / 3600)
+        self.assertTrue(0.6 * 60 < vuela < 1.05 * 60, vuela)             # ni se queda parada ni va más deprisa de lo que puede
+
+    def test_cuadro_por_donde_se_llega(self):
+        """El primer tramo, al rumbo de llegada desde la base; con el sol bajo de frente, el más próximo que lo evita. Una aeronave, a 500 pies."""
+        def primero(horas, se_ve=None):
+            b, = desplegar([Encargo(DE["Helimer Palma (AW139)"], patron="SS", altura_auto=True, se_ve=se_ve)], Zona(*CENTRO, 3, 3, 0, .5), DIA + timedelta(hours=horas), DIA, nube(*CENTRO, .8), es_persona=not se_ve)
+            giro = (_rumbo_entre(b.puntos[0], b.puntos[1]) - _rumbo_entre(b.ruta[-2], b.puntos[0]) + 180) % 360 - 180
+            return b, giro
+        b, giro = primero(2)
+        self.assertLess(abs(giro), 1)
+        b, giro = primero(8)
+        self.assertTrue(1 < abs(giro) <= 46, giro)
+        self.assertIn("Tramos reorientados para evitar el sol de frente", b.avisos)
+        self.assertFalse([a for a in b.avisos if a.startswith("Sol bajo")])
+        b, _ = primero(2, se_ve("balsa con lastre", None))
+        self.assertEqual((b.unidad.altura_m, [a for a in b.avisos if "Altura de búsqueda" in a]), (150, []))
+
+    def test_paralelos_avanzan_con_la_deriva(self):
+        z = Zona(*CENTRO, 8, 3, 90, .5)
+        norte = lambda g: (lambda b: b.puntos[-1][0] - b.puntos[0][0])(desplegar([Encargo(DE["Salvamar Mimosa"], patron="PS")], z, DIA + timedelta(hours=2), DIA, nube(*CENTRO, 2), fija=True, hacia=g)[0])
+        self.assertTrue(norte(20) > 0 > norte(160))
+        self.assertEqual(norte(90), norte(None))                          # a lo largo de los tramos no dice por dónde empezar
+
+    def test_la_llegada_es_a_donde_empieza(self):
+        for b in desplegar([Encargo(DE[n], patron="PS") for n in ("Salvamar Mimosa", "Salvamar Saiph", "Helimer Palma (AW139)")], Zona(*CENTRO, 14, 9, 30, .5), DIA + timedelta(hours=3), DIA, nube(*CENTRO, 5)):
+            self.assertLess(distancia(b.ruta) - b.millas, .21, b.unidad.nombre)
+            self.assertGreaterEqual(b.entrada + timedelta(seconds=1), b.llegada)
+            self.assertEqual(b.ruta[-1], b.puntos[0])
+
+    def test_lo_varado_solo_lo_ve_quien_costea(self):
+        """Con todo en la orilla, barrer la mar no encuentra nada, y costear sí."""
+        costa, r = [(39.128 + .0005 * k, 2.917) for k in range(40)], nube(39.14, 2.95, 1)
+        self.assertIs(solo_en_la_mar(r, [], .5), r)
+        medio = solo_en_la_mar(r, costa, .4)
+        self.assertAlmostEqual(medio.densidad.sum() / r.densidad.sum(), .6, 6)
+        i, j = (int((v - a) / (b - a) * n) for v, a, b, n in ((39.137, r.sur, r.norte, r.densidad.shape[0]), (2.917, r.oeste, r.este, r.densidad.shape[1])))
+        self.assertLess(medio.densidad[i, j], .6 * r.densidad[i, j])
+        z, mar = Zona(39.14, 2.95, 3, 3, 0, .5), solo_en_la_mar(r, costa, 1.0)
+        for patron, minimo, maximo in (("PS", 0, .01), ("OS", .5, 1)):
+            b = desplegar([Encargo(DE["Salvamar Mimosa"], patron=patron)], z, DIA + timedelta(hours=2), DIA, mar, costa=costa, varadas=1.0)
+            self.assertTrue(minimo <= conjunto(b, mar)[1] <= maximo, (patron, conjunto(b, mar)))
+
+    def test_costeo_acaba_cuando_acaba(self):
+        b, = desplegar([Encargo(DE["Salvamar Mimosa"], patron="OS")], Zona(39.14, 2.95, 3, 3, 0, .5), DIA + timedelta(hours=2), DIA, nube(39.14, 2.95, 1), costa=[(39.128 + .001 * k, 2.917) for k in range(20)], varadas=.4)
+        self.assertEqual(b.aviso, "")
+        vuela = distancia(b.puntos) / ((b.fin - b.entrada).total_seconds() / 3600)
+        self.assertTrue(.7 * b.unidad.busqueda_kt < vuela < 1.1 * b.unidad.busqueda_kt, vuela)
 
     def test_paralelos_a_lo_largo_y_transversal_a_lo_ancho(self):
         z, r = Zona(*CENTRO, 8, 3, 90, .5), nube(CENTRO[0], CENTRO[1] + .06, 2)

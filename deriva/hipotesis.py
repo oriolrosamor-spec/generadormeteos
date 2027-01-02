@@ -29,7 +29,7 @@ def llano(t):
 # ---------- Lugares ----------
 
 VACIAS = {"de", "des", "del", "dels", "d", "la", "las", "el", "els", "es", "sa", "ses", "s", "l", "en", "na", "n", "les", "los", "i", "y"}
-IGUALES = {"cabo": "cap", "puerto": "port", "isla": "illa", "faro": "far", "islote": "illot", "bahia": "badia", "mahon": "mao", "ciudadela": "ciutadella",
+IGUALES = {"cabo": "cap", "conta": "comte", "puerto": "port", "isla": "illa", "faro": "far", "islote": "illot", "bahia": "badia", "mahon": "mao", "ciudadela": "ciutadella",
            "ibiza": "eivissa", "blanco": "blanc", "conejera": "conillera", "salinas": "salines", "colonia": "colonia", "playa": "platja", "antonio": "antoni", "juan": "joan", "eulalia": "eularia", "andraitx": "andratx", "pollensa": "pollenca", "santany": "santanyi"}
 SUELTAS = {"cala", "platja", "raco", "torre", "sant", "santa", "cova", "caleta", "roca", "moll", "illot", "escull", "colonia", "son", "can", "platges"}
 GENERICAS = {"cap", "port", "illa", "punta", "far", "badia", "morro"}
@@ -60,6 +60,8 @@ def buscar_lugar(texto):
     palabras = [IGUALES.get(p, p) for p in re.findall(r"[a-z0-9]+", llano(re.split(r"[.,;:()\n]", texto)[0])) if p not in VACIAS]
     if (*palabras[:1],) in ISLAS or palabras[:1] == ["illa"] and (*palabras[1:2],) in ISLAS:
         return ISLAS[(palabras[palabras[0] == "illa"],)]
+    if de := _de_isla(texto):
+        return de
     for n in range(min(6, len(palabras)), 0, -1):
         k = tuple(palabras[:n])
         hay = lugares().get(k)
@@ -69,7 +71,8 @@ def buscar_lugar(texto):
             mejor = min(h[0] for h in hay)
             if mejor > 0:
                 hay = [*hay, *largos]
-            hay = sorted(h for h in hay if h[0] <= max(mejor, 2))
+            # De una ciudad o un puerto no hay duda; una cala o un cabo con el mismo nombre en dos islas, sí.
+            hay = sorted(h for h in hay if h[0] <= max(mejor, 2) or mejor >= 2 and (h[0] in (4, 5) or h[0] == 4.5 and n == 1))
             if max(distancia([hay[0][2:], h[2:]]) if h is not hay[0] else 0 for h in hay) > MISMO_SITIO_MN:
                 distintos = []
                 for h in hay:
@@ -77,7 +80,32 @@ def buscar_lugar(texto):
                         distintos.append(h)
                 return [f"{h[1]} ({texto_posicion(*h[2:])})" for h in distintos[:6]]
             return hay[0][1:]
+    # «Cala Jondal» es «es Jondal», y «Cala Comte», «Platges de Comte».
+    for n in range(min(5, len(palabras)), 1, -1):
+        if palabras[0] in SUELTAS | GENERICAS and (n > 2 or len(palabras[1]) > 3) and len(hay := _sin_clase().get(tuple(palabras[1:n]), [])):
+            return hay[0][1:] if all(distancia([hay[0][2:], h[2:]]) <= MISMO_SITIO_MN for h in hay) else [f"{h[1]} ({texto_posicion(*h[2:])})" for h in hay[:6]]
     return None
+
+
+@lru_cache(maxsize=1)
+def _sin_clase():
+    """{clave sin «cala», «platja», «punta»…: sitios de la costa}."""
+    d = {}
+    for k, hs in lugares().items():
+        r = k[1:] if len(k) > 1 and k[0] in SUELTAS | GENERICAS else k
+        d.setdefault(r, []).extend(h for h in hs if h[0] in (3, 4, 5))
+    return d
+
+
+def _de_isla(texto):
+    """El sitio, si se dice de qué isla es: «la Mola de Formentera», «Punta Prima, en Menorca»; None si no se dice o allí no lo hay."""
+    m = re.match(r"([^.;:(\n]{3,40}?)[\s,(]+(?:(?:de|en) )?(?:la isla de )?(mallorca|menorca|ibiza|eivissa|formentera)\b", llano(texto))
+    k = clave(m[1]) if m else ()
+    if not k or len(k) == 1 and k[0] in GENERICAS | SUELTAS:
+        return None
+    isla = ISLAS[IGUALES.get(m[2], m[2]),]
+    hay = sorted(h for h in lugares().get(k, []) if isla_de(*h[2:]) == isla)
+    return hay[0][1:] if hay and all(distancia([hay[0][2:], h[2:]]) <= MISMO_SITIO_MN for h in hay if h[0] <= max(hay[0][0], 2)) else None
 
 
 @lru_cache(maxsize=1)
@@ -101,6 +129,30 @@ DESTINOS = {"Mallorca": (("Cabrera", ("Cabrera",)), ("Colònia de Sant Jordi", (
 def _isla(texto):
     k = clave(texto)
     return ISLAS.get(k[1:] if k[:1] == ("illa",) else k)
+
+
+def isla_de(lat, lon):
+    """El nombre de la isla balear que queda más a mano, para distinguir dos sitios que se llaman igual."""
+    return "Menorca" if lon > 3.65 else "Mallorca" if lon > 1.9 else "Formentera" if lat < 38.82 else "Ibiza"
+
+
+def varios(falta):
+    """[(nombre, lat, lon)] de un «Hay varios sitios con ese nombre: …»; delante, los que tienen faro."""
+    hay = [(n.strip(), *leer_posicion(p)) for n, p in re.findall(r"([^;:(]+) \((\d[^)]*)\)", falta)]
+    faros = [h[2:] for k, hs in lugares().items() if k[0] == "far" for h in hs]
+    return sorted(hay, key=lambda x: not any(distancia([x[1:], f]) < 0.5 for f in faros))
+
+
+def _elegido(nombres, elige):
+    """El de esos sitios que cae donde dice `elige`, unas coordenadas o una isla; None si no queda uno solo."""
+    hay = varios("; ".join(nombres))
+    try:
+        p = leer_posicion(elige.split("·")[-1].strip().upper())
+        suyos = [x for x in hay if distancia([x[1:], p]) < 1][:1]
+    except ValueError:
+        isla = ISLAS.get(tuple(IGUALES.get(w, w) for w in llano(elige).split()[:1]))
+        suyos = [x for x in hay if isla_de(*x[1:]) == isla]
+    return suyos[0] if len(suyos) == 1 else None
 
 
 def destinos(texto):
@@ -137,6 +189,8 @@ def situar(texto):
         iguales = [x for x in buscar(texto) if clave(x["nombre"]) == clave(texto)]
         lugar = [(x["nombre"], x["lat"], x["lon"]) for x in iguales if distancia([(x["lat"], x["lon"]), (iguales[0]["lat"], iguales[0]["lon"])]) > MISMO_SITIO_MN or x is iguales[0]] or None
     suelta = len(k := clave(texto)) == 1 and k[0] in GENERICAS | SUELTAS     # «cala», a secas, no es ningún sitio
+    if suelta and not aqui:             # ni «cap» es El Cabo, en Asturias
+        lugar = None
     if not suelta and (not lugar or not aqui and isinstance(lugar, list) and len(lugar) > 1):      # fuera de España, el más poblado con ese nombre
         from .nomenclator import fuera
         lugar = [fuera(texto)] if fuera(texto) else lugar
@@ -213,8 +267,8 @@ def _cantidad(t):
     return CIFRAS[t] if t in CIFRAS else float(t.replace(",", "."))
 
 
-def _posicion(texto, plano):
-    """(campos, nota, falta)."""
+def _posicion(texto, plano, elige=""):
+    """(campos, nota, falta). `elige`: cuál, de varios sitios que se llaman igual."""
     puesto = re.sub(r"(\d\s*['′\"″°º]?)\s*(norte|sur|este|oeste)\b", lambda m: m[1] + " " + {"norte": "N", "sur": "S", "este": "E", "oeste": "W"}[m[2]], plano)
     puesto = re.sub(r"(?<![\d.,-])(\d{1,3})-(\d{1,2}(?:[.,]\d+)?\s*['′]?\s*[nsewo]\b)", r"\1 \2", puesto, flags=re.I)        # «39-48.8N»
     halladas = []
@@ -236,6 +290,9 @@ def _posicion(texto, plano):
             cuanto, medida = _cantidad(m[1]), m[2]
             rumbo, sitio = (m[3] or m[4], m[5]) if i == 0 else (m[4] or m[5], m[3])
             lugar = buscar_lugar(re.sub(r"^(?:la |el )?(?:faro|costa|playa|puerto) (?:del? )?(?=\w{4})", "", sitio)) if (lugar := buscar_lugar(sitio)) is None else lugar
+            if isinstance(lugar, list):
+                isla = re.search(r"\b(?:mallorca|menorca|ibiza|eivissa|formentera)\b", re.split(r"[.;\n]", sitio)[0][:45])      # «Punta Prima, en Menorca»
+                lugar = (elige or isla) and _elegido(lugar, elige or isla[0]) or lugar
             if isinstance(lugar, list):
                 return None, None, "Hay varios sitios con ese nombre: " + "; ".join(lugar) + ". Ponla abajo o pulsa en el mapa"
             if isinstance(lugar, str):
@@ -377,6 +434,9 @@ BARCOS = (("moto de agua", r"motos? (?:de agua|nautica|acuatica)|jet ?ski"), ("p
           ("lancha volcada", r"(?:lancha|bote|neumatica|zodiac)[^.;]{0,25}volcad"), ("lancha", r"lancha|\bbote|zodiac|neumatica|semirrigida|\bauxiliar"), ("embarcación deportiva", r"\byate|motora|motovelero|fueraborda|\bllaut|menorquin[ao]?\b|\bbarca\b|embarcacion (?:deportiva|de recreo)"))
 
 
+_A_BORDO = re.compile(rf"\b(?:({_BUQUE}|buque)|barco|embarcacion|golondrina|gabarra)\b[^.;]{{0,40}}?\b(?:con|lleva\w*|a bordo(?: de)?|y) (?:\d+|un[ao]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|varias) (?:persona|tripulante|pasajer|marinero|ocupante|hombre|mujer)")
+
+
 def eslora(plano):
     """Metros de eslora que se dicen; None si no."""
     m = re.search(rf"{NUM}\s*(?:m|mts?|metros)?\.?\s*(?:de )?eslora\b", plano) or re.search(rf"\beslora\s*(?:de|:|son|total)?\s*{NUM}", plano) \
@@ -422,7 +482,7 @@ def _objetos(plano):
         gente = re.search(r"\b(?:choc\w+|colisi\w+|abord\w+|golpe\w*|impact\w+|hund\w+|via de agua|mob)\b|hombre al agua|persona[s]? (?:al|en el) agua", plano) or any(re.search(PERSONA, x) and re.search(r"al agua|en el agua|cay", x) for x in re.split(r"[.;]", re.sub(rf"cuerpo de[^.;,]*?{_BICHO}|cad[a]ver de[^.;,]*?{_BICHO}", " ", plano)))
         if not gente:
             return sueltos
-    persona, agua = re.search(PERSONA, plano), re.search(EN_AGUA, plano)
+    persona, agua = re.search(PERSONA, plano), re.search(EN_AGUA, re.sub(r"(?<=barco|ancha) de buceo|(?<=embarcacion) de buceo", "", plano))
     barcos = []
     for nombre, r in BARCOS:
         for m in re.finditer(r, plano):
@@ -435,6 +495,8 @@ def _objetos(plano):
             if not any(m.start() >= a and m.end() <= b for _, a, b in barcos):
                 barcos.append((nombre, *m.span()))
     nombres = list(dict.fromkeys(b[0] for b in barcos))
+    if persona and not agua and not nombres and (m := _A_BORDO.search(plano)):      # «mercante con 9 personas», «barco con 3»: van a bordo
+        return ["buque a la deriva" if m[1] else "embarcación deportiva"]
     if persona and (agua or not nombres):
         # «El mercante informa de hombre al agua»: el buque es quien avisa o de donde cayó.
         nombres = [n for n in nombres if n not in ("pesquero", "velero", "buque a la deriva") or not re.search(rf"(?:{dict(BARCOS)[n]})[^.;]{{0,15}}\b(?:informa|avisa|comunica|notifica|alerta|reporta)", plano)]
@@ -456,12 +518,12 @@ def _objetos(plano):
 
 # ---------- Todo junto ----------
 
-def leer(texto, ahora=None):
+def leer(texto, ahora=None, elige=""):
     """{campos, entendido: [(qué, valor, por qué)], falta: [texto]}. Las horas de `campos`, en UTC."""
     ahora, texto = (ahora or datetime.now(timezone.utc)).replace(second=0, microsecond=0), unicodedata.normalize("NFC", texto)     # un Mac puede pegar la tilde aparte
     plano = normalizar(llano(texto))
     campos, entendido, falta = {}, [], []
-    p, nota, no = _posicion(texto, plano)
+    p, nota, no = _posicion(texto, plano, elige)
     campos.update(p or {})
     if no:
         falta.append(no)

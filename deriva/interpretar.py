@@ -12,7 +12,7 @@ import numpy as np
 
 from . import contexto, dicho
 from . import hipotesis as H
-from .geo import a_geo, componentes, texto_posicion
+from .geo import a_geo, componentes, leer_posicion, texto_posicion
 from .objetos import DERIVANTES
 from .unidades import distancia
 
@@ -245,17 +245,19 @@ def _nudos(plano):
 
 
 def _nombrado(texto, plano):
-    """(nombre, lat, lon) del primer sitio conocido que se nombra en el texto, con mayúscula; None si no hay."""
+    """(nombre, lat, lon) del primer sitio conocido que se nombra en el texto, con mayúscula; si solo hay uno repetido, cuáles son, en texto; None si no hay."""
+    repetido = None
     for m in re.finditer(r"(?:\b(?:cala|playa|platja|punta|cap|cabo|puerto|port|isla|illa|faro|es|sa|ses)\s+(?:d[e']\s*(?:la |ses |sa |es )?)?)?[A-ZÀ-Ú][\w'’·À-ú]+(?:\s+(?:d[e']\s*(?:la |ses |sa |es )?)?[A-ZÀ-Ú][\w'’·À-ú]+)*", texto):
         trozo = plano[m.start():m.end()]
         if H.clave(trozo) and trozo not in H.RUMBOS and not re.fullmatch(r"(?:mob|utc|se|una?|el|la|hombre|persona\w*|mayday|epirb|plb|elt)", trozo):
             try:
                 _, nombre, punto = _sitio(trozo)
-                if punto:
+                if punto and (distancia([BALEARES, punto]) < CERCA_MN or H.clave(trozo) in _conocidos()):       # «Tabla» no es un pueblo de Asturias
                     return nombre, *punto
-            except ValueError:
-                pass
-    return None
+            except ValueError as e:
+                if "Hay varios" in str(e) and len(H.clave(trozo)) > 1:
+                    repetido = repetido or str(e)
+    return repetido
 
 
 BANO = re.compile(r"\bban(?:aba|ando|ist|arse)|nada(?:r\b|dor|ba|ndo)|playa|platja|orilla|socorrista|vigilante|flotando|mar adentro|\bcala\b")
@@ -263,6 +265,13 @@ BANO = re.compile(r"\bban(?:aba|ando|ist|arse)|nada(?:r\b|dor|ba|ndo)|playa|plat
 
 def _nombre_cerca(p):
     return next((h[1] for hs in H.lugares().values() for h in hs if abs(h[2] - p[0]) < 1e-6 and abs(h[3] - p[1]) < 1e-6), "")
+
+
+def _en_seco(lat, lon, mn=1.0):
+    """Si es tierra, y todo lo de alrededor a esas millas: ahí no hay nadie en el mar."""
+    from .derrota import _tierra
+    x, y = zip((0, 0), *(componentes(a, r) for a in range(0, 360, 15) for r in (mn / 2, mn)))
+    return bool(_tierra(*a_geo(np.array(x), np.array(y), lat, lon)).all())
 
 
 def _mar_adentro(lat, lon, mn=0.5):
@@ -286,7 +295,7 @@ def _mar_adentro(lat, lon, mn=0.5):
 
 # ---------- Una lectura ----------
 
-def _juntar(dichos, ahora):
+def _juntar(dichos, ahora, elige=""):
     """(campos, pistas, notas): lo que da `hipotesis.leer` en cada intervención; lo último dicho de cada cosa manda."""
     campos, faltas, notas, sitio = {}, {}, {}, None
     for i, t in enumerate(dichos):
@@ -295,7 +304,7 @@ def _juntar(dichos, ahora):
             if sitio and re.search(rf"{H.CANTIDAD}\s*{H.UNIDAD}", p := H.normalizar(H.llano(t))) and not any(r.search(p) for r in H.A_MILLAS) and re.search(H.RUMBO, p):
                 corte = re.search(r"[.,;]", p)
                 t = (t[:corte.start()] if corte and len(p) == len(t) else t).rstrip() + f" de {sitio}" + (t[corte.start():] if corte and len(p) == len(t) else "")
-        d = H.leer(t, ahora)
+        d = H.leer(t, ahora, elige)
         nuevo = d["campos"]
         if "posicion" in nuevo:
             campos.pop("cerca", None)
@@ -316,7 +325,16 @@ def _juntar(dichos, ahora):
                 faltas.pop(que, None)
         if m := re.search(r"distancia y rumbo de (.+?)\? Dilo", faltas.get("LKP", "")):
             sitio = m[1]
+        if "varios sitios" in faltas.get("LKP", "") and not (elige and "posicion" not in campos and (x := H._elegido([f"{a} ({texto_posicion(*b)})" for a, *b in H.varios(faltas["LKP"])], elige))):
+            continue        # se pregunta cuál: no se pone otro
+        if "varios sitios" in faltas.get("LKP", ""):
+            sitio, campos["cerca"] = x[0], [x[1], x[2]]
+            faltas["LKP"] = f"Posición: ¿a qué distancia y rumbo de {sitio}? Dilo así, «3 millas al sur de {sitio}», o pulsa en el mapa"
         if "posicion" not in campos and "cerca" not in campos and (x := _nombrado(t, H.llano(t))):
+            if isinstance(x, str):
+                faltas["LKP"] = x + ". Ponla abajo o pulsa en el mapa"
+                if not (elige and (x := H._elegido([f"{a} ({texto_posicion(*b)})" for a, *b in H.varios(x)], elige))):
+                    continue
             sitio, campos["cerca"] = x[0], [x[1], x[2]]
             faltas["LKP"] = f"Posición: ¿a qué distancia y rumbo de {sitio}? Dilo así, «3 millas al sur de {sitio}», o pulsa en el mapa"
         elif "posicion" not in campos and "cerca" not in campos:       # todo en minúsculas: «salió de cala agulla»
@@ -507,7 +525,7 @@ def interpretar(dichos, ahora=None, atras=False):
     ahora = (ahora or datetime.now(timezone.utc)).replace(second=0, microsecond=0)
     entero = ". ".join(d.strip().rstrip(".") for d in dichos)
     plano = H.normalizar(H.llano(entero))
-    campos, faltas, notas = _juntar(dichos, ahora)
+    campos, faltas, notas = _juntar(dichos, ahora, sabe.get("sitio", ""))
     objetos, dudas, preguntas = campos.get("objetos", []), [f"«{a}» se entiende como {b}" for a, b in erratas], []
     if "Hora" in faltas and HALLADO.search(plano) and "última noticia" in faltas["Hora"] and "varias" not in faltas["Hora"]:
         faltas["Hora"] = "Hora: ¿a qué hora se encontró?"
@@ -534,6 +552,9 @@ def interpretar(dichos, ahora=None, atras=False):
             faltas.pop("LKP", None)
             notas["LKP"] = (campos["posicion"], f"supuesta: media milla mar adentro{' de ' + sitio if sitio else ''}")
             dudas.append("Posición supuesta, a la salida de la playa: confirmar distancia y rumbo de la última vez que se vio")
+
+    if "posicion" in campos and _en_seco(*leer_posicion(campos["posicion"])):
+        preguntas.append(f"Posición: {campos['posicion']} cae en tierra. Revisar distancia y rumbo")
 
     # ----- Radiobaliza
     baliza = re.search(r"radiobaliza|\bbaliza\b|epirb|\bplb\b|\belt\b|\b406\b|cospas|sarsat", plano)
@@ -703,5 +724,8 @@ def interpretar(dichos, ahora=None, atras=False):
     mensaje = ("Falta esto para poder calcular." if preguntas else "Está todo: repásalo y calcula." if len(salida) == 1 else
                "Caben varios supuestos. Está puesto el primero; cada uno se calcula aparte.")
     fecha = contexto.fecha(campos, sabe, ahora)        # mientras no se confirme, no se pregunta nada más
-    return {"mensaje": mensaje, "confirmar": bool(fecha), "contexto": [fecha] if fecha else contexto.preguntas(campos, objetos, sabe) if objetos and not baliza else [], "amplitud": None if fecha else _amplitud(campos, ahora),
+    sitio = contexto.sitio(preguntas)
+    if sitio:
+        preguntas = ["Posición: hay varios sitios con ese nombre" if "Hay varios sitios" in p else p for p in preguntas]
+    return {"mensaje": mensaje, "confirmar": bool(fecha), "contexto": [fecha] if fecha else [sitio] if sitio else contexto.preguntas(campos, objetos, sabe) if objetos and not baliza else [], "amplitud": None if fecha else _amplitud(campos, ahora),
             "fase": _fase(plano + unico, campos, objetos, ruta, baliza) if objetos and not set(objetos) <= set(DERIVANTES) else None, "preguntas": preguntas[:3], "hipotesis": salida if lista else []}

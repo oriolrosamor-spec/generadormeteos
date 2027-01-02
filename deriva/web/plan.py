@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..areas import Relieve, Zona
-from ..despliegue import DE_NOCHE, Encargo, barrido_defecto, conjunto, poc_en, pod, solo_mar
+from ..despliegue import DE_NOCHE, Encargo, barrido_defecto, conjunto, poc_en, pod, solo_en_la_mar, solo_mar
 from ..geo import KT, leer_posicion, texto_posicion
 from ..limites import ADYACENTES, conocido, repartida
 from ..limites import dentro as en_sar
@@ -118,6 +118,7 @@ class Plan(Llegadas):
     costa: list[Punto] = Field([], max_length=500)      # partículas pegadas a tierra
     varadas: float = Field(0, ge=0, le=1)
     viento_de: float | None = None
+    hacia: float | None = None
 
 
 def _limite(respetar, lat, lon):
@@ -140,6 +141,7 @@ def _claves(objetos):
 
 def _a_la_vista(objetos, eslora_m):
     """(si se busca a una persona en el agua, fila de las tablas si no, si es pequeño). Con varios supuestos a la vez se cuenta el que peor se ve."""
+    objetos = [o for o in objetos if o != "radiobaliza suelta"] or objetos      # a ella se va por la señal: a la vista se busca lo que la llevaba
     claves, filas = _claves(objetos), [se_ve(o, eslora_m) for o in objetos]
     pequeno = any(f["pequeno"] if f else c.startswith(PEQUENOS) for f, c in zip(filas, claves))
     persona = [c.startswith("PIW") for c in claves]
@@ -219,6 +221,7 @@ class Momento(BaseModel):
     viento_kt: float
     relieve: Densidad
     viento_de: float | None = None
+    hacia: float | None = None
     costa: list[Punto] = Field([], max_length=500)
     varadas: float = Field(0, ge=0, le=1)
 
@@ -247,11 +250,11 @@ def sugerir_unidades(p: Peticion):
             return _por_llegada(p)
     else:
         faltan = []
-    momentos = [(Zona(h.zona.lat, h.zona.lon, h.zona.largo, h.zona.ancho, h.zona.eje, h.zona.poc), _utc(h.instante), _leer_relieve(h.relieve), h.viento_kt,
+    momentos = [(Zona(h.zona.lat, h.zona.lon, h.zona.largo, h.zona.ancho, h.zona.eje, h.zona.poc), _utc(h.instante), solo_en_la_mar(_leer_relieve(h.relieve), h.costa, h.varadas), h.viento_kt,
                  Automatico(h.zona.lat, h.zona.lon), Automatica(h.zona.lat, h.zona.lon)) for h in p.horizontes]
     limite = _limite(p.respetar_sar, momentos[0][0].lat, momentos[0][0].lon) if momentos else None
     r = elegir(encargos, momentos, _utc(p.aviso), dentro=limite, mar=p.sin_tierra, es_persona=persona, pequeno=pequeno,
-               costa=[(h.costa, h.varadas) for h in p.horizontes], linea=p.linea or None, viento_de=[h.viento_de for h in p.horizontes])
+               costa=[(h.costa, h.varadas) for h in p.horizontes], linea=p.linea or None, viento_de=[h.viento_de for h in p.horizontes], hacia=[h.hacia for h in p.horizontes])
     fuera = [{"nombre": n, "por": "falta su ancho de barrido para este objeto"} for n in faltan]
     if not r:
         todo_fuera = limite is not None and all(repartida(m[2])["espana"] < 0.001 for m in momentos)
@@ -325,6 +328,7 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
     fija = getattr(p, "fija", False)
     if fija and relieve:
         zona = replace(zona, poc=poc_en(zona, relieve))
+    relieve = solo_en_la_mar(relieve, getattr(p, "costa", ()), getattr(p, "varadas", 0.0))
     limite = _limite(getattr(p, "respetar_sar", False), zona.lat, zona.lon)
     mar = getattr(p, "sin_tierra", True)
     objetos = p.objetos if hasattr(p, "objetos") else p.caso.objetos
@@ -338,7 +342,7 @@ def repartir(p, encargos, zona, relieve, instante, claves, cabecera):
     cielo = Automatica(zona.lat, zona.lon) if p.visibilidad_mn is None else lambda *_: Cielo(p.visibilidad_mn, "puesta a mano")
     b = con_patrones(encargos, zona, instante, _utc(p.aviso), relieve, p.viento_kt, es_persona=persona, pequeno=pequeno,
                      cobertura=p.cobertura, fatiga=p.fatiga, ola=ola, cielo=cielo, fija=fija, dentro=limite, mar=mar, linea=getattr(p, "linea", None) or None, es_ruta=getattr(p, "es_ruta", True),
-                     costa=getattr(p, "costa", ()), varadas=getattr(p, "varadas", 0.0), viento_de=getattr(p, "viento_de", None))
+                     costa=getattr(p, "costa", ()), varadas=getattr(p, "varadas", 0.0), viento_de=getattr(p, "viento_de", None), hacia=getattr(p, "hacia", None))
     hechas = [x for x in b if not x.aviso]
     poc, pos = conjunto(b, relieve)
     dentro = sum(poc_en(x.zona, relieve, zona) * x.pod for x in hechas) if relieve else 0

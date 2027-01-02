@@ -44,6 +44,11 @@ class Nube:
         f, k = (h - self.s[j - 1]) / (self.s[j] - self.s[j - 1]), np.arange(len(self.lat))
         return tuple(m[k, j - 1] * (1 - f) + m[k, j] * f for m in (self.lat, self.lon))
 
+    def hacia(self, h):
+        """A qué rumbo va la deriva a la hora `h`, de media en las tres anteriores; None si casi no se mueve."""
+        x, y = (np.nanmean(v) if np.isfinite(v).any() else 0.0 for v in a_plano(*self.en(h), *self.en(max(h - 3, self.s[0]))))
+        return float(np.degrees(np.arctan2(x, y)) % 360) if np.hypot(x, y) > 0.2 else None
+
     def visto(self, p):
         """Qué partículas quedaron dentro de la franja barrida cuando pasó la unidad."""
         lat0, lon0 = np.mean(p.puntos, axis=0)

@@ -106,6 +106,7 @@ class Peticion(BaseModel):
     costa: list[Punto] = []
     varadas: float = 0
     viento_de: float | None = None
+    hacia: float | None = None
 
 
 @ruta.post("/api/actualizar")
@@ -135,7 +136,7 @@ def actualizar(p: Peticion):
     # IAMSAR lleva el nombre del objeto; las otras dos salen de las partículas que quedan.
     zona = next((m["zona"] for o, m in hz.iamsar.items() if nombre == f"IAMSAR · {o}"), hz.amplia if nombre == "Amplia" else hz.prioritaria)
     (p.viento_de, p.viento_kt), claves = hz.viento, _claves(p.caso.objetos)
-    p.costa, p.varadas = hz.en_costa, hz.pegadas
+    p.costa, p.varadas, p.hacia = hz.en_costa, hz.pegadas, pantalla["horizontes"][i]["hacia"]
     cabecera = _cabecera(_Cabecera(pantalla["caso"], p.aviso), claves)
     plan, busquedas = repartir(p, [u.encargo(ahora, aviso) for u in siguen], zona, hz.relieve, hz.instante, claves, cabecera)
     pesos = r.nube.pesos(pasadas)

@@ -39,7 +39,7 @@ function ponerInterpretacion(d, cual = 0) {
   } else van.push(nodo("p", "No he sacado ningún dato del texto."));
   if (d.amplitud) van.push(renglon("regular", d.amplitud, "duda"));
   van.push(...d.preguntas.map(t => renglon("regular", t, "duda")));
-  if (d.contexto.length) van.push(nodo("p", d.confirmar ? "Confirma la fecha" : "Ayudaría saber", "confirmar"), ...d.contexto.map(q => {
+  if (d.contexto.length) van.push(nodo("p", d.confirmar ? "Confirma la fecha" : d.contexto[0].clave === "sitio" ? "Elige el sitio" : "Ayudaría saber", "confirmar"), ...d.contexto.map(q => {
     const s = nodo("section", null, "pregunta"), o = nodo("div");
     o.append(...q.opciones.map(t => { const x = nodo("button", t[0].toUpperCase() + t.slice(1)); x.type = "button"; x.onclick = () => interpretar([...dichos, `${q.de}: ${t}`]); return x; }));
     const otro = nodo("button", "Escribirlo"); otro.type = "button"; otro.onclick = () => { const c = $("#contestar"); c.value = `${q.de}: `; c.focus(); }; o.append(otro);

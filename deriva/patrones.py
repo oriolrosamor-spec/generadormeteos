@@ -327,8 +327,10 @@ def costeo(barrido, millas, costa, varadas, aerea, desde, lejos_mas=0.0):
     tramo = float(np.hypot(np.diff(px), np.diff(py)).sum())
     if np.hypot(*np.subtract(a_plano(*desde, *centro), (px[-1], py[-1]))) < np.hypot(*np.subtract(a_plano(*desde, *centro), (px[0], py[0]))):
         px, py = px[::-1], py[::-1]
+    una = 1 - np.exp(-(barrido / d) ** 2 / (4 * pi))
     pasadas = min(max(int(millas / max(tramo, 0.1)), 1), 6)
-    pod = 1 - (1 - (1 - np.exp(-(barrido / d) ** 2 / (4 * pi)))) ** pasadas
+    pasadas = next((n for n in range(1, pasadas) if 1 - (1 - una) ** n >= 0.95), pasadas)        # las que aportan algo
+    pod = 1 - (1 - una) ** pasadas
     linea = _sencilla(px, py, centro, 0.03)
     if not aerea and not all(_libre(p, q) for p, q in zip(linea, linea[1:])):      # una embarcación, un poco más abierta hasta que no toque
         return costeo(barrido, millas, costa, varadas, aerea, desde, lejos_mas + 0.05) if lejos_mas < 0.2 else None

@@ -53,12 +53,12 @@ def en_ventana(e, aviso, hasta):
     return e if e.entrada or e.horas or e.hasta else replace(e, no_antes=aviso, hasta=hasta)
 
 
-def elegir(encargos, horizontes, aviso, costa=None, linea=None, viento_de=None, **comun):
+def elegir(encargos, horizontes, aviso, costa=None, linea=None, viento_de=None, hacia=None, **comun):
     """`horizontes`: [(zona, instante, relieve, viento, ola, cielo)]. Devuelve {horizonte, elegidas, fuera, pos, busquedas, ...} o None si no llega nadie.
 
     `elegidas`: [(índice, lo que sube la POS)] por orden de elección; `fuera`: {índice: por qué no}; `hasta`: cuándo se cierra la ventana.
     `costa`: por horizonte, (partículas pegadas a tierra, qué fracción son); `costeo`: [(índice, búsqueda)] de las unidades que solo
-    costean, que hay que confirmar y no cuentan en la POS. `linea`: la derrota. `viento_de`: por horizonte.
+    costean, que hay que confirmar y no cuentan en la POS. `linea`: la derrota. `viento_de` y `hacia`, por horizonte.
     """
     fuera = {}
     for i, e in enumerate(encargos):
@@ -93,7 +93,7 @@ def elegir(encargos, horizontes, aviso, costa=None, linea=None, viento_de=None, 
             return None
         k, desde, hasta = pendientes[v[0]], v[1], v[2]
         zona, instante, relieve, viento, ola, cielo = horizontes[k]
-        de_aqui = {"linea": linea, "viento_de": viento_de[k] if viento_de else None, **({"costa": costa[k][0], "varadas": costa[k][1]} if costa else {})}
+        de_aqui = {"linea": linea, "viento_de": viento_de[k] if viento_de else None, "hacia": hacia[k] if hacia else None, **({"costa": costa[k][0], "varadas": costa[k][1]} if costa else {})}
         todos = [en_ventana(replace(e, patron=None if e.patron == "auto" else e.patron), max(aviso, desde), hasta) for e in encargos]
 
         def probar(indices, **mas):
@@ -172,7 +172,7 @@ def elegir(encargos, horizontes, aviso, costa=None, linea=None, viento_de=None, 
         if e.unidad.solo_costa:
             b = _costea(todos[i], zona, instante, aviso, relieve, viento, ola=ola, cielo=cielo, **{**comun, **de_aqui, **libre})
             if b.aviso:
-                fuera[i] = b.aviso
+                fuera[i] = "la costa con probabilidad ya la recorre otra unidad" if libre and len(libre["costa"]) < 3 else b.aviso
             else:
                 costeo.append((i, b))
                 fuera.pop(i)

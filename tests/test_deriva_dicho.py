@@ -8,6 +8,7 @@ import numpy as np
 
 from deriva import derrota, dicho, hipotesis
 from deriva.interpretar import interpretar
+from deriva.geo import leer_posicion
 
 AHORA = datetime(2026, 12, 31, 14, 0, tzinfo=timezone.utc)
 SALE = ["sale de {}", "ha salido de {}", "zarpó del puerto de {}", "sale de la marina de {}", "salió del club náutico de {}", "sale del varadero de {}", "salía del pantalán del puerto deportivo de {}", "parte del muelle de {}",
@@ -113,6 +114,50 @@ class DistanciaACosta(unittest.TestCase):
     def test_segun_la_embarcacion(self):
         for frase, navega in (("velero de 11 m", "cabotaje"), ("velero de 30 m", "altura"), ("lancha", "cabotaje"), ("mercante", "altura"), ("ferry", "altura"), ("patera", None)):
             self.assertEqual(viaje(f"{frase} sale de Palma ayer a las 9 hacia Alcúdia").get("navega"), navega, frase)
+
+
+class CienCasos(unittest.TestCase):
+    """Fallos que sacaron los cien casos inventados."""
+    def lee(self, *dichos):
+        return interpretar(list(dichos))
+
+    def test_sitios_que_se_llaman_igual(self):
+        caso = "Kayak con 1 persona a 2 millas al sur de {} hace 3 horas"
+        r = self.lee(caso.format("cap Blanc"))                       # acababa en El Cabo, Asturias
+        self.assertTrue(r["preguntas"])
+        q, = r["contexto"]
+        self.assertEqual((q["clave"], q["texto"]), ("sitio", "¿Qué Cap Blanc?"))
+        self.assertTrue(q["opciones"][0].startswith("Mallorca"), q)   # el del faro
+        for o in q["opciones"]:
+            h = self.lee(caso.format("cap Blanc"), f"Sitio: {o}")["hipotesis"][0]["campos"]
+            la, lo = leer_posicion(h["posicion"])
+            la0, lo0 = leer_posicion(o.split(" · ")[1])
+            self.assertLess(abs(la0 - la - 2 / 60) + abs(lo - lo0), .002)
+        for dicho in ("Punta Prima, en Menorca,", "Punta Prima de Menorca"):
+            self.assertAlmostEqual(leer_posicion(self.lee(caso.format(dicho))["hipotesis"][0]["campos"]["posicion"])[1], 4.278, 2)
+        self.assertEqual(self.lee("Kayak en cap Blanc hace 3 horas")["contexto"][0]["clave"], "sitio")
+
+    def test_sitios_de_ibiza_y_formentera(self):
+        """La Mola de Formentera acababa en Menorca, y cala Jondal, en Asturias."""
+        for dicho, donde in (("a 5 millas al sur de la Mola de Formentera", (38.580, 1.584)), ("frente a Cala Jondal", (38.861, 1.31)), ("frente a Cala Comte", (38.962, 1.21)), ("frente a cala Conta", (38.962, 1.21)),
+                             ("a 2 millas al sur de Cala d'Hort", (38.857, 1.223)), ("a 2 millas al sur de la Mola de Menorca", (40.017, 4.138)), ("a 1 milla al este de Cala Llonga, en Ibiza,", (38.953, 1.54))):
+            la, lo = leer_posicion(self.lee(f"Tabla de paddle surf con 1 persona {dicho} hace 2 horas")["hipotesis"][0]["campos"]["posicion"])
+            self.assertLess(abs(la - donde[0]) + abs(lo - donde[1]), .03, (dicho, la, lo))
+        for dicho in ("la Mola", "Cala Llonga", "los Freus"):
+            self.assertEqual(self.lee(f"Kayak a 2 millas al sur de {dicho} hace 1 hora")["contexto"][0]["clave"], "sitio", dicho)
+
+    def test_posicion_tierra_adentro(self):
+        r = self.lee("Windsurfista a 20 millas al norte de cap de Barbaria hace 5 horas")        # el centro de Ibiza
+        self.assertTrue(any("cae en tierra" in p for p in r["preguntas"]), r["preguntas"])
+        self.assertFalse(self.lee("Windsurfista a 2 millas al oeste de cap de Barbaria hace 5 horas")["preguntas"])
+
+    def test_los_de_a_bordo_no_estan_en_el_agua(self):
+        for que, objeto in (("Mercante de 90 m con 9 personas", "buque a la deriva"), ("Ferry con 200 personas", "buque a la deriva"), ("Barco con 3 personas", "embarcación deportiva"),
+                            ("Embarcación de buceo de 9 m con 6 personas", "embarcación deportiva")):
+            for resto in (" salió de Maó hacia Palma hace 20 horas y no ha llegado", " sin gobierno a 10 millas al sur de Cabrera hace 2 horas"):
+                self.assertEqual(self.lee(que + resto)["hipotesis"][0]["campos"]["objetos"], [objeto], que + resto)
+        for dicho in ("Persona caída de un ferry con 200 personas", "Un mercante con 9 tripulantes informa de hombre al agua", "Desaparecido del barco con 3 personas un tripulante"):
+            self.assertTrue(self.lee(dicho + " a 10 millas al sur de Cabrera hace 2 horas")["hipotesis"][0]["campos"]["objetos"][0].startswith("persona"), dicho)
 
 
 class ElAno(unittest.TestCase):

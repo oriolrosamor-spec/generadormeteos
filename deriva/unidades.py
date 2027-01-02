@@ -119,14 +119,25 @@ def distancia(puntos):
     return float(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 1]) * np.cos(media)).sum() * 60)
 
 
+_mallas = {}                # al comparar despliegues se pregunta muchas veces por la misma malla
+
+
 def _tierra(lat, lon):
     from opendrift.readers.reader_global_landmask import get_mask
-    lat, lon = np.atleast_1d(lat).astype(float), np.atleast_1d(lon).astype(float)
-    return np.asarray(get_mask().contains_many(lon, lat))
+    lat, lon = np.ascontiguousarray(np.atleast_1d(lat), float), np.ascontiguousarray(np.atleast_1d(lon), float)
+    if lat.size < 2000:
+        return np.asarray(get_mask().contains_many(lon, lat))
+    k = lat.shape, lat.tobytes(), lon.tobytes()
+    r = _mallas.get(k)
+    if r is None:
+        if len(_mallas) > 100:
+            _mallas.clear()
+        r = _mallas[k] = np.asarray(get_mask().contains_many(lon, lat))
+    return r.copy()
 
 
 def _libre(a, b):
-    n = max(int(distancia((a, b)) / 0.1), 2)
+    n = max(int(distancia((a, b)) / 0.02), 2)       # más separados, se cuela la punta de un cabo
     t = np.linspace(0, 1, n)
     return not _tierra(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t).any()
 

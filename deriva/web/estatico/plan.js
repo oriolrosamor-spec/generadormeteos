@@ -185,7 +185,7 @@ async function sugerirUnidades() {
     await listas; for (const u of flota) { delete u.patron; delete u.altura_caso; delete u.barrido_caso; }
     const d = await pedir("sugerir", { unidades: flota.filter(u => u.operativa).map(medio), aviso: $("#plan-aviso").value + "Z", objetos: r.objetos, respetar_sar: respuesta.respetar, sin_tierra: respuesta.sinTierra,
       linea: entorno(hs[0].h).es_ruta ? entorno(hs[0].h).linea : [],
-      horizontes: hs.map(({ h }) => { const { costa, varadas, viento_de } = entorno(h); return { zona: h.zonas[0], instante: h.instante, viento_kt: h.viento[1], relieve: h.relieve, costa, varadas, viento_de }; }) });
+      horizontes: hs.map(({ h }) => { const { costa, varadas, viento_de, hacia } = entorno(h); return { zona: h.zonas[0], instante: h.instante, viento_kt: h.viento[1], relieve: h.relieve, costa, varadas, viento_de, hacia }; }) });
     if (turno !== turnoSugerir || r !== resultado) return;
     if (!d.elegidas.length) { dice(nodo("p", d.todo_fuera ? "A estas horas toda la probabilidad cae fuera de la zona SAR de España: coordinar con el MRCC vecino. Para buscar también allí: Ajustes, «Respetar límites SAR»." : "Ninguna unidad llega a tiempo a estas zonas.")); caja.append(abrir()); return; }
     const { i } = hs[d.horizonte], marcar = () => {
@@ -256,7 +256,7 @@ const olaPuesta = () => {
 function entorno(h) {
   const t = resultado.travesia, ruta = t ? (t.traza?.length === 1 && t.traza[0].length > 1 ? t.traza[0] : []) : resultado.hasta ? [resultado.lkp, resultado.hasta] : [], z = h.zonas[0];
   const salto = Math.ceil(ruta.length / 300) || 1, linea = ruta.filter((_, i) => i % salto === 0 || i === ruta.length - 1);
-  return { linea: linea.length ? linea : z ? [resultado.lkp, [z.lat, z.lon]] : [], es_ruta: !!linea.length, costa: (h.en_costa ?? []).slice(0, 500), varadas: Math.min(h.pegadas ?? h.varadas ?? 0, 1), viento_de: h.viento[0] };
+  return { linea: linea.length ? linea : z ? [resultado.lkp, [z.lat, z.lon]] : [], es_ruta: !!linea.length, costa: (h.en_costa ?? []).slice(0, 500), varadas: Math.min(h.pegadas ?? h.varadas ?? 0, 1), viento_de: h.viento[0], hacia: h.hacia };
 }
 let ventanaBusqueda = null;   // { de, horizonte, desde, hasta }: la de la propuesta, para que todas entren en cuanto lleguen
 $("#desplegar").onclick = async () => {
