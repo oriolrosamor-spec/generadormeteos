@@ -78,6 +78,10 @@
   <div id="eleccion" role="group" aria-label="Quién elige los parámetros">
     <button type="button" data-elige="ia" aria-pressed="true">AUTOMÁTICO</button><button type="button" data-elige="manual" aria-pressed="false">MANUAL</button>
   </div>
+  <div id="sentido" role="group" aria-label="Hacia dónde se calcula">
+    <button type="button" data-sentido="" aria-pressed="true">FORWARD<small>Dónde estará</small></button><button type="button" data-sentido="1" aria-pressed="false">BACKTRACK<small>De dónde vino</small></button>
+  </div>
+  <input type="hidden" name="a_hacia_atras" data-tipo="si" value="">
   <div class="campo" id="caja-hipotesis">
     <label for="hipotesis">Hipótesis</label>
     <textarea id="hipotesis" name="hipotesis" rows="4" maxlength="4000" aria-describedby="hipotesis-nota" placeholder="Hombre al agua visto por última vez a las 17:30, 5 millas al sur de Cabrera. No se sabe si llevaba chaleco."></textarea>
@@ -133,6 +137,7 @@
   <fieldset class="campo">
     <legend>Objeto</legend>
     <div class="fila" id="objetos"></div>
+    <small id="objetos-nota" hidden></small>
     <select id="otro" aria-label="Otro objeto"><option value="">Otro objeto…</option></select>
     <label id="caja-eslora" hidden>Eslora, en metros <input name="eslora" inputmode="decimal" placeholder="si se sabe"></label>
   </fieldset>
@@ -166,9 +171,8 @@
   <details id="mas-datos">
     <summary>Más datos del caso</summary>
     <div class="ajustes">
-      <label>Sentido<select name="a_hacia_atras" data-tipo="si"><option value="">Hacia delante</option><option value="1">Hacia atrás (¿de dónde vino?)</option></select></label>
-      <label>Última hora posible (UTC)<input name="hora_hasta" type="datetime-local"></label>
-      <label>Posición final de la derrota<input name="posicion_hasta" placeholder="solo si iba en ruta" spellcheck="false"></label>
+      <label class="solo-forward">Última hora posible (UTC)<input name="hora_hasta" type="datetime-local"></label>
+      <label class="solo-forward">Posición final de la derrota<input name="posicion_hasta" placeholder="solo si iba en ruta" spellcheck="false"></label>
       <label>Navegación<select name="a_navegacion" data-tipo="t"><option value="">GPS</option><option value="radar">Radar</option><option value="visual">Visual</option><option value="astronomica">Astronómica</option><option value="desconocida">No se sabe: embarcación</option><option value="desconocida_buque">No se sabe: buque</option></select></label>
       <label>Distancia a la estima, en mn<input name="a_estima_mn" data-tipo="n" inputmode="decimal" placeholder="0"></label>
       <label>Error de la estima, en %<input name="a_error_estima" data-tipo="pct" inputmode="decimal" placeholder="15"></label>
@@ -193,7 +197,7 @@
       <div class="tres"><input name="ab2_0" inputmode="decimal" aria-label="Multiplicador 2" placeholder="multiplicador"><input name="ab2_1" inputmode="decimal" aria-label="Modificador 2 en nudos" placeholder="modif. kt"><input name="ab2_2" inputmode="decimal" aria-label="Divergencia 2 en grados" placeholder="diverg. °"></div>
 
       <h2>Errores y área</h2>
-      <label>Fórmula del error<select name="a_formula_error" data-tipo="t"><option value="">Manual SAR</option><option value="sarmap">SARMAP (suma)</option></select></label>
+      <label>Fórmula del error<select name="a_formula_error" data-tipo="t"><option value="">Manual SAR</option><option value="suma">Otros métodos SAR (suma)</option></select></label>
       <label>Búsqueda número<select name="a_num_busqueda" data-tipo="n"><option value="">1 (fs 1,1)</option><option value="2">2 (fs 1,6)</option><option value="3">3 (fs 2,0)</option><option value="4">4 (fs 2,3)</option><option value="5">5 o más (fs 2,5)</option></select></label>
       <label>Error de deriva, en %<input name="a_error_deriva" data-tipo="pct" inputmode="decimal" placeholder="12,5"></label>
       <label>Mínimo del error de deriva, en kt por hora<input name="a_minimo_deriva_kt" data-tipo="n" inputmode="decimal" placeholder="0,3"></label>

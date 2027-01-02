@@ -130,12 +130,13 @@ def nombre_cerca(lat: float, lon: float):
 
 class Hipotesis(BaseModel):
     dichos: list[Annotated[str, Field(min_length=1, max_length=4000)]] = Field(min_length=1, max_length=40)     # lo contado y cada contestación
+    atras: bool = False     # en pantalla está elegido BACKTRACK
 
 
 @app.post("/api/hipotesis")
 def leer_hipotesis(p: Hipotesis):
     """Lo contado con palabras, en hipótesis con sus campos. Ni se guarda ni sale de este equipo."""
-    return interpretar.interpretar(p.dichos)
+    return interpretar.interpretar(p.dichos, atras=p.atras)
 
 
 @app.get("/api/estado")

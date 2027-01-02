@@ -22,7 +22,7 @@ const centro = (() => {
     if (!t && !form.posicion.value.trim()) falta.push("la posición"); if (!t && !form.hora.value) falta.push("la hora"); if (!objetos.length) falta.push("el objeto");
     if (t && !form.tr_origen.value.trim()) falta.push("de dónde salió"); if (t && !form.tr_destino.value.trim()) falta.push("a dónde iba"); if (t && !form.tr_salida.value) falta.push("a qué hora salió");
     const dato = [t ? `de ${form.tr_origen.value || "?"} a ${form.tr_destino.value || "?"}` : form.posicion.value.trim(), (t ? form.tr_salida : form.hora).value && hora((t ? form.tr_salida : form.hora).value + "Z") + " UTC", objetos.join(" o ")].filter(Boolean).join(" · ");
-    const b = unBoton("Calcular zonas y medios", calcular, "principal"); b.disabled = !!falta.length;
+    const b = unBoton(haciaAtras() ? "Calcular de dónde vino" : "Calcular zonas y medios", calcular, "principal"); b.disabled = !!falta.length;
     pie.replaceChildren(nodo("p", falta.length ? `Falta ${falta.join(", ")}: en la columna izquierda.` : dato, falta.length ? "ojo" : ""), ...(sinHora && form.hora.value && !t ? [nodo("p", `El texto no dice la hora. Se usaría la de la columna izquierda: ${hora(form.hora.value + "Z")} UTC.`, "ojo")] : []), b);
   }
   function calcular() {

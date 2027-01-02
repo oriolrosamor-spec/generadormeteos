@@ -94,7 +94,7 @@ def _texto(clave, v, signo="+"):
     if clave == "costa_deslizante":
         return "Resbala y sigue" if v else "Se queda varado"
     if clave == "formula_error":
-        return "Manual SAR" if v == "manual" else "SARMAP (suma)"
+        return "Manual SAR" if v == "manual" else "Otros métodos SAR (suma)"
     if clave in ("error_deriva", "error_estima"):
         return f"{_es(v * 100)} %"
     return _es(v) + UNIDAD.get(clave, "")
@@ -102,7 +102,7 @@ def _texto(clave, v, signo="+"):
 
 def _malo(clave, v, ajustes):
     """Por qué un valor puesto a mano se sale de lo que aguantan los datos; None si solo es distinto de lo recomendado."""
-    if clave == "formula_error" and v == "sarmap" or clave == "minimo_deriva_kt" and v == 0 and ajustes.formula_error == "manual":
+    if clave == "formula_error" and v == "suma" or clave == "minimo_deriva_kt" and v == 0 and ajustes.formula_error == "manual":
         return "Sin el mínimo de 0,3 kt por hora, el área IAMSAR dejó fuera el 95 % de las boyas"
     if clave == "error_corriente_kt" and v < 0.2 or clave == "error_viento_kt" and v < 1.5:
         return "Menos de la mitad de lo que fallan los modelos: la zona sale pequeña"

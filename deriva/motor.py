@@ -126,7 +126,7 @@ class Resultado:
                 lineas.append(f"  {len(h.combinaciones)} combinaciones: centros separados hasta {h.separacion_mn:.1f} mn")
             if h.varadas >= 0.005:
                 lineas.append(f"  En la costa: {h.varadas:.0%}")
-        formula = "E = √(De²+X²+Y²), Manual SAR II" if a.formula_error == "manual" else "E = De + X, SARMAP"
+        formula = "E = √(De²+X²+Y²), Manual SAR II" if a.formula_error == "manual" else "E = De + X, suma"
         if "iamsar" in a.metodos and not self.caso.es_derrota:
             lineas.append(f"\nÁrea IAMSAR: {formula} · factor de seguridad {a.fs:g} · error de deriva {a.error_deriva:.1%}"
                           + (f", mínimo {a.minimo_deriva_kt:g} kt por hora" if a.formula_error == "manual" else ""))

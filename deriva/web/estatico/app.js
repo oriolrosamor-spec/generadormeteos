@@ -115,13 +115,17 @@ function boton(nombre, texto, pulsado) {
 const FRECUENTES = { "persona": "Persona", "persona con chaleco, consciente": "Persona con chaleco", "balsa con lastre": "Balsa",
   "kayak": "Kayak", "tabla de surf": "Tabla", "lancha": "Lancha", "patera": "Patera", "velero": "Velero", "pesquero": "Pesquero" };
 for (const [n, t] of Object.entries(FRECUENTES)) boton(n, t, n === "persona");
+/* «Persona» viene puesta; lo primero que se elige la cambia. Después, se suman. */
+let objetoDeSerie = true;
+const quitarDeSerie = b => { if (objetoDeSerie && b.dataset.objeto !== "persona") $("#objetos [data-objeto=persona]").setAttribute("aria-pressed", false); objetoDeSerie = false; };
 $("#objetos").addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return;
-  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); if (b.dataset.objeto === "patera" && b.getAttribute("aria-pressed") === "true" && !form.posicion.value.trim()) ponerTipo("travesia"); cambio();
+  const b = e.target.closest("button"); if (!b) return; quitarDeSerie(b);
+  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); if (b.dataset.objeto === "patera" && b.getAttribute("aria-pressed") === "true" && !form.posicion.value.trim() && !haciaAtras()) ponerTipo("travesia"); cambio();
 });
 /** La eslora solo se pregunta si se busca un barco: con ella se sabe a qué distancia se ve. */
 const CON_ESLORA = /lancha|patera|embarcación|barca|moto|pesquero|velero|vela |buque/;
-const verEslora = () => { $("#caja-eslora").hidden = ![...document.querySelectorAll('#objetos [aria-pressed="true"]')].some(b => CON_ESLORA.test(b.dataset.objeto)); };
+const verEslora = () => { const n = document.querySelectorAll('#objetos [aria-pressed="true"]').length, x = $("#objetos-nota"); x.hidden = n < 2; x.textContent = `Se calculan los ${n}, cada uno con su deriva. Para quitar uno, púlsalo.`;
+  $("#caja-eslora").hidden = ![...document.querySelectorAll('#objetos [aria-pressed="true"]')].some(b => CON_ESLORA.test(b.dataset.objeto)); };
 const eslora = () => { const v = +form.eslora.value.trim().replace(",", "."); return !$("#caja-eslora").hidden && v > 0 && v <= 400 ? v : null; };
 new MutationObserver(verEslora).observe($("#objetos"), { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed"] });
 fetch("api/objetos").then(r => r.json()).then(d => {
@@ -136,7 +140,8 @@ $("#otro").addEventListener("change", e => {
   const o = e.target.selectedOptions[0];
   if (o.value) {
     const ya = [...document.querySelectorAll("#objetos button")].find(b => b.dataset.objeto === o.value);
-    ya ? ya.setAttribute("aria-pressed", true) : boton(o.value, o.text, true);
+    if (!ya) boton(o.value, o.text, true);
+    const b = ya ?? $("#objetos").lastElementChild; quitarDeSerie(b); b.setAttribute("aria-pressed", true);
   }
   e.target.value = "";
 });
@@ -205,7 +210,7 @@ function pintarParametros() {
 form.addEventListener("input", e => e.target.closest("label, .campo")?.querySelector(".consejo .luz")?.remove());  // hasta recalcular no se sabe
 function leerCaso() {
   const ruta = esTravesia() ? leerTravesia() : null;
-  if (!ruta && !form.posicion.value.trim()) throw Error("Falta la última posición conocida");
+  if (!ruta && !form.posicion.value.trim()) throw Error(haciaAtras() ? "Falta la posición del hallazgo" : "Falta la última posición conocida");
   if (!ruta && !form.hora.value) throw Error("Falta la hora");
   const objetos = [...document.querySelectorAll('#objetos [aria-pressed="true"]')].map(b => b.dataset.objeto);
   if (!objetos.length) throw Error("Elige al menos un objeto");
@@ -233,9 +238,9 @@ function leerCaso() {
   if (abatimientos.some(f => f[0] == null)) throw Error("Abatimiento: falta el multiplicador");
   if (abatimientos.length) ajustes.abatimientos = abatimientos.map(f => f.map(x => x ?? 0));
   const utc = v => v ? v + "Z" : null;
-  if (ruta && ajustes.hacia_atras) throw Error("«Salió y no llegó» se calcula hacia delante: quita «Hacia atrás» en Más datos del caso");
+  const sola = ruta || haciaAtras();   // hacia atrás se parte de una sola hora y posición
   return { posicion: ruta ? ruta.origen[0] : form.posicion.value, hora: ruta ? ruta.salida[0] : utc(form.hora.value), travesia: ruta, baliza: leerBaliza(), objetos, viento: manual ? flujo("viento") : null, corriente: manual ? flujo("corriente") : null, elegir: true,
-    hora_hasta: ruta ? null : utc(form.hora_hasta.value), posicion_hasta: ruta ? null : form.posicion_hasta.value.trim() || null, ajustes, combinar: manual ? $("#fuentes").value : "auto", experiencia };
+    hora_hasta: sola ? null : utc(form.hora_hasta.value), posicion_hasta: sola ? null : form.posicion_hasta.value.trim() || null, ajustes, combinar: manual ? $("#fuentes").value : "auto", experiencia };
 }
 
 /* ---------- Semáforo de fuentes ---------- */

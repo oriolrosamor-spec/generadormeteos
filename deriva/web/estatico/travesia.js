@@ -3,11 +3,21 @@
 const SITIOS = ["tr_origen", "tr_origen2", "tr_destino", "tr_destino2"], situados = {};   // {campo: {de: lo escrito, lat, lon, texto, nombre}}
 const esTravesia = () => form.tipo_caso.value === "travesia";
 let campoMapa = null, capaRuta = null, turnoRuta = 0;
+const haciaAtras = () => form.a_hacia_atras.value === "1";
+/** FORWARD o BACKTRACK. Debajo, lo que cabe en cada uno: una travesía solo va hacia delante. */
+function ponerSentido(atras) {
+  form.a_hacia_atras.value = form.dataset.sentido = atras ? "1" : "";
+  for (const b of $("#sentido").children) b.setAttribute("aria-pressed", b.dataset.sentido === form.a_hacia_atras.value);
+  $("#tipo-caso [data-tipo-caso=punto]").textContent = atras ? "Hallazgo" : "Última posición"; $("#tipo-caso [data-tipo-caso=travesia]").hidden = atras;
+  ponerTipo(atras && esTravesia() ? "punto" : form.tipo_caso.value);
+}
+$("#sentido").addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.sentido !== form.a_hacia_atras.value) { ponerSentido(b.dataset.sentido === "1"); cambio(); } });
 function ponerTipo(tipo) {
-  form.tipo_caso.value = tipo; const t = esTravesia();
+  if (tipo === "travesia" && haciaAtras()) { form.tipo_caso.value = tipo; form.a_hacia_atras.value = ""; return ponerSentido(false); }
+  form.tipo_caso.value = tipo; const t = esTravesia(), atras = haciaAtras();
   for (const b of $("#tipo-caso").children) b.setAttribute("aria-pressed", b.dataset.tipoCaso === tipo);
   const baliza = tipo === "baliza"; $("#baliza").hidden = !baliza;
-  $("label[for=posicion]").textContent = baliza ? "Posición de la alerta" : "Última posición conocida (LKP)"; $("label[for=hora]").textContent = baliza ? "Hora de esa posición (UTC)" : "Hora (UTC)";
+  $("label[for=posicion]").textContent = baliza ? "Posición de la alerta" : atras ? "Posición del hallazgo" : "Última posición conocida (LKP)"; $("label[for=hora]").textContent = baliza ? "Hora de esa posición (UTC)" : atras ? "Hora del hallazgo (UTC)" : "Hora (UTC)";
   $("#travesia").hidden = !t; $("#caja-posicion").hidden = $("#caja-hora").hidden = t;
   if (t) { marca?.remove(); marca = null; leerSitios(); } else { capaRuta?.remove(); capaRuta = null; leerPosicion(false); }
   notaSalida(); notaGobierno();
@@ -178,4 +188,4 @@ function rellenarTravesia({ origen, destino, salida, nudos, visto, falta, gobier
   form.tr_visto.value = visto ?? ""; form.tr_falta.value = falta ?? ""; form.tr_gobierno.value = gobierno ?? "incierto"; form.tr_desvio.value = desvio ?? ""; form.tr_navega.value = navega || "auto";
   form.tr_quitados.value = ""; form.tr_sin.value = (sin ?? []).join("|"); ponerTipo("travesia");
 }
-ponerTipo(form.tipo_caso.value); notaBaliza();
+ponerSentido(haciaAtras()); notaBaliza();

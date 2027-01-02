@@ -81,7 +81,7 @@ def calcular(caso):
                     suelo = a.minimo_deriva_kt * s0
                     de_l, de_r = max(de_l, suelo), max(de_r, suelo)
                 separacion = float(np.hypot(xr - xl, yr - yl))
-                if a.formula_error == "sarmap":
+                if a.formula_error == "suma":
                     # E = De + X alrededor de cada dátum.
                     parciales = [(xl, yl, de_l + a.x_mn), (xr, yr, de_r + a.x_mn)]
                 else:

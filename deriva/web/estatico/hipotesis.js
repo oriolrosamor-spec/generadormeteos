@@ -1,21 +1,22 @@
 "use strict";
 /* Lo contado con palabras -> los campos. Lo interpreta GARBÍ en este equipo (interpretar.py), sin IA; la persona lo repasa y pulsa Calcular. */
+let atrasPedido = false;   // con BACKTRACK puesto al preguntar
 let dichos = [];   // lo contado y cada contestación
 $("#sugerir").addEventListener("click", () => {
   const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"); esperaClaude++; caja.hidden = false; centro.caso();
   if (!texto) { caja.replaceChildren(nodo("p", "Escribe antes qué ha pasado.", "duda")); $("#hipotesis").focus(); return; }
-  interpretar([texto]);
+  atrasPedido = haciaAtras(); interpretar([texto]);
 });
 async function interpretar(lista) {
   const caja = $("#sugerido"), b = $("#sugerir"), caso = numeroCaso, turno = ++esperaClaude; b.disabled = true;
   try {
-    const d = await pedir("hipotesis", { dichos: lista });
+    const d = await pedir("hipotesis", { dichos: lista, atras: atrasPedido });
     if (caso === numeroCaso && turno === esperaClaude) { dichos = lista; ponerInterpretacion(d); }
   } catch (x) { if (turno === esperaClaude) { caja.querySelector(".fallo")?.remove(); caja.append(nodo("p", x instanceof TypeError || x instanceof SyntaxError ? "GARBÍ no contesta. ¿Sigue abierta su ventana?" : x.message, "duda fallo")); } }
   b.disabled = false;
 }
 function rellenar(c) {
-  form.eslora.value = c.eslora ?? "";
+  form.eslora.value = c.eslora ?? ""; form.a_hacia_atras.value = c.hacia_atras && !c.travesia ? "1" : "";
   if (c.travesia) rellenarTravesia(c.travesia);
   else if (c.baliza) { form.ba_tipo.value = c.baliza.tipo; form.ba_por.value = c.baliza.por; form.ba_error.value = ""; ponerTipo("baliza"); notaBaliza(); }
   else ponerTipo("punto");
@@ -24,7 +25,7 @@ function rellenar(c) {
   form.a_navegacion.value = c.navegacion ?? "";
   if (c.hora) { form.hora.value = c.hora; form.hora_hasta.value = c.hora_hasta; notaHora(); }
   if (c.objetos) ponerObjetos(c.objetos);
-  form.a_hacia_atras.value = c.hacia_atras ? "1" : "";
+  ponerSentido(haciaAtras());
   cambio();
 }
 const renglon = (luz, t, clase) => { const p = nodo("p", null, clase); p.append(nodo("b", LUZ[luz], "luz " + luz), " "); p.append(...[t].flat()); return p; };
@@ -78,7 +79,7 @@ let charla = null, borrador = "";   // [{ de, texto, respuesta }]; la hipótesis
 $("#a-claude").addEventListener("click", () => {
   const texto = $("#hipotesis").value.trim(), caja = $("#sugerido"); caja.hidden = false; centro.caso();
   if (!texto) { esperaClaude++; caja.replaceChildren(nodo("p", "Escribe antes qué ha pasado.", "duda")); $("#hipotesis").focus(); return; }
-  charla = []; borrador = ""; decir(texto);
+  charla = []; borrador = ""; atrasPedido = haciaAtras(); decir(texto);
 });
 async function decir(texto) {
   const caja = $("#sugerido"), b = $("#a-claude"), turno = ++esperaClaude, caso = numeroCaso, mia = charla, sigue = () => turno === esperaClaude && caso === numeroCaso;
@@ -102,7 +103,7 @@ async function decir(texto) {
     }
     b.disabled = true;
     reloj = setInterval(() => { dice.textContent = `Claude está pensando… ${Math.round((Date.now() - t0) / 1000)} s`; }, 500);
-    const d = await pedir("claude/hipotesis", { turnos: turnos.map(({ de, texto }) => ({ de, texto })) });
+    const d = await pedir("claude/hipotesis", { turnos: turnos.map(({ de, texto }, i) => ({ de, texto: !i && atrasPedido ? texto + "\n(Elegido BACKTRACK: se pregunta de dónde vino.)" : texto })) });
     if (!sigue()) return;
     const suyo = [d.mensaje, ...d.preguntas.map(x => "Pregunta: " + x), ...d.hipotesis.map(h => `Hipótesis: ${h.titulo}. ${h.porque}`)].filter(Boolean).join("\n") || "(sin respuesta)";
     charla = [...turnos, { de: "claude", texto: suyo.slice(0, 8000), respuesta: d }]; borrador = ""; pintarCharla(charla);

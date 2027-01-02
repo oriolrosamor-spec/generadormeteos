@@ -42,8 +42,8 @@ class Eleccion(unittest.TestCase):
         self.assertEqual(elegir({"navegacion": "radar"}, texto="39 10 N 2 20 E")[0].ajustes.error_posicion_mn, 1)
 
     def test_lo_manual_manda_y_se_marca(self):
-        c, f = elegir({"particulas": 500, "error_viento_kt": 5.0, "num_busqueda": 1, "formula_error": "sarmap"})
-        self.assertEqual((c.ajustes.particulas, c.ajustes.error_viento_kt, c.ajustes.formula_error), (500, 5, "sarmap"))
+        c, f = elegir({"particulas": 500, "error_viento_kt": 5.0, "num_busqueda": 1, "formula_error": "suma"})
+        self.assertEqual((c.ajustes.particulas, c.ajustes.error_viento_kt, c.ajustes.formula_error), (500, 5, "suma"))
         self.assertEqual([f[k]["luz"] for k in ("particulas", "error_viento_kt", "num_busqueda", "formula_error")], ["mala", "regular", "buena", "mala"])
         self.assertEqual(f["particulas"]["recomendado"], "5000")
         self.assertTrue(f["formula_error"]["principal"])

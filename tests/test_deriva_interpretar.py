@@ -70,6 +70,14 @@ class Tipos(unittest.TestCase):
         self.assertEqual(len(h["dudas"]), 2)
         self.assertEqual(primera("Alerta PLB por Doppler en 39 20.0 N 3 40.0 E a las 15:12 UTC")["baliza"], {"tipo": "PLB", "por": "doppler"})
 
+    def test_backtrack_elegido_en_pantalla(self):
+        atras = lambda t: interpretar([t], AHORA, atras=True)["hipotesis"][0]
+        self.assertTrue(atras("Lancha vista en 39 15 N 3 10 E a las 12")["campos"]["hacia_atras"])
+        self.assertFalse(any("FORWARD" in d for d in atras("Kayak encontrado vacío en 39 15 N 3 10 E a las 12")["dudas"]))
+        h = atras("Velero de 8 m salió de Portocolom hacia Maó hoy a las 9 y no ha llegado")       # sin hallazgo no hay de dónde partir
+        self.assertIn("travesia", h["campos"])
+        self.assertIn("se calcula en FORWARD", " ".join(h["dudas"]))
+
     def test_hallado_hacia_atras(self):
         for t in ("Se ha encontrado un kayak vacío en 39 15 N 3 10 E a las 12", "Aparece una persona fallecida en 39 15 N 3 10 E a las 12"):
             self.assertTrue(primera(t)["hacia_atras"], t)

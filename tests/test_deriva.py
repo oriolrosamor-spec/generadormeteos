@@ -114,10 +114,10 @@ class Iamsar(unittest.TestCase):
         self.assertAlmostEqual(error(0.2, minimo_deriva_kt=0.5), 0.5 * 24, places=4)
         self.assertAlmostEqual(error(0.2, error_corriente_kt=0.5, memoria_corriente_h=0), 0.3 * 24, places=4)
         self.assertAlmostEqual(error(4), 4 * 24 / 8, places=4)            # deriva larga: manda la fracción
-        self.assertAlmostEqual(error(0.2, formula_error="sarmap"), 0.2 * 24 / 8, places=4)
+        self.assertAlmostEqual(error(0.2, formula_error="suma"), 0.2 * 24 / 8, places=4)
 
-    def test_formula_sarmap(self):
-        c = caso(corriente=Serie.constante(90, 1), error_posicion_mn=1, formula_error="sarmap", error_deriva=0.3)
+    def test_formula_suma(self):
+        c = caso(corriente=Serie.constante(90, 1), error_posicion_mn=1, formula_error="suma", error_deriva=0.3)
         self.assertAlmostEqual(iamsar.calcular(c)[24]["persona"]["error_probable_mn"], 7.2 + 1, places=4)
 
     def test_tres_datums_mirando_a_sotavento(self):

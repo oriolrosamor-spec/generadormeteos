@@ -277,7 +277,7 @@ $("#desplegar").onclick = async () => {
   } catch (x) { planError(x.message); } finally { b.disabled = false; }
 };
 
-/** SARMAP escribe en Latin-1, no en UTF-8. */
+/** El SRUtxt va en Latin-1, no en UTF-8. */
 const bajarSru = (texto = plan.srutxt, nombre = "SRUreport.txt") => bajarFichero([Uint8Array.from(texto, c => c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63)], "text/plain", nombre);
 /** El mismo informe con una sola unidad: los conversores para FMS y consolas lo piden así. */
 function bajarSruDe(u) {
@@ -285,7 +285,7 @@ function bajarSruDe(u) {
   if (suyo) bajarSru(cabeza + suyo, `SRUreport_${u.nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9-]+/g, "_").replace(/_$/, "")}.txt`);
 }
 
-/** Una ruta por aeronave, con la altura en cada punto: el SRUtxt de SARMAP no la lleva. */
+/** Una ruta por aeronave, con la altura en cada punto: el SRUtxt no la lleva. */
 function bajarAlturas() {
   const limpio = t => t.replace(/[<>&"]/g, " ");
   const rutas = plan.van.filter(u => u.aerea).map(u => `<rte><name>${limpio(u.nombre)}</name><desc>${u.patron}, ${enPies(u.altura_m)}, ${cifra(u.busqueda_kt)} kt</desc>` +

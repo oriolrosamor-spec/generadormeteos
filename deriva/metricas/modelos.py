@@ -1,5 +1,5 @@
 """Error de deriva de cada modelo frente a la deriva medida por el radar de Ibiza. Objeto sin abatimiento: solo cuenta la corriente.
-SARMAP y SAROPS son aproximaciones a su método con nuestro motor, no resultados de esos programas. Deja modelos.pkl."""
+Los otros métodos SAR son aproximaciones con nuestro motor, no resultados de otros programas. Deja modelos.pkl."""
 import os; from .calculo import *; from .periodo import paso; from datetime import timezone; from multiprocessing import Pool
 from .. import Ajustes,Caso,calcular; from ..caso import Conjunto; from ..datos import Campo; from ..geo import a_plano
 PTS=[(38.69+a,.95+b) for a,b in ((0,0),(.12,.15),(.12,-.15),(-.12,.15),(-.12,-.15))]; HZ=(6,12,24,48)
@@ -67,7 +67,7 @@ def un_dia(i):
         v=deriva_real(i*24,la,lo); hz=tuple(h for h in HZ if h in v and h<=tope)
         if 24 not in hz: continue
         def corre(c,**k): return {h.horas:h for h in calcular(Caso(la,lo,d.replace(tzinfo=timezone.utc),'boya de deriva',None,c,ajustes=Ajustes(horizontes_h=hz,costa=False,**k))).horizontes}
-        R={'IAMSAR teórico':corre(C['SOCIB'],metodos=('iamsar',),minimo_deriva_kt=0),'SARMAP (aprox.)':corre(C['SOCIB'],metodos=('iamsar',),formula_error='sarmap'),
+        R={'IAMSAR teórico':corre(C['SOCIB'],metodos=('iamsar',),minimo_deriva_kt=0),'Otros métodos SAR (aprox.)':corre(C['SOCIB'],metodos=('iamsar',),formula_error='suma'),
            'SAROPS (aprox.)':corre(C['HYCOM'],metodos=('montecarlo',)),'GARBÍ':corre(Conjunto((C['SOCIB'],C['SMOC']),(1,1)),metodos=('montecarlo',))}
         for h in hz:
             real=v[h]; r.append((i,(la,lo),h,'Sin deriva',float(np.hypot(*a_plano(*real,la,lo))),None,None,None,None))

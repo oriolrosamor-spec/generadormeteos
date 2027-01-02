@@ -114,7 +114,7 @@ def flujo(fuente, tiempos, desde=False):
 
 @dataclass(frozen=True)
 class Ajustes:
-    """Parámetros de SARMAP, con valores por defecto listos para usar."""
+    """Parámetros del cálculo, con valores por defecto listos para usar."""
     # Método
     metodos: tuple = ("montecarlo", "iamsar")
     hacia_atras: bool = False              # Backtrack
@@ -140,7 +140,7 @@ class Ajustes:
     error_corriente_kt: float = 0.4
     memoria_corriente_h: float = 8.0
     # Área IAMSAR
-    formula_error: str = "manual"          # "manual" (cuadrática) o "sarmap" (suma)
+    formula_error: str = "manual"          # "manual" (cuadrática) o "suma"
     error_deriva: float = 0.125            # fracción de la deriva; 1/8 a 1/3
     minimo_deriva_kt: float = 0.3          # en "manual", el error de deriva no baja de esto por hora
     error_medio_mn: float = 0.1            # Y, navegación de la unidad de búsqueda
@@ -165,7 +165,7 @@ class Ajustes:
             (0 <= self.prob_trasluchada_h < 1, "prob_trasluchada_h"),
             (self.error_viento_kt >= 0 and self.error_corriente_kt >= 0, "error de viento o corriente"),
             (min(self.memoria_viento_h, self.memoria_corriente_h, self.minimo_deriva_kt) >= 0, "memoria del error o minimo_deriva_kt"),
-            (self.formula_error in ("manual", "sarmap"), "formula_error"),
+            (self.formula_error in ("manual", "suma"), "formula_error"),
             (0 <= self.error_deriva <= 1 and self.error_medio_mn >= 0, "error_deriva o error_medio_mn"),
             (self.num_busqueda >= 1, "num_busqueda"),
             (self.factor_seguridad is None or self.factor_seguridad >= 1, "factor_seguridad"),

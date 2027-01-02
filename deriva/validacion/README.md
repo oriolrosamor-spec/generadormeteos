@@ -23,7 +23,7 @@ Son 370 salidas en 57 fechas, a las 06 UTC, con el objeto «boya de deriva» y l
 
 - La zona Monte Carlo cumple lo que promete, 50 y 90 %, con pocos puntos de diferencia en los cuatro plazos: ver «Tamaño de la zona».
 - El área IAMSAR con `error_deriva` = 1/8 a secas se quedaba muy pequeña. Desde esta validación, De nunca baja de `minimo_deriva_kt` por hora.
-  Los 0,3 nudos eran entonces el valor por defecto del Monte Carlo: no se ajustaron a estas boyas. La fórmula `sarmap` sigue sin ese mínimo.
+  Los 0,3 nudos eran entonces el valor por defecto del Monte Carlo: no se ajustaron a estas boyas. La fórmula `suma` sigue sin ese mínimo.
 - El centro previsto no mejora a la última posición. Un círculo de la misma superficie puesto en ella acierta igual.
 - SOCIB, SMOC y HYCOM fallan parecido (0,33 a 0,39 nudos). Promediar dos ayuda un poco. El radar HF de Ibiza falla 0,16 donde llega.
 
@@ -399,7 +399,7 @@ Semáforo: `s1_factores.py`, `s2_modelos.py`, `s3_radar.py`.
 Tamaño de la zona: `q1_calidad.py`, `q2_radar.py`, `q3_estrategias.py`, `q4_memoria.py`, `q5_resumen.py`, `figura6.py`, `figura7.py`.
 Disponibilidad: `d1_puntualidad.py`, `d2_cobertura.py`, `d3_informe.py`; todo en gráficas, `d4_visual.py`.
 Oleaje: `o1_boyas.py`, `o2_sapo.py`, `o3_oleaje.py`, `o4_viento_u_ola.py`, `o5_otras_olas.py`.
-Métricas por semanas: ya no están aquí, sino en `deriva/metricas` y en la pantalla (Datos oceanográficos, Informe de métricas). A mano: `GARBI_DESDE=2026-10-01 GARBI_HASTA=2026-12-31 python -m deriva.metricas salida.pdf`; lo descargado queda en `GARBI_METRICAS` o en `~/GARBI/metricas`. SARMAP y SAROPS son aproximaciones a su método con este motor, no resultados de esos programas.
+Métricas por semanas: ya no están aquí, sino en `deriva/metricas` y en la pantalla (Datos oceanográficos, Informe de métricas). A mano: `GARBI_DESDE=2026-10-01 GARBI_HASTA=2026-12-31 python -m deriva.metricas salida.pdf`; lo descargado queda en `GARBI_METRICAS` o en `~/GARBI/metricas`. Otros métodos SAR y SAROPS son aproximaciones con este motor, no resultados de esos programas.
 Fuerza de la corriente y corrección con boya: `x1_fuerza.py`, `x2_viento_boya.py`, `x3_fuerza_motor.py` (`0 12`, `1 12`, `2 12` y sin nada, la tabla).
 `resultados.csv` guarda cada salida.
 

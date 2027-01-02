@@ -344,7 +344,7 @@ function limpiar() {
   capaDeriva.activa = false; imagen = null; marca?.remove(); marca = null;
   form.reset(); elige("ia"); for (const m of form.querySelectorAll(".consejo")) m.remove();
   ponerHora(0); error(); $("#posicion-nota").textContent = "Escríbela o pulsa en el mapa."; $("#posicion-nota").className = "";
-  ponerObjetos(["persona"]);
+  ponerObjetos(["persona"]); objetoDeSerie = true;
   // Ni la ola, ni la visibilidad, ni las unidades marcadas de otro caso pueden colarse en este.
   for (const id of ["#plan-ola", "#plan-visibilidad", "#plan-cobertura", "#plan-aviso"]) $(id).value = "";
   $("#capas").replaceChildren(); $("#ajuste-prob").hidden = true; $("#ajustes-vacio").hidden = false; cerrarAjustes();
@@ -353,10 +353,11 @@ function limpiar() {
   $("#plan-resultado").replaceChildren(); $("#pestanas").replaceChildren();
   $("#lleno").hidden = $("#viejo").hidden = $("#boton3d").hidden = $("#aclarar").hidden = true; $("#vacio").hidden = false;
   ver3d(false);
-  ponerTipo("punto"); casillasCaso(); $("#limpio").hidden = true; limpiarMapa(false); $("#sugerido").hidden = true; centro.cerrar(); ventanaBusqueda = null;
+  form.tipo_caso.value = "punto"; ponerSentido(false); casillasCaso(); $("#limpio").hidden = true; limpiarMapa(false); $("#sugerido").hidden = true; centro.cerrar(); ventanaBusqueda = null;
   $("#capas-mar-nota").hidden = true; refrescar();
 }
 function ponerObjetos(lista) {
+  objetoDeSerie = false;
   for (const b of document.querySelectorAll("#objetos button")) {
     if (!(b.dataset.objeto in FRECUENTES)) b.remove(); else b.setAttribute("aria-pressed", lista.includes(b.dataset.objeto));
   }
@@ -388,7 +389,8 @@ async function abrir(f) {
   try {
     limpiar(); modo = d.modo;
     for (const [k, v] of Object.entries(d.campos)) if (form.elements[k]) form.elements[k].value = v;
-    ponerObjetos(d.objetos); $("#fuentes").value = d.combinar; elige(d.elige ?? "manual"); notaHora(); ponerTipo(form.tipo_caso.value || "punto");
+    ponerObjetos(d.objetos); $("#fuentes").value = d.combinar; elige(d.elige ?? "manual"); notaHora(); form.tipo_caso.value ||= "punto"; ponerSentido(haciaAtras());
+    const f = form.a_formula_error; if (d.campos.a_formula_error && !f.value) f.value = "suma";   // los casos guardados antes la llamaban de otra forma
     if (d.capas?.length) { for (const c of mias) c.grupo?.remove(); mias = []; anadirMias(d.capas); }
     ponerDibujos(d.dibujos);
     verPanel("caso");

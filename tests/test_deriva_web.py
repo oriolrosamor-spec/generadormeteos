@@ -37,6 +37,12 @@ class Ajustes(unittest.TestCase):
         self.addCleanup(p.stop)
         self.c = TestClient(app)
 
+    def test_otros_programas_no_se_nombran(self):
+        """Ni en pantalla ni en los informes: como mucho, «otros métodos SAR»."""
+        for f in (Path(__file__).resolve().parent.parent / "deriva").rglob("*"):
+            if f.suffix in (".py", ".js", ".html", ".css", ".md"):
+                self.assertNotIn("sar" + "map", f.read_text("utf-8").lower(), f)
+
     def test_el_lanzador_reconoce_al_servidor(self):
         """Si no lo reconoce, GARBI se queda en «Arrancando» y no abre el navegador."""
         import re

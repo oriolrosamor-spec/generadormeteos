@@ -15,7 +15,7 @@ from .unidades import _libre, _tierra, distancia
 
 NOMBRES = {"PS": "Paralelos", "CS": "Barrido transversal", "SS": "Cuadro expansivo", "VS": "Sectores",
            "TSR": "Por la derrota, ida y vuelta", "TSN": "Por la derrota, solo ida", "OS": "Costeo"}
-SARMAP = {"PS": "Parallel Search", "CS": "Creeping Line Search", "SS": "Expanding Square Search", "VS": "Sector Search",
+NOMBRES_SRU = {"PS": "Parallel Search", "CS": "Creeping Line Search", "SS": "Expanding Square Search", "VS": "Sector Search",
           "TSR": "Track Line Return Search", "TSN": "Track Line Non-Return Search", "OS": "Shoreline Search"}
 DE_AREA = {"PS", "CS"}
 RADIO = {True: (2.0, 20.0), False: (0.5, 5.0)}    # mn, de un sector: aeronave y superficie (5.6.33 y 5.6.39)

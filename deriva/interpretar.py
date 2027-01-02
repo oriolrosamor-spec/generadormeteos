@@ -497,8 +497,9 @@ def _supuestos(base, plano, objetos):
     return [escrito]
 
 
-def interpretar(dichos, ahora=None):
-    """{mensaje, preguntas, hipotesis: [{titulo, porque, dudas, campos, entendido}]}. `dichos`: lo contado y cada contestación, por orden. Horas de los campos, en UTC."""
+def interpretar(dichos, ahora=None, atras=False):
+    """{mensaje, preguntas, hipotesis: [{titulo, porque, dudas, campos, entendido}]}. `dichos`: lo contado y cada contestación, por orden. Horas de los campos, en UTC.
+    `atras`: se ha elegido BACKTRACK; una travesía sin posición manda sobre eso."""
     dichos = [unicodedata.normalize("NFC", d) for d in ([dichos] if isinstance(dichos, str) else dichos) if d.strip()]
     dichos, sabe = contexto.aparta(dichos)
     dichos, erratas = zip(*map(dicho.corrige, dichos)) if dichos else ((), ())
@@ -515,7 +516,13 @@ def interpretar(dichos, ahora=None):
     hallado = HALLADO.search(plano) and (objetos and (VACIO.search(plano) or "persona fallecida" in objetos))
     if hallado:
         campos["hacia_atras"] = True
-        dudas.append("Se entiende que preguntas de dónde vino. Si no, cambia el sentido abajo")
+        if not atras:
+            dudas.append("Se entiende que preguntas de dónde vino. Si no, elige FORWARD")
+    elif atras and not campos.get("hacia_atras"):
+        if "posicion" not in campos and _ruta(plano, "patera" in objetos):
+            dudas.append("Salió y no llegó: se calcula en FORWARD. Para BACKTRACK hace falta dónde y cuándo se encontró algo")
+        else:
+            campos["hacia_atras"] = True
 
     # ----- Desde la playa: el supuesto es que empezó a derivar a la salida
     if "cerca" in campos and "posicion" not in campos and not campos.get("hacia_atras") and not set(objetos) & CASCOS and (set(objetos) & LIGEROS or BANO.search(plano) and any(o.startswith("persona") for o in objetos)) and "destino" not in (_ruta(plano, False) or {}) \

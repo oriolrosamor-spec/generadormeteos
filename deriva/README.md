@@ -3,8 +3,8 @@
 Con posición, hora y objeto devuelve las zonas de búsqueda a +6, +12, +24, +48 y +72 h.
 Es independiente de la app de boletines.
 
-> Herramienta de apoyo y formación, contrastada con [boyas reales](validacion/README.md) pero no con casos SAR. No sustituye a SARMAP
-> ni a los procedimientos en vigor.
+> Herramienta de apoyo y formación, contrastada con [boyas reales](validacion/README.md) pero no con casos SAR. No sustituye
+> a los procedimientos en vigor.
 
 ```bash
 pip install -r deriva/requirements.txt
@@ -114,11 +114,11 @@ el punto de la ruta en que pudo ocurrir.
   Tiene en cuenta la costa.
 - **IAMSAR**: dátums a ambos lados del viento y E = √(De² + X² + Y²), como el Manual SAR. De es 1/8 de la deriva o
   0,3 nudos por hora (`minimo_deriva_kt`), lo mayor: con 1/8 a secas, el área dejaba fuera el 95 % de las [boyas reales](validacion/README.md).
-  Con `formula_error="sarmap"`, E = De + X, sin ese mínimo, como el programa. No tiene en cuenta la costa.
+  Con `formula_error="suma"`, E = De + X, sin ese mínimo. No tiene en cuenta la costa.
 
-## Ajustes de SARMAP
+## Ajustes habituales en otros métodos SAR
 
-| SARMAP | `Ajustes` o `Caso` |
+| Otros métodos SAR | `Ajustes` o `Caso` |
 |---|---|
 | Forward / Backtrack | `hacia_atras` |
 | Simulation length, Output interval | `horizontes_h` («Salida cada» en pantalla) |
@@ -240,7 +240,7 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
   patrones salen los datos, y la tecla de cada dato sale «por confirmar». El rumbo es verdadero y las separaciones se redondean a décimas, con aviso. Sin comprobar en la aeronave.
 - **Ancho de barrido**: para persona en el agua, por visibilidad, altura y velocidad según el apéndice N del IAMSAR II (ed. 2025), con dos cautelas: en
   superficie nunca más de 0,3 mn, porque la tabla es de buques mercantes; y por debajo de su primera casilla baja en proporción hasta cero. Si el
-  manual da cero, la unidad no se despliega. Para los demás objetos hay que escribirlo. Es visual y de día. Tripulación fatigada: 10 % menos, como SARMAP.
+  manual da cero, la unidad no se despliega. Para los demás objetos hay que escribirlo. Es visual y de día. Tripulación fatigada: 10 % menos.
 - **Supervivencia en el agua** (solo persona): temperatura del mar de Copernicus y, si falla, SOCIB, un modelo mundial o la boya; límite realista del
   IAMSAR II (figura N-14) y frío por viento (N-13), en pantalla, SAR Action y SAR Report. Las horas se cuentan desde la última posición: es lo más que puede
   llevar. En una derrota salen el mínimo y el máximo. Es para ropa normal, no vale con traje, y por encima de 19,7 °C la curva no da límite. **Informa y nada
@@ -265,7 +265,7 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 - **Viento y corriente**: vectores en el mapa y sobre el relieve, a la hora de la simulación. Con varias fuentes, su media.
 - **Centro**: punto verde (en 3D, con un palo discontinuo) en la media de las partículas, con la probabilidad por mn² que queda
   ahí. La última posición no se mueve. Si la nube se parte en dos, el centro puede caer entre las dos cimas.
-- **SRUtxt**: misma estructura que el informe SRU de SARMAP.
+- **SRUtxt**: misma estructura que los informes SRU de otros métodos SAR.
 
 - **Aceptar o personalizar**: tras desplegar, la búsqueda que da más POS se acepta tal cual o se cambia en el mapa: mover, estirar, girar o poner medidas. Se ve
   al momento la POS frente a la de GARBÍ y se puede volver a ella. La aceptada sale en el Informe forward. Al actualizar el plan, la zona vuelve a ser la óptima.
