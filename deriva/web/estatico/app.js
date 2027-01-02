@@ -124,8 +124,7 @@ $("#objetos").addEventListener("click", e => {
 });
 /** La eslora solo se pregunta si se busca un barco: con ella se sabe a qué distancia se ve. */
 const CON_ESLORA = /lancha|patera|embarcación|barca|moto|pesquero|velero|vela |buque/;
-const verEslora = () => { const n = document.querySelectorAll('#objetos [aria-pressed="true"]').length, x = $("#objetos-nota"); x.hidden = n < 2; x.textContent = `Se calculan los ${n}, cada uno con su deriva. Para quitar uno, púlsalo.`;
-  $("#caja-eslora").hidden = ![...document.querySelectorAll('#objetos [aria-pressed="true"]')].some(b => CON_ESLORA.test(b.dataset.objeto)); };
+const verEslora = () => { $("#caja-eslora").hidden = ![...document.querySelectorAll('#objetos [aria-pressed="true"]')].some(b => CON_ESLORA.test(b.dataset.objeto)); };
 const eslora = () => { const v = +form.eslora.value.trim().replace(",", "."); return !$("#caja-eslora").hidden && v > 0 && v <= 400 ? v : null; };
 new MutationObserver(verEslora).observe($("#objetos"), { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed"] });
 fetch("api/objetos").then(r => r.json()).then(d => {
