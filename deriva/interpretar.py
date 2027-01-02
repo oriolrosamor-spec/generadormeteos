@@ -85,6 +85,11 @@ def _sitio(trozo, patera=False):
             return H._isla(dicho), H._isla(dicho), None
         try:
             nombre, lat, lon = H.situar(dicho)
+            if _en_seco(lat, lon, 0.5):         # de Sant Miquel se sale por el Port de Sant Miquel
+                for clase in ("port", "cala", "platja"):
+                    if cerca := [h for h in H.lugares().get((clase, *H.clave(dicho)), []) if distancia([(lat, lon), h[2:]]) < 5]:
+                        _, nombre, lat, lon = min(cerca)
+                        return f"{nombre} · {texto_posicion(lat, lon)}", nombre, (lat, lon)
             return nombre, nombre, (lat, lon)
         except ValueError as e:
             if "Hay varios" in str(e):

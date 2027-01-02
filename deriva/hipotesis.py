@@ -68,6 +68,8 @@ def buscar_lugar(texto):
         if hay and not (n == 1 and k[0] in GENERICAS | SUELTAS):  # «punta de X» sin la X no es ningún sitio
             # Con «Sant Antoni» se piensa en Sant Antoni de Portmany: los pueblos e islas que empiezan igual también cuentan.
             largos = [h for otra, hs in lugares().items() if len(otra) > n and otra[:n] == k for h in hs if h[0] <= 2]
+            if any(h[0] in (1, 2) for h in hay):        # es Canar es el pueblo, no su islote
+                hay = [h for h in hay if h[0] != 0.5]
             mejor = min(h[0] for h in hay)
             if mejor > 0:
                 hay = [*hay, *largos]

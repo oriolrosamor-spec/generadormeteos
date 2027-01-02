@@ -227,5 +227,29 @@ class Pantalla(unittest.TestCase):
             self.assertTrue(any("puede ir suelta" in a for a in d["avisos"]))
 
 
+class Freus(unittest.TestCase):
+    def test_es_pas_no_se_cruza(self):
+        """Entre Formentera y s'Espalmador se pasa a pie: ni derrotas ni unidades."""
+        from deriva import derrota, unidades
+        self.assertTrue(derrota.seco((38.775, 1.415), (38.775, 1.455)))
+        self.assertFalse(unidades._libre((38.775, 1.425), (38.775, 1.445)))
+        for navega in ("", "cabotaje", "altura"):
+            for nombre, g in derrota.rutas((38.73492, 1.41528), (38.905, 1.4467), navega):
+                c = ((38.73492, 1.41528), *g, (38.905, 1.4467))
+                self.assertFalse(any(derrota._cruza(p, q, (38.765, 1.4345), (38.783, 1.4285)) for p, q in zip(c, c[1:])), (navega, nombre, g))
+
+    def test_los_islotes_de_los_freus(self):
+        """Miden 200 m: ni se pisan ni un buque se cuela entre ellos."""
+        from deriva import derrota, navegacion
+        ibiza, denia, vedella = (38.905, 1.4467), (38.85, .12), (38.9135, 1.2215)
+        for navega, destino in (("", denia), ("altura", denia), ("cabotaje", vedella), ("altura", vedella)):
+            nombre, g = next(r for r in derrota.rutas(ibiza, destino, navega) if "Freus" in r[0])
+            c = (ibiza, *g, destino)
+            self.assertEqual([m for m in navegacion.revisar(c, navega) if m[0] == "tierra"], [], navega)
+            if navega == "altura":
+                lejos = derrota._lector(c)
+                self.assertGreater(min(float(lejos(*navegacion._puntos(p, q)).min()) for p, q in zip(c[1:], c[2:-1])), .35)
+
+
 if __name__ == "__main__":
     unittest.main()

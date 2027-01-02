@@ -57,7 +57,10 @@ def _ahorrable(camino, navega, cerrado=None):
 
 
 def corregir(camino, navega="", cerrado=None):
-    return sobran(camino, _ahorrable(camino, navega, cerrado)) if len(camino) > 2 else list(camino)
+    antes, camino = None, list(camino)
+    while camino != antes and len(camino) > 2:      # quitar uno puede dejar de más otro anterior
+        antes, camino = camino, sobran(camino, _ahorrable(camino, navega, cerrado))
+    return camino
 
 
 def revisar(camino, navega="", cerrado=None):

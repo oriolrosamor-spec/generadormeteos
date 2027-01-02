@@ -20,7 +20,26 @@ PUERTO_MN = 4           # lo que se sale de un puerto o una ría no cuenta como 
 
 def _tierra(lat, lon):
     from opendrift.readers.reader_global_landmask import get_mask
-    return np.asarray(get_mask().contains_many(np.atleast_1d(lon).astype(float), np.atleast_1d(lat).astype(float)))
+    lat, lon = np.atleast_1d(lat).astype(float), np.atleast_1d(lon).astype(float)
+    return np.asarray(get_mask().contains_many(lon, lat)) | sin_agua(lat, lon)
+
+
+# Pasos que la línea de costa da por abiertos y no tienen agua ni para una embarcación: se vadean a pie.
+SIN_AGUA = (((38.7725, 1.4345), (38.7775, 1.4325)),)        # es Pas, entre Formentera y s'Espalmador
+
+
+def sin_agua(lat, lon):
+    """Si el punto está en uno de esos pasos, a menos de 0,06 mn de la línea que los cierra."""
+    lat, lon = np.asarray(lat, float), np.asarray(lon, float)
+    en = np.zeros(lat.shape, bool)
+    for (a, b), (c, d) in SIN_AGUA:
+        k = (lat > min(a, c) - .001) & (lat < max(a, c) + .001) & (lon > min(b, d) - .0013) & (lon < max(b, d) + .0013)
+        if k.any():
+            f = np.cos(np.radians(a))
+            x, y, u, v = (lon[k] - b) * f, lat[k] - a, (d - b) * f, c - a
+            t = np.clip((x * u + y * v) / (u * u + v * v), 0, 1)
+            en[k] |= np.hypot(x - t * u, y - t * v) * 60 < .06
+    return en
 
 
 def millas(a, b):
@@ -28,7 +47,7 @@ def millas(a, b):
 
 
 # Lo que cuesta cada milla según lo lejos que pasa de tierra, ya con la ruta elegida: de punta a punta se va derecho.
-A_RUMBO = {"": ((0, .5, 1, 2), (20, 6, 2, 1)), "cabotaje": ((0, .3, .6, 1, 20, 40), (40, 20, 5, 1, 1, 1.25)), "altura": ((0, 1, 1.5, 3, 5, 8), (80, 40, 12, 2.2, 1.15, 1))}
+A_RUMBO = {"": ((0, .5, 1, 2), (20, 6, 2, 1)), "cabotaje": ((0, .3, .6, 1, 20, 40), (40, 20, 5, 1, 1, 1.25)), "altura": ((0, .5, 1, 1.5, 3, 5, 8), (600, 80, 40, 12, 2.2, 1.15, 1))}
 VIRAJE_MN = 0.3         # lo que cuesta cada viraje: por menos no se quiebra la derrota
 CERCA_MN = 1.5          # de un puerto: dentro y en la bocana se pasa como se puede
 SALIDA_MN = 0.1         # el resguardo entre la bocana y `LIBRE_MN`
@@ -38,20 +57,20 @@ MUELLE_MN = 0.6         # lo único que puede ir sobre tierra: del punto que se 
 def seco(a, b):
     """Si el tramo cruza tierra, sin contar lo pegado a sus dos extremos."""
     d = millas(a, b)
-    f = np.linspace(0, 1, max(int(d / 0.08), 2) + 1)
+    f = np.linspace(0, 1, max(int(d / 0.03), 2) + 1)       # los islotes de los Freus no llegan a 0,08 mn
     f = f[(f * d > MUELLE_MN) & ((1 - f) * d > MUELLE_MN)]
     return bool(len(f) and _tierra(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])).any())
 
 
 def _de_cerca(costa, puerto, navega=""):
     """Lo que cuesta una milla a `costa` millas de tierra, cerca de un puerto: dentro y en la bocana, lo que haya; fuera, nada de pasos estrechos, y un buque menos."""
-    fuera = (0, .2, .5, 1) if navega == "altura" else (0, .15, .3, .5)
-    return np.where(puerto < CERCA_MN, np.interp(costa, (0, .1, .3, .5), (12, 4, 1.3, 1)), np.interp(costa, fuera, (60, 30, 4, 1)))
+    fuera, tarifa = ((0, .2, .5, 1), (600, 300, 10, 1)) if navega == "altura" else ((0, .15, .3, .5), (60, 30, 4, 1))
+    return np.where(puerto < CERCA_MN, np.interp(costa, (0, .1, .3, .5), (12, 4, 1.3, 1)), np.interp(costa, fuera, tarifa))
 
 
 def resguardo(puerto, navega):
     """Lo más cerca de tierra que se puede pasar, a `puerto` millas del puerto más próximo."""
-    return np.where(puerto > LIBRE_MN, MINIMO_MN[navega], np.where(puerto > CERCA_MN, SALIDA_MN, 0))
+    return np.where(puerto > LIBRE_MN, MINIMO_MN[navega], np.where(puerto > CERCA_MN, .5 if navega == "altura" else SALIDA_MN, 0))
 
 
 @lru_cache(maxsize=256)
@@ -183,7 +202,7 @@ def _tensar(camino, navega, cerrado):
     N = np.array(nodos)
     lejos_de, tarifa = _lector(N), A_RUMBO[navega]
     def precio(y, x):
-        """(lo que cuesta ahí la milla, si pasa más arrimado de lo que debe, millas a la costa)"""
+        """(lo que cuesta ahí la milla, cuánto más arrimado pasa de lo que debe, de 0 a 1, millas a la costa)"""
         lejos, puerto = lejos_de(y, x), np.inf
         v = np.interp(lejos, *tarifa)
         for p in (a, b):                    # de un puerto se sale como se puede
@@ -191,7 +210,7 @@ def _tensar(camino, navega, cerrado):
             v = np.where(r < LIBRE_MN, np.minimum(v, _de_cerca(lejos, r, navega)), v)
             puerto = np.minimum(puerto, r)
         debe = resguardo(puerto, navega)
-        return v, lejos < np.where(debe, debe + .1, 0), lejos
+        return v, np.where(debe > 0, np.clip(1 - lejos / (debe + .1), 0, 1), 0), lejos
 
     def costes(P, Q, tope=np.inf):
         """Lo que cuesta ir derecho de cada `P` a su `Q`; infinito si pisa tierra, cruza el canal tapado o no puede bajar de `tope`."""
@@ -220,9 +239,20 @@ def _tensar(camino, navega, cerrado):
         tierra = lejos < lejos_de.error     # más afuera no hace falta mirar
         tierra[tierra] = _tierra(y[tierra], x[tierra])
         mal = np.bincount(cual, tierra & ~muelle, len(d)) > 0
+        # Un islote cabe entre dos puntos: junto a tierra se mira cada 0,03 mn.
+        paso = (d / (cuantos - 1))[cual]
+        k = np.flatnonzero((lejos < lejos_de.error + paso) & (paso > .035) & ~mal[cual])
+        if len(k):
+            n = int(np.ceil(paso[k].max() / .03))
+            u = (t[k, None] + (np.arange(n) / n - .5) * (paso[k] / d[cual[k]])[:, None]).ravel()
+            k = np.repeat(k, n)
+            i = cual[k]
+            ok = (u > 0) & (u < 1) & ~((P[i] == a).all(1) & (u * d[i] <= MUELLE_MN) | (Q[i] == b).all(1) & ((1 - u) * d[i] <= MUELLE_MN))
+            i, u = i[ok], u[ok]
+            mal |= np.bincount(i, _tierra(*(P[i, j] + u * (Q[i, j] - P[i, j]) for j in (0, 1))), len(d)) > 0
         if cerrado:
             mal |= [_cruza(p, q, *cerrado) for p, q in zip(P, Q)]
-        return np.where(mal, np.inf, np.bincount(cual, v, len(d)) / cuantos * d + VIRAJE_MN + 200 * (np.bincount(cual, arrimado, len(d)) > 0))
+        return np.where(mal, np.inf, np.bincount(cual, v, len(d)) / cuantos * d + VIRAJE_MN + 200 * np.maximum.reduceat(arrimado, np.r_[0, np.cumsum(cuantos)[:-1]]))
     m, mejor, de = len(N), np.full(len(N), np.inf), np.zeros(len(N), int)
     mejor[0] = 0
     for i in range(m - 1):
@@ -253,6 +283,24 @@ def _tensar(camino, navega, cerrado):
                 k += 1
             if not cambia:
                 break
+        if paso == 3:       # lo que va arrimado, por el centro del freo y no entre dos piedras
+            k = 0
+            while k < len(v) - 1:
+                pata = lambda i, j: float(sum(costes(v[n], v[n + 1])[0] for n in range(i, j)))
+                if pata(k, k + 1) > millas(v[k], v[k + 1]) + 40:
+                    for i, j in ((k, k + 1), (max(k - 1, 0), k + 1), (k, min(k + 2, len(v) - 1)), (max(k - 1, 0), min(k + 2, len(v) - 1))):
+                        p, q = np.array(v[i]), np.array(v[j])
+                        ya, d = pata(i, j), millas(p, q)
+                        if d <= 2:
+                            continue
+                        t, lado = (m.ravel()[:, None] for m in np.meshgrid(np.arange(1, d, .5) / d, np.arange(-3, 3.1, .25)))
+                        u = (q - p) * (1, coseno) / d * 60
+                        c = p + t * (q - p) + lado / 60 * np.array([-u[1], u[0] / coseno])
+                        otros = costes(p, c, ya) + costes(c, q, ya)
+                        if otros.min() < ya - 1:
+                            v[i + 1:j] = [c[int(otros.argmin())]]
+                            break
+                k += 1
     from .navegacion import corregir
     return [tuple(map(float, p)) for p in corregir([tuple(p) for p in v], navega, cerrado)]
 
@@ -339,7 +387,7 @@ def giros(a, b, holgura=HOLGURA, cerrado=None, navega=""):
 
 # Cómo se navega según la embarcación. Cifras propias, de partida, hasta tener trazas AIS: (millas a la costa, lo que cuesta cada milla ahí).
 NAVEGA = {"cabotaje": ((0, 0.3, 0.6, 1, 4, 8, 15), (40, 20, 5, 1, 1, 1.15, 1.25)),        # a la vista de la costa, sin pegarse a las rocas
-          "altura": ((0, 1, 1.5, 3, 5, 8), (80, 40, 12, 2.2, 1.15, 1))}                       # un buque: nunca a menos de una milla y, si puede, a cinco o más
+          "altura": ((0, .35, .5, 1, 1.5, 3, 5, 8), (80, 50, 14, 10, 6, 2.2, 1.15, 1))}                       # un buque: nunca a menos de una milla, salvo en un freo, y, si puede, a cinco o más
 MINIMO_MN = {"": 0.1, "cabotaje": 0.25, "altura": 1.0}
 LIBRE_MN = 5            # alrededor de los dos puertos no se exige distancia
 
@@ -350,7 +398,12 @@ def _a_costa(sur, norte, oeste, este, malla):
     from scipy.ndimage import distance_transform_edt
     lats, lons = np.arange(sur, norte + malla / 2, malla), np.arange(oeste, este + malla / 2, malla)
     la, lo = np.meshgrid(lats, lons, indexing="ij")
-    tierra = _tierra(la.ravel(), lo.ravel()).reshape(la.shape)
+    # Un islote de 200 m cabe entre dos puntos de la malla: se miran también los de en medio.
+    n = int(np.ceil(malla / .0015)) if malla <= .006 else 1
+    tierra = np.zeros(la.shape, bool)
+    for i in range(n):
+        for j in range(n):
+            tierra |= _tierra((la + malla * (i - n // 2) / n).ravel(), (lo + malla * (j - n // 2) / n).ravel()).reshape(la.shape)
     if not tierra.any():
         return lats, lons, np.full(la.shape, 99.0)
     return lats, lons, distance_transform_edt(~tierra, sampling=(60 * malla, 60 * malla * np.cos(np.radians((sur + norte) / 2))))

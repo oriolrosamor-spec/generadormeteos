@@ -561,7 +561,8 @@ def conjunto(busquedas, relieve):
     for b in hechas:
         if b.patron == "OS":     # sus partículas están en la orilla, fuera del mapa (`solo_en_la_mar`)
             poc, pos = poc + b.poc, pos + b.pos
-    return min(float(poc), 1.0), min(float(pos), 1.0)
+    # Lo que un barrido ve de refilón fuera de su zona no se le ha apuntado a ninguna: el conjunto no puede dar más que la suma.
+    return min(float(poc), sum(b.poc for b in hechas), 1.0), min(float(pos), sum(b.pos for b in hechas), 1.0)
 
 
 def _cabe(zona, dentro, n=40, salvo=0.0):

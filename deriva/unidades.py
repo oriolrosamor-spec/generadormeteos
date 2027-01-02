@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
+from .derrota import sin_agua
+
 
 TIPOS = {"helicoptero": "Helicóptero", "avion": "Avión", "salvamar": "Salvamar", "guardamar": "Guardamar", "remolcador": "Remolcador", "lancha": "Lancha"}
 AEREAS = {"helicoptero", "avion"}
@@ -126,13 +128,13 @@ def _tierra(lat, lon):
     from opendrift.readers.reader_global_landmask import get_mask
     lat, lon = np.ascontiguousarray(np.atleast_1d(lat), float), np.ascontiguousarray(np.atleast_1d(lon), float)
     if lat.size < 2000:
-        return np.asarray(get_mask().contains_many(lon, lat))
+        return np.asarray(get_mask().contains_many(lon, lat)) | sin_agua(lat, lon)
     k = lat.shape, lat.tobytes(), lon.tobytes()
     r = _mallas.get(k)
     if r is None:
         if len(_mallas) > 100:
             _mallas.clear()
-        r = _mallas[k] = np.asarray(get_mask().contains_many(lon, lat))
+        r = _mallas[k] = np.asarray(get_mask().contains_many(lon, lat)) | sin_agua(lat, lon)
     return r.copy()
 
 
