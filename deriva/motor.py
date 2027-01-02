@@ -201,6 +201,8 @@ def calcular(caso, pasadas=()):
     a = caso.ajustes
     if pasadas and (a.hacia_atras or "montecarlo" not in a.metodos):
         raise ValueError("Para descontar lo ya buscado hace falta el cálculo hacia delante con Monte Carlo")
+    if caso.travesia:
+        caso.travesia.abrigar(caso.viento)
     avisos = _avisos(caso)
     horizontes = [Horizonte(h, caso.instante(h)) for h in a.horizontes_h]
     nacer, pista, nube = [], [], []

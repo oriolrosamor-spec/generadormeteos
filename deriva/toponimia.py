@@ -27,7 +27,7 @@ Argel|algiers,alger|36.78|3.08;Orán|oran|35.71|-0.64;Mostaganem||35.94|0.07;Té
 
 # Los de casa: mandan sobre cualquier otro sitio que se llame igual.
 _BALEARES = """
-Ciutadella|ciudadela,ciutadella de menorca,ciudadela de menorca|40.00081|3.83534;Maó|mahon,puerto de mahon,port de mao|39.875|4.300;Fornells||40.05487|4.12947;Port d'Addaia|addaya,addaia|40.0089|4.19743;Es Grau|grau|39.950|4.270;Cala Galdana|galdana|39.93711|3.96319;Cala en Porter||39.87048|4.13558
+Ciutadella|ciudadela,ciutadella de menorca,ciudadela de menorca|39.995|3.825;Maó|mahon,puerto de mahon,port de mao|39.875|4.300;Fornells||40.05487|4.12947;Port d'Addaia|addaya,addaia|40.0089|4.19743;Es Grau|grau|39.950|4.270;Cala Galdana|galdana|39.93711|3.96319;Cala en Porter||39.87048|4.13558
 Palma|palma de mallorca,lonja marina charter,la lonja,moll vell|39.560|2.635;Club de Mar|club de mar mallorca|39.552|2.628;Can Barbarà|can barbara|39.556|2.622;Cala Nova|calanova|39.549|2.600;Portitxol|portixol|39.560|2.668;s'Arenal|arenal,el arenal|39.500|2.750;Cala Gamba||39.54633|2.69672;Can Pastilla||39.53635|2.71307
 Puerto Portals|port portals,portals,portals nous|39.530|2.566;Palmanova||39.52141|2.53412;Port Adriano|el toro|39.48932|2.4779;Santa Ponça|santa ponsa|39.50626|2.46674;Peguera|paguera|39.53793|2.44701;Camp de Mar||39.54012|2.41825;Port d'Andratx|andratx,andraitx,puerto de andratx|39.54377|2.38988;Sant Elm|san telmo|39.58013|2.35179
 Sóller|port de soller|39.796|2.692;Cala Sant Vicenç|cala san vicente de mallorca|39.91924|3.05507;Port de Pollença|pollensa,pollenca,puerto de pollensa|39.90594|3.08015;Bonaire|cocodrilo|39.86469|3.14958;Alcúdia|alcudia,alcudiamar,puerto de alcudia|39.837|3.138;Can Picafort||39.76432|3.15685;Colònia de Sant Pere|colonia de san pedro|39.7372|3.27882

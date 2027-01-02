@@ -32,6 +32,8 @@ class Ruta(BaseModel):
     desvio: float = 0.15
     gobierno: Literal["incierto", "rumbo", "gps"] = "incierto"
     navega: Literal["", "cabotaje", "altura"] = ""      # a qué distancia de la costa suele ir
+    abrigo: bool = False       # en automático: más peso a la ruta más abrigada
+    sin: list[str] = Field([], max_length=4)       # rutas descartadas
     previa: list[tuple[float, float]] = Field([], max_length=80)     # lo navegado hasta el último contacto
     tope: datetime                             # ahora o, si se sabe, cuando se le echó en falta
     visto: datetime | None = None              # la última vez que se le vio a bordo o se habló con la embarcación
@@ -45,7 +47,7 @@ class Ruta(BaseModel):
         dos = lambda x: (x[0], x[-1])
         tramo = lambda t: dos([leer_posicion(p) for p in t])
         costa = [leer_posicion(p) for p in self.origen]
-        return Travesia(tuple(costa) if len(costa) > 1 else dos(costa), tuple(map(tramo, self.destino)), dos([a_utc(t) for t in self.salida]), dos(self.nudos), a_utc(self.tope), self.gobierno, self.desvio, self.visto and a_utc(self.visto), navega=self.navega, previa=tuple(self.previa))
+        return Travesia(tuple(costa) if len(costa) > 1 else dos(costa), tuple(map(tramo, self.destino)), dos([a_utc(t) for t in self.salida]), dos(self.nudos), a_utc(self.tope), self.gobierno, self.desvio, self.visto and a_utc(self.visto), navega=self.navega, abrigo=self.abrigo, sin=tuple(self.sin), previa=tuple(self.previa))
 
 
 def _viaje(ruta, t):
@@ -193,7 +195,7 @@ def resolver(entrada, pasadas=(), mas=()):
             "mar": h.mar and {"prioritaria": _zona("Prioritaria", "prioritaria", h.mar[0]), "amplia": _zona("Amplia", "amplia", h.mar[1]), "relieve": _relieve(h.mar[2])},
             "celdas": [{"poc": c.poc, "vertices": c.vertices} for c in h.celdas]})
     return caso, r, {"lkp": [caso.lat, caso.lon], "hasta": [caso.lat_hasta, caso.lon_hasta] if caso.es_derrota else None, "derrota": r.derrota(),
-            "travesia": caso.travesia and {"viaje": _viaje(entrada.travesia, caso.travesia), "origen": caso.travesia.origen, "destino": caso.travesia.destino, "giros": caso.travesia.giros, "otras": caso.travesia.otras, "pasos": caso.travesia.pasos, "traza": r.traza and [[[round(la, 4), round(lo, 4)] for la, lo in t] for t, _ in r.traza]}, "parametros": parametros,
+            "travesia": caso.travesia and {"viaje": _viaje(entrada.travesia, caso.travesia), "origen": caso.travesia.origen, "destino": caso.travesia.destino, "giros": caso.travesia.giros, "otras": caso.travesia.otras, "pasos": caso.travesia.pasos, "abrigada": caso.travesia.abrigada, "parte": float(caso.travesia.parte[0][0]), "traza": r.traza and [[[round(la, 4), round(lo, 4)] for la, lo in t] for t, _ in r.traza]}, "parametros": parametros,
             "nube_atras": _nube_atras(r.nube) if caso.ajustes.hacia_atras else None,
             "particulas": _particulas(r.nube, pasadas, caso.ajustes.hacia_atras),
             "horizontes": horizontes, "avisos": r.avisos, "texto": r.texto(), "fuentes": r.fuentes(),

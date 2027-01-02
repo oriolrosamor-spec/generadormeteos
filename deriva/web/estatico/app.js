@@ -130,8 +130,7 @@ fetch("api/objetos").then(r => r.json()).then(d => {
     for (const [v, t] of lista) g.append(new Option(t, v));
     $("#otro").append(g);
   };
-  grupo("Más objetos", d.nombres.filter(n => !(n in FRECUENTES)).map(n => [n, n[0].toUpperCase() + n.slice(1)]));
-  grupo("Tabla completa (en inglés)", d.tabla.map(o => [o.clave, o.texto]));
+  for (const [titulo, nombres] of d.grupos) grupo(titulo, nombres.filter(n => !(n in FRECUENTES)).map(n => [n, n[0].toUpperCase() + n.slice(1)]));
 }).catch(() => {});
 $("#otro").addEventListener("change", e => {
   const o = e.target.selectedOptions[0];

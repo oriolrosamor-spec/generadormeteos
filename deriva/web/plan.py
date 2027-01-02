@@ -13,7 +13,7 @@ from ..geo import KT, leer_posicion, texto_posicion
 from ..limites import ADYACENTES, conocido, repartida
 from ..limites import dentro as en_sar
 from ..manuales import consulta, registro
-from ..objetos import NOMBRES, propiedades, se_ve, tabla
+from ..objetos import NOMBRES, propiedades, propio, se_ve, tabla
 from ..oleaje import Automatico
 from .. import tablas
 from ..srutxt import srutxt
@@ -127,7 +127,7 @@ def _iso(t):
 
 
 def _claves(objetos):
-    return [NOMBRES.get(o.strip().lower(), o.strip()) for o in objetos]
+    return [NOMBRES.get(propio(o), o.strip()) for o in objetos]
 
 
 def _a_la_vista(objetos, eslora_m):

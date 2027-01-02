@@ -149,6 +149,8 @@ class Servidor(unittest.TestCase):
         self.assertIn("SRU Track Vertices", r.json()["srutxt"])
         self.assertEqual(len(self.web.post("/api/llegadas", json={"zona": plan["zona"], "unidades": flota}).json()), len(flota))
         r = self.web.post("/api/desplegar", json={**plan, "objetos": ["contenedor"], "ola_m": 0})
+        self.assertEqual(r.status_code, 200, r.text)           # nombre de un caso guardado con una versión anterior
+        r = self.web.post("/api/desplegar", json={**plan, "objetos": ["boya de deriva"], "ola_m": 0})
         self.assertEqual(r.status_code, 422)
         self.assertIn("ancho de barrido", r.json()["error"])
 

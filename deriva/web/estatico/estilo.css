@@ -388,7 +388,7 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #travesia .horas { display: grid; gap: 6px; } #sugerido .contesta textarea { font: inherit; font-size: 15px; padding: 8px; border: 1px solid var(--linea); border-radius: 6px; background: var(--fondo); color: var(--tinta); }
 .tr-tres select { width: 100%; min-width: 0; } .tr-desvio { display: grid; grid-template-columns: 1fr 90px; align-items: center; gap: 8px; margin-top: 8px; font-size: 13.5px; }
 #travesia .sitios { gap: 4px; margin-bottom: 4px; } #travesia .sitios button { min-height: 32px; padding: 3px 8px; font-size: 13px; }
-#tr-destinos label { display: flex; align-items: center; gap: 6px; min-height: 30px; font-size: 14.5px; font-weight: 400; } #travesia #tr-destinos input { width: 18px; height: 18px; }
+#tr-destinos label, #tr-rutas label { display: flex; align-items: center; gap: 6px; min-height: 30px; font-size: 14.5px; font-weight: 400; } #travesia #tr-rutas input, #travesia #tr-destinos input { width: 18px; height: 18px; }
 #aclarar .lleno, #aclarar .medio { fill: currentColor; visibility: hidden; } #aclarar[data-tinte="0"] .lleno, #aclarar[data-tinte="1"] .medio { visibility: visible; }
 .pliegue { border-top: 1px solid var(--linea); padding: 4px 0; } .pliegue:first-of-type { border-top: 0; }
 .pliegue > summary { font-weight: 700; padding: 9px 0; cursor: pointer; } .pliegue > summary small { display: inline; font-weight: 400; margin-left: 4px; }

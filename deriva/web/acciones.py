@@ -6,7 +6,7 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..accion import Caso, Unidad, sar_action
-from ..objetos import NOMBRES, tabla
+from ..objetos import NOMBRES, propio, tabla
 from .frio import Frio
 from .informes import Horas, _ahora
 from .plan import _utc
@@ -112,8 +112,8 @@ class Accion(BaseModel):
 
 def _objeto(o):
     """Los nombres propios, tal cual; las claves de la tabla de abatimiento, con su descripción."""
-    if o.strip().lower() in NOMBRES:
-        return o.strip().lower()
+    if propio(o) in NOMBRES:
+        return propio(o)
     if o.strip() in tabla():
         return tabla()[o.strip()]["Description"].lstrip("> ")
     raise ValueError(f"Objeto desconocido: {o}")

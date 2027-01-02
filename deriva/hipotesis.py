@@ -362,7 +362,7 @@ BARCOS = (("moto de agua", r"motos? (?:de agua|nautica|acuatica)|jet ?ski"), ("p
           ("flotador o colchoneta", r"flotador|colchoneta|hinchable|[ck]olchon(?:eta)?\b|inflable|unicornio|flamenco|donut"), ("kitesurf", r"kite"), ("vela ligera", r"optimist|vela ligera|\blaser\b|\bsnipe|patin (?:a|de) vela|\bdinghy|420\b"),
           ("patera", r"patera|cayuco|\bharragas?|migrantes?\b|argelin[oa]s\b|embarcacion precaria"), ("kayak", r"kayak|piragua|canoa|palista"), ("windsurf", r"windsurf"), ("tabla de surf", r"paddle|\bsup\b|\btabla|surfista|surfero"),
           ("balsa grande", r"balsas? (?:grande|de (?:25|30|35|40|50|65|100))"), ("balsa con lastre", r"\bbalsa"), ("velero a palo seco", r"(?:velero|catamaran)[^.;]{0,30}(?:a palo seco|sin velas)"),
-          ("buque a la deriva", rf"(?:{_BUQUE})(?: [a-z]+){{0,2}} (?:a la deriva|sin (?:gobierno|maquina|propulsion))"), ("contenedor", r"\bcontenedor(?:es)?\b(?! de)"), ("barca con consola", r"(?:barca|lancha|embarcacion) (?:con|de) consola"), ("velero desarbolado", r"velero desarbolado|desarbolad"), ("velero", r"velero|catamaran|trimaran|\byola|(?:barco|embarcacion) (?:de|a) vela|navegante[^.;]{0,20}a vela|\bketch\b|\bsloop\b"), ("pesquero", r"pesquero|(?:barco|barca|buque) de pesca|arrastrero|palangrero"),
+          ("buque a la deriva", rf"(?:{_BUQUE})(?: [a-z]+){{0,2}} (?:a la deriva|sin (?:gobierno|maquina|propulsion))"), ("barca con consola", r"(?:barca|lancha|embarcacion) (?:con|de) consola"), ("velero desarbolado", r"velero desarbolado|desarbolad"), ("velero", r"velero|catamaran|trimaran|\byola|(?:barco|embarcacion) (?:de|a) vela|navegante[^.;]{0,20}a vela|\bketch\b|\bsloop\b"), ("pesquero", r"pesquero|(?:barco|barca|buque) de pesca|arrastrero|palangrero"),
           ("lancha volcada", r"(?:lancha|bote|neumatica|zodiac)[^.;]{0,25}volcad"), ("lancha", r"lancha|\bbote|zodiac|neumatica|semirrigida|\bauxiliar"), ("embarcación deportiva", r"\byate|motora|motovelero|fueraborda|\bllaut|menorquin[ao]?\b|\bbarca\b|embarcacion (?:deportiva|de recreo)"))
 
 
@@ -374,7 +374,40 @@ def eslora(plano):
     return v if 2 <= v <= 400 else None
 
 
+_BICHO = (r"(?:vacas?|terner[oa]s?|toros?|novillos?|res|reses|bueyes|buey|caballos?|yeguas?|burros?|mul[oa]s?|ovejas?|corderos?|cabras?|cerdos?|jabali(?:es)?|ciervos?|perros?|gatos?|ballenas?|rorcual(?:es)?|cachalotes?|calderon(?:es)?|delfin(?:es)?|cetaceos?|ballenatos?|focas?|tiburon(?:es)?|"
+          r"tortugas?|animal(?:es)?|cows?|horse|whale|dolphin|animal carcass)")
+_GAS = r"(?:bombonas?(?! de (?:buceo|aire|oxigeno))|butano|(?:depositos?|tanques?|cilindros?|botellas?) (?:de|con) (?:gas|butano|propano|glp)|gas (?:cylinder|bottle|tank))"
+# Lo que flota sin nadie. Con artículo o diciendo que flota: «una vaca» o «vaca muerta», no «cala Vaca» ni «el Toro».
+FLOTA = (("contenedor", r"(?<!buque )\bcontenedor(?:es)?\b(?! de (?:basura|agua))|\bcontainers?\b"), ("palé", r"\bpal(?:l)?ets?\b|\bpales?\b(?= |$|[.,;])"), ("tronco", r"\btroncos?\b|\bmaderos?\b|\barbol(?:es)?\b|\btree trunk\b|\bfloating log\b"), ("bidón", r"\bbidon(?:es)?\b|\bbarril(?:es)?\b|\boil drums?\b"),
+          ("caja de pescado, de un metro cúbico", r"\bcajas? de (?:pescado|pesca|hielo)\b"), ("mina", r"\bminas?\b (?=a la deriva|flotante|marina|antigua|sin explotar)"), ("gas", rf"\b{_GAS}"), ("restos a la deriva", r"\btablones\b|\btablon\b|\bmaderas\b|\b(?:restos|objetos?|bultos?) (?:flotantes?|a la deriva|flotando|sin identificar)|\bdebris\b"),
+          ("animal muerto", rf"\b(?:un[ao]?s?|\d+|dos|tres|vari[oa]s|posible|cuerpo de(?: un[ao]?)?|cad[a]ver de(?: un[ao]?)?)\s+(?:gran |grandes )?{_BICHO}\b|(?<!el )(?<!cala )\b{_BICHO}\b[^.;,]{{0,15}}(?:muert|ahogad|flotando|a la deriva|hinchad|dead|adrift)"))
+
+
+def _sueltos(plano):
+    """Objetos a la deriva que se nombran, ya con su variante: sin el tamaño o sin saber si está lleno, las dos."""
+    r = []
+    for nombre, regla in FLOTA:
+        m = re.search(regla, plano)
+        if not m:
+            continue
+        if nombre == "contenedor":
+            pies = {{"veinte": "20", "cuarenta": "40", "twenty": "20", "forty": "40"}.get(x, x) for x in re.findall(r"\b(20|40|veinte|cuarenta|twenty|forty)[ -]?(?:pies\b|ft\b|feet\b|foot\b|'|teu\b)", plano)}
+            r += [f"contenedor de {p} pies" for p in ("40", "20") if p in pies or not pies]
+        elif nombre == "gas":
+            vacio, lleno = re.search(r"\bvaci[oa]s?\b|\bempty\b", plano), re.search(r"\bllen[oa]s?\b|\bfull\b|cargad[oa]", plano)
+            r += [f"bombona o depósito de gas, {x}" for x, si in (("lleno", lleno), ("vacío", vacio)) if si or not (lleno or vacio)]
+        else:
+            r.append(nombre)
+    return r
+
+
 def _objetos(plano):
+    sueltos = _sueltos(plano)
+    if sueltos:
+        # «Velero choca con un contenedor»: se busca a la gente. «Un pesquero avisa de un contenedor»: se busca el contenedor.
+        gente = re.search(r"\b(?:choc\w+|colisi\w+|abord\w+|golpe\w*|impact\w+|hund\w+|via de agua|mob)\b|hombre al agua|persona[s]? (?:al|en el) agua", plano) or any(re.search(PERSONA, x) and re.search(r"al agua|en el agua|cay", x) for x in re.split(r"[.;]", re.sub(rf"cuerpo de[^.;,]*?{_BICHO}|cad[a]ver de[^.;,]*?{_BICHO}", " ", plano)))
+        if not gente:
+            return sueltos
     persona, agua = re.search(PERSONA, plano), re.search(EN_AGUA, plano)
     barcos = []
     for nombre, r in BARCOS:

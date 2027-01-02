@@ -72,7 +72,7 @@ class SeVe(unittest.TestCase):
         for o in NOMBRES:
             self.assertTrue(propiedades(o), o)
         self.assertTrue(set(SIN_MEDIDA) <= set(NOMBRES))
-        self.assertEqual((se_ve("velero", 7)["aerea"], se_ve("velero", 13)["aerea"], se_ve("contenedor")), ("vela5", "vela12", None))
+        self.assertEqual((se_ve("velero", 7)["aerea"], se_ve("velero", 13)["aerea"], se_ve("boya de deriva")), ("vela5", "vela12", None))
         self.assertEqual([eslora(llano(t)) for t in ("7m eslora", "eslora de 12,5 m", "velero de 9 metros", "a 300 metros de Palma", "lancha a 30 metros al sur")], [7, 12.5, 9, None, None])
 
     @unittest.skipUnless(tablas.leer(), "sin las tablas del apéndice N")

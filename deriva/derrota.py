@@ -221,6 +221,24 @@ def _pasa(p):
     return [x for x in PASOS if any(_cruza(a, b, *x[1]) for a, b in zip(p, p[1:]))]
 
 
+def _separadas(una, otra, mn=8):
+    """Si en algún punto se apartan de verdad: un rodeo a la salida del puerto no es otra ruta."""
+    a, b = (np.concatenate([np.linspace(p, q, max(int(millas(p, q)), 2)) for p, q in zip(c, c[1:])]) for c in (una, otra))
+    d = np.hypot(a[:, None, 0] - b[None, :, 0], (a[:, None, 1] - b[None, :, 1]) * .77) * 60
+    return max(d.min(0).max(), d.min(1).max()) > mn
+
+
+def _lados(una, otra):
+    """(«por el norte de Mallorca», «por el sur de Mallorca») si cada ruta deja la isla por un lado; None si no."""
+    def corta(c, lon):
+        return next((p[0] + (lon - p[1]) / (q[1] - p[1]) * (q[0] - p[0]) for p, q in zip(c, c[1:]) if p[1] != q[1] and min(p[1], q[1]) <= lon <= max(p[1], q[1])), None)
+    for isla, lat, lon in (("Mallorca", 39.6, 2.95), ("Menorca", 39.97, 4.05), ("Ibiza", 38.98, 1.42)):
+        x, y = corta(una, lon), corta(otra, lon)
+        if x is not None and y is not None and (x > lat) != (y > lat):
+            return tuple(f"por el {'norte' if z > lat else 'sur'} de {isla}" for z in (x, y))
+    return None
+
+
 @lru_cache(maxsize=64)
 def rutas(a, b, navega=""):
     """[(nombre, giros)]: la más corta y, si hay otra casi igual por fuera de un canal, también. A cuál de las dos fue no se sabe."""
@@ -235,9 +253,23 @@ def rutas(a, b, navega=""):
             continue
         p = (a, *otra, b)
         suyos = _pasa(p)
-        if canal not in [x[1] for x in suyos] and _largo(p) <= OTRO_PASO * _largo(camino) and all(libre(x, y, False) for x, y in zip(p, p[1:])):
-            return [*hechas, (" y ".join(x[0] for x in suyos) or fuera, otra)]
+        if canal not in [x[1] for x in suyos] and _separadas(camino, p) and _largo(p) <= max(OTRO_PASO * _largo(camino), _largo(camino) + IGUALES_MN.get(navega, 2)) and all(libre(x, y, False) for x, y in zip(p, p[1:])):
+            lados = not suyos and fuera.startswith("sin") and _lados(camino, p)
+            return [(lados[0], mejor), (lados[1], otra)] if lados else [*hechas, (" y ".join(x[0] for x in suyos) or fuera, otra)]
     return hechas
+
+
+# Millas de diferencia con las que dos rutas se dan por iguales: las del CCS Palma para embarcación menor y para mercante.
+IGUALES_MN = {"cabotaje": 2, "altura": 5}
+
+
+def parte_otra(a, b, dos, navega=""):
+    """Qué parte va por la segunda ruta: la mitad si son casi iguales; si es más larga, cada vez menos, hasta una quinta parte en el límite del 10 %."""
+    una, otra = (_largo((a, *g, b)) for _, g in dos)
+    igual, tope = IGUALES_MN.get(navega, 2), una * (OTRO_PASO - 1)
+    sobra = abs(otra - una)
+    menos = 0.5 if sobra <= igual else 0.5 - 0.3 * min((sobra - igual) / max(tope - igual, 0.1), 1)
+    return round(menos if otra >= una else 1 - menos, 2)
 
 
 def largo(a, b, navega=""):

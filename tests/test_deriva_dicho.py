@@ -1,5 +1,6 @@
 """Las maneras de decir una travesía: de un puerto a otro, siempre a distancia cero y sin preguntar lo que ya se ha dicho."""
 import unittest
+from datetime import timedelta, timezone
 from datetime import datetime, timezone
 from itertools import cycle, islice, product
 
@@ -112,6 +113,72 @@ class DistanciaACosta(unittest.TestCase):
     def test_segun_la_embarcacion(self):
         for frase, navega in (("velero de 11 m", "cabotaje"), ("velero de 30 m", "altura"), ("lancha", "cabotaje"), ("mercante", "altura"), ("ferry", "altura"), ("patera", None)):
             self.assertEqual(viaje(f"{frase} sale de Palma ayer a las 9 hacia Alcúdia").get("navega"), navega, frase)
+
+
+class DosRutas(unittest.TestCase):
+    def test_cuanto_pesa_la_otra(self):
+        a, b = (39.0, 3.0), (39.0, 5.0)
+        def parte(mas, navega):             # la segunda, `mas` millas más larga
+            base = derrota._largo((a, b))
+            h = (((base + mas) / 2) ** 2 - (base / 2) ** 2) ** .5 / 60
+            return derrota.parte_otra(a, b, [("una", ()), ("otra", ((39.0 + h, 4.0),))], navega)
+        self.assertEqual([parte(x, "cabotaje") for x in (0.5, 1.8)], [.5, .5])
+        self.assertEqual(parte(4.5, "altura"), .5)
+        self.assertLess(parte(4.5, "cabotaje"), .45)
+        self.assertTrue(.19 < parte(9.2, "cabotaje") < .25)
+
+    def viaje(self, **k):
+        from datetime import datetime as D
+        from deriva.travesia import Travesia
+        a, b = hipotesis.situar("Ciutadella")[1:], hipotesis.situar("La Savina")[1:]
+        return Travesia((a, a), ((b, b),), (D(2026, 12, 30, 8), D(2026, 12, 30, 8)), (5, 6), D(2026, 12, 31, 20), "gps", 0, navega="cabotaje", **k)
+
+    def test_al_abrigo(self):
+        from types import SimpleNamespace
+        viento = lambda u, v: SimpleNamespace(en=lambda t, la, lo: (np.full(len(la), u), np.full(len(la), v)))
+        t = self.viaje(abrigo=True)
+        self.assertEqual(len(t.pasos), 2)
+        norte = next(i for i, x in enumerate(t.pasos) if "norte de Mallorca" in x)
+        def por_el_norte(u, v):
+            t.abrigar(viento(u, v))
+            return (1 - t.parte[0][0], t.parte[0][0])[norte]
+        calma, tramontana, sur = por_el_norte(1, 1), por_el_norte(0, -27), por_el_norte(0, 27)
+        self.assertLess(tramontana, calma)          # con norte duro, por el sur de Mallorca
+        self.assertGreater(sur, tramontana)
+        self.assertGreaterEqual(min(tramontana, 1 - tramontana), .2)
+        t.abrigar(viento(0, -27)); self.assertIn("abrigo", t.texto())
+        from deriva.caso import Serie
+        t.abrigar(Serie.constante(0, 20)); self.assertIn("20 kt de media", t.texto())       # el viento del programa va en nudos
+        h = t.salida[0].replace(tzinfo=timezone.utc)
+        t.abrigar(Serie(((h, 0, 20), (h + timedelta(hours=2), 0, 20)))); self.assertIn("20 kt de media", t.texto())   # serie más corta que la ruta
+        manual = self.viaje(); antes = manual.parte.copy(); manual.abrigar(viento(0, -27))
+        self.assertTrue((manual.parte == antes).all())
+
+    def test_quitar_una(self):
+        t = self.viaje()
+        sola = self.viaje(sin=(t.pasos[0],))
+        self.assertEqual((sola.pasos, sola.otras), ([], [[None]]))
+        self.assertEqual(sola.giros[0][0], t.otras[0][0])
+
+
+class Sueltos(unittest.TestCase):
+    def test_objetos(self):
+        from deriva.objetos import NOMBRES, grupos, propiedades, tabla
+        self.assertEqual(set(NOMBRES.values()), set(tabla()))               # toda la tabla, y en español
+        self.assertEqual(sorted(n for _, x in grupos() for n in x), sorted(NOMBRES))
+        self.assertTrue(all(propiedades(n) for n in NOMBRES) and propiedades("contenedor"))
+        for que, objetos in (("contenedor de 40 pies", ["contenedor de 40 pies"]), ("contenedor de veinte pies", ["contenedor de 20 pies"]), ("contenedor", ["contenedor de 40 pies", "contenedor de 20 pies"]), ("pallet", ["palé"]), ("tronco", ["tronco"]),
+                             ("vaca muerta", ["animal muerto"]), ("cuerpo de una vaca", ["animal muerto"]), ("un delfín", ["animal muerto"]), ("bombona de butano vacía", ["bombona o depósito de gas, vacío"]),
+                             ("depósito de gas", ["bombona o depósito de gas, lleno", "bombona o depósito de gas, vacío"]), ("bidón", ["bidón"])):
+            d = lee(f"{que} a la deriva a 5 millas al sur de Cabrera a las 9")
+            self.assertEqual([(h["titulo"], h["campos"]["hacia_atras"], h["campos"]["objetos"]) for h in d["hipotesis"]], [("Hacia dónde va", False, objetos), ("De dónde viene", True, objetos)], que)
+            self.assertEqual((d["preguntas"], d["contexto"]), ([], []))
+        self.assertEqual(lee("un pesquero avisa de un contenedor de 20 pies a 5 millas al sur de Cabrera a las 9, ¿de dónde viene?")["hipotesis"][0]["titulo"], "De dónde viene")
+
+    def test_primero_la_gente(self):
+        for t, o in (("velero choca con un contenedor a 5 millas al sur de Cabrera a las 9 y se hunde", "persona"), ("hombre al agua desde un portacontenedores a 5 millas al sur de Cabrera a las 9", "persona"), ("cuerpo flotando a 5 millas al sur de Cabrera a las 9", "persona fallecida")):
+            self.assertEqual(lee(t)["hipotesis"][0]["campos"]["objetos"][0], o, t)
+        self.assertEqual(viaje("velero sale del Toro ayer a las 9 hacia Cabrera")["destino"], ["Cabrera"])
 
 
 if __name__ == "__main__":

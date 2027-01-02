@@ -13,6 +13,7 @@ import numpy as np
 from . import contexto, dicho
 from . import hipotesis as H
 from .geo import a_geo, componentes, texto_posicion
+from .objetos import DERIVANTES
 from .unidades import distancia
 
 BALEARES, CERCA_MN = (39.4, 2.9), 200
@@ -467,6 +468,10 @@ def _supuestos(base, plano, objetos):
     escrito = ("Lo que cuentas", "Con los datos del texto, sin suponer nada más", objetos, [])
     barcos, ligeros = [o for o in objetos if o in CASCOS], [o for o in objetos if o in LIGEROS]
     personas = [o for o in objetos if o.startswith("persona")]
+    if objetos and set(objetos) <= set(DERIVANTES):
+        va = ("Hacia dónde va", "Dónde estará y dónde puede ser un peligro para la navegación o llegar a la costa", objetos, ["Dar aviso a los navegantes de la zona, si procede"])
+        viene = ("De dónde viene", "Hacia atrás, dónde pudo caer o empezar a derivar", objetos, ["Cruzar la zona de origen con los buques que pasaron y con las pérdidas de carga declaradas"] if "contenedor" in objetos[0] else ["Sin la fecha en que empezó a derivar, el origen queda muy abierto"])
+        return [viene, va] if base.get("hacia_atras") or re.search(r"\bde donde (?:vino|viene|venia|procede|salio|cayo|pudo)|\borigen\b|where (?:it|did it) (?:comes?|came) from", plano) else [va, viene]
     if base.get("hacia_atras"):
         return [escrito]
     if barcos and not personas and APURO.search(plano):
@@ -686,8 +691,8 @@ def interpretar(dichos, ahora=None):
     for t, por, o, mas in casos:
         suyos = [("Objeto", " y ".join(x.capitalize() for x in o), "se calculan los dos supuestos" if len(o) == 2 else "") if x[0] == "Objeto" and len(casos) > 1 else x for x in lista]
         salida.append({"titulo": (titulo if t == "Lo que cuentas" else f"{titulo}: {t[0].lower() + t[1:]}") if titulo else t, "porque": porque + (f". {por}" if t != "Lo que cuentas" else "") if porque else por,
-                       "dudas": [*mas, *dudas], "campos": {**campos, **({"objetos": o} if o else {})}, "entendido": suyos})
+                       "dudas": [*mas, *dudas], "campos": {**campos, **({"objetos": o} if o else {}), **({"hacia_atras": True} if t == "De dónde viene" else {"hacia_atras": False} if t == "Hacia dónde va" else {})}, "entendido": suyos})
     mensaje = ("Falta esto para poder calcular." if preguntas else "Está todo: repásalo y calcula." if len(salida) == 1 else
                "Caben varios supuestos. Está puesto el primero; cada uno se calcula aparte.")
     return {"mensaje": mensaje, "contexto": contexto.preguntas(campos, objetos, sabe) if objetos and not baliza else [], "amplitud": _amplitud(campos, ahora),
-            "fase": _fase(plano + unico, campos, objetos, ruta, baliza) if objetos else None, "preguntas": preguntas[:3], "hipotesis": salida if lista else []}
+            "fase": _fase(plano + unico, campos, objetos, ruta, baliza) if objetos and not set(objetos) <= set(DERIVANTES) else None, "preguntas": preguntas[:3], "hipotesis": salida if lista else []}

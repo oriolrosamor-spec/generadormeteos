@@ -86,7 +86,8 @@ def orden(campos, objetos):
     """Qué conviene saber en este tipo de caso, de lo que más a lo que menos."""
     from .interpretar import LIGEROS
     persona, patera = any(o.startswith("persona") for o in objetos), "patera" in objetos
-    if campos.get("hacia_atras") or "persona fallecida" in objetos:
+    from .objetos import DERIVANTES
+    if campos.get("hacia_atras") or "persona fallecida" in objetos or set(objetos) <= set(DERIVANTES):
         return ()
     if "travesia" in campos:
         return ("contacto", "chaleco") if persona else ("contacto", "personas", "motor") if patera else ("baliza", "personas", "contacto", "balsa", "ais", "motor")

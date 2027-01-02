@@ -11,7 +11,7 @@ import numpy as np
 
 from .caso import ERROR_NAVEGACION, Ajustes, a_utc, con_horizontes
 from .datos import HORA, bajar, discrepancia, preparar
-from .objetos import NOMBRES, SIN_MEDIDA
+from .objetos import NOMBRES, SIN_MEDIDA, propio
 
 DE_SERIE = Ajustes()
 RECIENTE_H, ANTIGUO_H = 6, 120  # entre medias, los horizontes se cuentan desde ahora
@@ -131,7 +131,7 @@ def _fuentes(caso, campos, experiencia):
 
 
 def _objeto(caso):
-    claves = [NOMBRES.get(o.strip().lower(), o.strip()) for o in caso.objetos]
+    claves = [NOMBRES.get(propio(o), o.strip()) for o in caso.objetos]
     aprox = [o.strip().lower() for o in caso.objetos if o.strip().lower() in SIN_MEDIDA]
     patera = bool(aprox)
     a_mano = bool(caso.ajustes.abatimientos)

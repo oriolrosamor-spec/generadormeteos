@@ -14,7 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import derrota, hipotesis, interpretar, nomenclator, toponimia
 from ..geo import leer_posicion, texto_posicion
-from ..objetos import NOMBRES, tabla
+from ..objetos import NOMBRES, grupos
 from ..vigilancia import estado
 from .acciones import ruta as ruta_acciones
 from .hoja_deriva import ruta as ruta_deriva
@@ -83,8 +83,7 @@ async def _peticion_mala(_, e):
 
 @app.get("/api/objetos")
 def objetos():
-    return {"nombres": list(NOMBRES),
-            "tabla": [{"clave": k, "texto": p["Description"].lstrip("> ")} for k, p in tabla().items()]}
+    return {"nombres": list(NOMBRES), "grupos": grupos()}
 
 
 @app.get("/api/posicion")
@@ -107,7 +106,10 @@ def sitio(texto: str):
 @app.get("/api/derrota")
 def por_mar(de: str, a: str, navega: Literal["", "cabotaje", "altura"] = ""):
     """Los puntos de giro para ir por mar de un sitio a otro."""
-    return [{"nombre": n, "giros": g} for n, g in derrota.rutas(leer_posicion(de), leer_posicion(a), navega)]
+    p, q = leer_posicion(de), leer_posicion(a)
+    r = derrota.rutas(p, q, navega)
+    otra = derrota.parte_otra(p, q, r, navega) if len(r) > 1 else 0
+    return [{"nombre": n, "giros": g, "millas": round(derrota._largo((p, *g, q))), "parte": x} for (n, g), x in zip(r, (1 - otra, otra))]
 
 
 @app.get("/api/nomenclator")

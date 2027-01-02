@@ -42,6 +42,13 @@ def _mar(lat, lon):
     return ~np.asarray(get_mask().contains_many(lon, lat))
 
 
+def _dentro(viento, t):
+    """Con viento puesto a mano, la hora más próxima que tenga dato: la ruta puede durar más que la serie."""
+    from .caso import a_utc
+    datos = getattr(viento, "datos", None)
+    return t if not datos or len(datos) < 2 else min(max(t, a_utc(datos[0][0])), a_utc(datos[-1][0]))
+
+
 @dataclass(frozen=True)
 class Travesia:
     """Horas en UTC sin zona. Un sitio exacto son dos puntos iguales; una hora exacta, dos horas iguales."""
@@ -54,6 +61,8 @@ class Travesia:
     desvio: float = 0.15     # error probable del rumbo, en fracción de lo navegado: el de la estima en el Manual SAR para embarcaciones menores
     visto: datetime | None = None    # antes de esta hora seguía navegando (o a bordo)
     navega: str = ""         # «cabotaje» (embarcación menor, cerca de la costa), «altura» (buque, a más de una milla) o sin suponer nada
+    abrigo: bool = False     # en automático, con viento fuerte pesa más la ruta más abrigada
+    sin: tuple = ()          # nombres de las rutas que se han descartado a mano
     previa: tuple = ()       # ((lat, lon), …): lo navegado hasta el último contacto. Solo para dibujar viento y corriente
 
     def __post_init__(self):
@@ -85,8 +94,12 @@ class Travesia:
         punto = lambda k, f: tuple(round(x + f * (y - x), 4) for x, y in zip(self.origen[k], self.origen[k + 1]))
         # {sección: {destino: puntos de giro}}
         rutas = [[derrota.rutas(punto(k, f), tuple(round(x, 4) for x in self.medio(d)), self.navega) for d in self.destino] for k, f in secciones]
+        if self.sin:
+            rutas = [[[x for x in r if x[0] not in self.sin] or r for r in fila] for fila in rutas]
+        object.__setattr__(self, "parte", np.array([[derrota.parte_otra(punto(k, f), self.medio(d), r, self.navega) if len(r) > 1 else 0 for d, r in zip(self.destino, fila)] for (k, f), fila in zip(secciones, rutas)]))
+        object.__setattr__(self, "parte_base", self.parte); object.__setattr__(self, "abrigada", "")
         object.__setattr__(self, "giros", [[r[0][1] for r in fila] for fila in rutas])
-        # La otra ruta casi igual de corta, si la hay: la mitad va por ella
+        # La otra ruta casi igual de corta, si la hay: va por ella la mitad o menos, según lo que alargue
         object.__setattr__(self, "otras", [[r[1][1] if len(r) > 1 else None for r in fila] for fila in rutas])
         object.__setattr__(self, "pasos", list(dict.fromkeys(n for fila in rutas for r in fila if len(r) > 1 for n, _ in r)))
         millas = np.array([self._largo(a, g, b) for a, k in ((self.origen[0], 0), (self.origen[-1], -1)) for d, g in zip(self.destino, self.giros[k]) for b in d])
@@ -229,6 +242,52 @@ class Travesia:
         marcas = marcas[:int(toca[0])] if len(toca) else marcas
         return marcas, tuple(x + f * (y - x) for x, y in zip(a, b)) if not giros else tuple(float(np.interp(f * s[-1], s, x)) for x in p.T)
 
+    VIENTO_KT = (12, 24)     # por debajo, una embarcación menor no elige por abrigo; por encima, lo busca siempre que puede. Valores propios, de partida
+    SOCAIRE_MN = 8           # con tierra a barlovento más cerca que esto, la mar no llega a levantarse
+
+    def expuesta(self, giros, b, viento):
+        """(0 a 1, nudos): qué parte de esa ruta va con viento duro y sin tierra a barlovento, a la hora en que se pasaría por cada punto."""
+        from .caso import flujo                     # caso.py importa este módulo
+        camino, v = (self.medio(self.origen), *giros, b), sum(self.nudos) / 2
+        lat, lon = (np.concatenate([np.linspace(x[i], y[i], max(int(self.millas(*x, *y) / 3), 2), endpoint=False) for x, y in zip(camino, camino[1:])]) for i in (0, 1))
+        millas = np.r_[0, np.cumsum(self.millas(lat[:-1], lon[:-1], lat[1:], lon[1:]))]
+        sale, u, w = self.salida[0] + (self.salida[1] - self.salida[0]) / 2, np.zeros(len(lat)), np.zeros(len(lat))
+        for h in np.unique((millas / v).astype(int)):
+            k = np.flatnonzero((millas / v).astype(int) == h)
+            a, b_ = flujo(viento, [_dentro(viento, sale + timedelta(hours=float(h)))], desde=True)(0, lat[k], lon[k])
+            u[k], w[k] = np.broadcast_to(a, k.shape), np.broadcast_to(b_, k.shape)
+        fuerza = np.hypot(u, w)
+        d = np.arange(1, self.SOCAIRE_MN + .5)[:, None]
+        la, lo = a_geo(-u / np.maximum(fuerza, .1) * d, -w / np.maximum(fuerza, .1) * d, lat, lon)
+        abierto = ~derrota._tierra(la.ravel(), lo.ravel()).reshape(la.shape).any(0)
+        return float((np.clip((fuerza - self.VIENTO_KT[0]) / (self.VIENTO_KT[1] - self.VIENTO_KT[0]), 0, 1) * abierto).mean()), float(fuerza.mean())
+
+    def abrigar(self, viento):
+        """Con dos rutas posibles y viento, una embarcación menor tiende a la más abrigada: se le da más peso, sin quitar la otra (hasta cuatro de cada cinco)."""
+        if not self.abrigo or self.navega != "cabotaje" or not self.pasos:
+            return
+        parte, dicho = self.parte_base.copy(), ""
+        for s in range(len(parte)):
+            for j, d in enumerate(self.destino):
+                if self.otras[s][j] is None:
+                    continue
+                try:
+                    (una, kt), (otra, _) = (self.expuesta(g, self.medio(d), viento) for g in (self.giros[s][j], self.otras[s][j]))
+                except ValueError:          # sin viento para esas horas
+                    return
+                if abs(una - otra) < 0.1:
+                    continue
+                parte[s][j] = np.clip(parte[s][j] + 0.6 * (una - otra), 0.2, 0.8)
+                if not dicho and len(self.pasos) == 2:
+                    dicho = f"más peso a la ruta {self.pasos[int(una > otra)]}, más al abrigo del viento previsto ({kt:.0f} kt de media)"
+        object.__setattr__(self, "parte", parte.round(2)); object.__setattr__(self, "abrigada", dicho)
+
+    def _reparto(self):
+        p = float(self.parte[0][0])
+        if len(self.pasos) != 2 or p == 0.5 or not p:
+            return ("a partes iguales: " if (self.parte[self.parte > 0] == 0.5).all() else "con menos peso la más larga: ") + " o ".join(self.pasos[:4])
+        return f"{self.pasos[0]} ({100 * (1 - p):.0f} %) o {self.pasos[1]} ({100 * p:.0f} %)" + ("; " + self.abrigada if self.abrigada else "; con menos peso la más larga")
+
     def _junto_a_costa(self, lat, lon, ref):
         """(lat, lon, vale) con la distancia a la costa que lleva cada clase. `ref`: dónde tocaba estar en la ruta a esa hora.
 
@@ -261,7 +320,7 @@ class Travesia:
             cual = rng.integers(0, len(self.destino), m)
             d = np.array(self.destino)[cual]
             la2, lo2 = (d[:, 0] + w[:, None] * (d[:, 1] - d[:, 0])).T
-            puntos = self._puntos(seccion, cual, la, lo, la2, lo2, rng.random(m) < 0.5 if self.pasos else np.zeros(m, bool))
+            puntos = self._puntos(seccion, cual, la, lo, la2, lo2, rng.random(m) < self.parte[seccion, cual] if self.pasos else np.zeros(m, bool))
             millas = f * puntos[2][-1]
             sale, nudos = s * (self.salida[1] - self.salida[0]).total_seconds(), self.nudos[0] + k * (self.nudos[1] - self.nudos[0])
             t = sale + millas / nudos * 3600
@@ -304,7 +363,7 @@ class Travesia:
         return (f"Travesía {f'hacia {len(self.destino)} destinos posibles, a partes iguales, ' if len(self.destino) > 1 else ''}de {rango(*(round(m) for m in self._millas), 'mn')} a {rango(*self.nudos, 'kt')}".replace(".", ",")
                 + f". Llegada estimada: {f'entre el {a:%d/%m %H:%M} y el {b:%d/%m %H:%M}' if a != b else f'el {a:%d/%m %H:%M}'} UTC"
                 + f". Punto de parada desconocido: igual probabilidad en toda la derrota navegada {f'entre el {self.visto:%d/%m %H:%M} y' if self.visto else 'antes d'}el {self.fin:%d/%m %H:%M} UTC, con deriva desde ese punto"
-                + (f". Ruta desconocida; a partes iguales: {' o '.join(self.pasos[:4])}" if self.pasos else "")
+                + (f". Ruta desconocida; {self._reparto()}" if self.pasos else "")
                 + {"": "", "cabotaje": ". Embarcación menor, en navegación costera: bordea a la vista de la costa", "altura": ". Buque: a más de una milla de la costa, salvo al entrar y salir de puerto"}[self.navega]
                 + {"rumbo": ". Gobierno a rumbo fijo, con abatimiento y deriva durante la navegación", "gps": ". Gobierno con GPS, ceñido a la ruta",
                    "incierto": ". Modo de gobierno desconocido; hipótesis a partes iguales: rumbo sin corrección, corrección cada varias horas o rumbo hasta avistar un faro"}[self.gobierno]
