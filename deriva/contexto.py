@@ -35,9 +35,17 @@ _MUDA = re.compile(_BALIZA + r"[^.;]{0,60}?\b(?:no (?:se )?(?:ha |han |fue )?(?:
                    r"|(?:sin|no (?:hay|se (?:ha )?recib\w+|se (?:ha )?detect\w+)) (?:ninguna |la )?(?:senal(?:es)?|alertas?|aviso) de (?:la |su |ninguna )?" + _BALIZA)
 
 
+# «Lleva radiobaliza» no es que haya saltado.
+_LLEVA = re.compile(r"\b(?:llev\w+|con|tiene[n]?|tenia[n]?|disp\w+ de|equipad\w+ con|a bordo)\s+(?:(?:una?|la|su|de) )?(?:(?:ais|vhf|balsa|chalecos?|movil)(?:, | y | e ))*" + _BALIZA + r"\b")
+_SALTO = re.compile(r"activ|emit|emis|detect|recib|senal|alerta|salt|transmit|disparad|cospas|sarsat|406|doppler|\d{2}[ º°]\s?\d")
+_CALLADOS = re.compile(r"(?:sin|no (?:hay|se tiene[n]?|ha habido|hemos tenido|tenemos)) (?:mas |ninguna? |tener )?(?:noticias?|contacto|comunicacion)|no (?:se )?(?:sabe|ha sabido) nada|no (?:ha|han) (?:llegado|contestado|dado senales)|no (?:contesta|responde)")
+
+
 def aparta(dichos):
     """(dichos sin lo del contexto, {clave: respuesta}). Lo dicho de la radiobaliza que no es una alerta se quita: si no, parecería que la hay."""
     limpios, sabe = [], {}
+    dichos = [re.sub(r"\bRB\b", "radiobaliza", d) for d in dichos]
+    callados = any(_CALLADOS.search(normalizar(llano(d))) for d in dichos)
     for d in dichos:
         if m := _RESPUESTA.fullmatch(llano(d)):
             k, r = DE[m[1]], normalizar(m[2]).strip(" .")
@@ -64,6 +72,11 @@ def aparta(dichos):
                     partes = re.split(r"(,| y | pero )", t)
                     trozos[i] = "".join(x for x in _sin_baliza(partes))
                     break
+            else:
+                if _LLEVA.search(p) and not _SALTO.search(p):
+                    if callados:
+                        sabe.setdefault("baliza", "si, sin senal recibida")
+                    trozos[i] = re.sub(_BALIZA, "equipo", t, flags=re.I)
         limpios.append("".join(trozos))
     return [x for x in limpios if x.strip(" .,;")] or dichos[:1], sabe
 

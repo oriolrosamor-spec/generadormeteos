@@ -106,7 +106,10 @@ def _de_isla(texto):
     if not k or len(k) == 1 and k[0] in GENERICAS | SUELTAS:
         return None
     isla = ISLAS[IGUALES.get(m[2], m[2]),]
-    hay = sorted(h for h in lugares().get(k, []) if isla_de(*h[2:]) == isla)
+    en = lambda d, k: sorted(h for h in d.get(k, []) if isla_de(*h[2:]) == isla)
+    hay = en(lugares(), k)
+    if not hay and len(k) > 1 and k[0] in GENERICAS | SUELTAS:       # «Cala Fornells en Menorca» es Fornells: la cala que se llama así está en Mallorca
+        hay = en(lugares(), k[1:]) or en(_sin_clase(), k[1:])
     return hay[0][1:] if hay and all(distancia([hay[0][2:], h[2:]]) <= MISMO_SITIO_MN for h in hay if h[0] <= max(hay[0][0], 2)) else None
 
 
@@ -459,8 +462,12 @@ FLOTA = (("contenedor", r"(?<!buque )\bcontenedor(?:es)?\b(?! de (?:basura|agua)
 def _sueltos(plano):
     """Objetos a la deriva que se nombran, ya con su variante: sin el tamaño o sin saber si está lleno, las dos."""
     r = []
+    # «Iban 6 personas, 2 perros y un gato»: van a bordo, no es un animal a la deriva.
+    embarcados = re.search(PERSONA, plano) or re.search(r"\b(?:salio|zarpo|iban?|llev\w+|a bordo|tripulant\w+)\b", plano)
     for nombre, regla in FLOTA:
         m = re.search(regla, plano)
+        if m and nombre == "animal muerto" and embarcados and not re.search(rf"{_BICHO}\b[^.;]{{0,25}}(?:muert|ahogad|flotando|a la deriva|hinchad|dead|adrift)|(?:cuerpo|cad[a]ver) de[^.;,]*?{_BICHO}", plano):
+            continue
         if not m:
             continue
         if nombre == "contenedor":

@@ -64,6 +64,8 @@ def _mensaje(e):
 def _sitio(trozo, patera=False):
     """(texto para el campo, nombre, (lat, lon) o None si es una isla) del lugar con el que empieza el trozo. ValueError si no se sabe cuál."""
     from . import toponimia
+    if r := H._de_isla(trozo):                  # «Cala Fornells en Menorca»: la isla decide
+        return f"{r[0]} · {texto_posicion(*r[1:])}", r[0], r[1:]
     corte = CORTE.search(trozo, 1)
     entero = (trozo[:corte.start()] if corte else trozo).split()[:5]
     for n in range(len(entero), 0, -1):

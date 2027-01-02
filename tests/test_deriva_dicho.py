@@ -151,6 +151,26 @@ class CienCasos(unittest.TestCase):
         self.assertTrue(any("cae en tierra" in p for p in r["preguntas"]), r["preguntas"])
         self.assertFalse(self.lee("Windsurfista a 2 millas al oeste de cap de Barbaria hace 5 horas")["preguntas"])
 
+    def test_llevar_radiobaliza_no_es_que_haya_saltado(self):
+        ruta = "Un velero de 8 metros salió de Portocolom el 1 de enero hacia Maó. "
+        for dice, lleva in (("Lleva radiobaliza y VHF. Sin noticias.", 1), ("Con RB y balsa, no hay noticias desde entonces.", 1), ("Lleva VHF y radiobaliza.", 0)):
+            r = self.lee(ruta + dice)
+            self.assertIn("travesia", r["hipotesis"][0]["campos"], dice)
+            self.assertEqual("baliza" in [x["clave"] for x in r["contexto"]], not lleva, dice)
+        self.assertEqual(self.lee("Radiobaliza activada de un velero en 39 50 N 3 40 E hace 2 horas")["hipotesis"][0]["titulo"][:11], "Radiobaliza")
+        self.assertEqual(self.lee("Velero con EPIRB activada en 39 50 N 3 40 E hace 2 horas")["hipotesis"][0]["titulo"][:11], "Radiobaliza")
+
+    def test_mascotas_a_bordo_y_la_isla_que_se_dice(self):
+        t = ("Un velero de 8 metros, salió de Cala Romántica (Mallorca), el dia 01 de enero e iba para Cala Fornells en Menorca, iban 6 personas, 2 perros y un gato. "
+             "No lleva AIS, pero si lleva RB y VHF. No hay noticias desde entonces.")
+        r = self.lee(t)
+        c = r["hipotesis"][0]["campos"]
+        self.assertEqual(c["objetos"], ["velero"])
+        self.assertIn("Fornells · 40°", c["travesia"]["destino"][0])
+        self.assertNotIn("baliza", [x["clave"] for x in r["contexto"]])
+        self.assertEqual(hipotesis.situar("Cala Fornells")[0], "Cala Fornells")
+        self.assertIn("animal muerto", hipotesis._objetos("un velero con 2 personas informa de una vaca muerta"))
+
     def test_los_de_a_bordo_no_estan_en_el_agua(self):
         for que, objeto in (("Mercante de 90 m con 9 personas", "buque a la deriva"), ("Ferry con 200 personas", "buque a la deriva"), ("Barco con 3 personas", "embarcación deportiva"),
                             ("Embarcación de buceo de 9 m con 6 personas", "embarcación deportiva")):
