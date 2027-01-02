@@ -146,7 +146,7 @@ function leerTravesia() {
   if (!form.tr_salida.value) throw Error("Falta cuándo salió");
   const v = numero(form.tr_nudos), w = numero(form.tr_nudos2), d = numero(form.tr_desvio);
   return { origen, destino, nombres, salida: [form.tr_salida, form.tr_salida2].filter(c => c.value).map(c => c.value + "Z"),
-    nudos: v == null && w == null ? [4, 8] : [v ?? w, w ?? v], desvio: (d ?? DESVIO[form.tr_gobierno.value]) / 100, gobierno: form.tr_gobierno.value,
+    nudos: v == null && w == null ? [4, 8] : [v ?? w, w ?? v], desvio: (d ?? DESVIO[form.tr_gobierno.value]) / 100, gobierno: form.tr_gobierno.value, previa: previa && form.tr_origen.value === previa.origen ? previa.puntos : [],
     tope: form.tr_falta.value ? form.tr_falta.value + "Z" : new Date().toISOString(), ...(form.tr_visto.value && { visto: form.tr_visto.value + "Z" }) };
 }
 /** Una travesía propuesta (las reglas o Claude) -> los campos. */

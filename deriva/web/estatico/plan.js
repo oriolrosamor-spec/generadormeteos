@@ -425,6 +425,7 @@ const mitad = (a, b, f) => a + (b - a) * f;
 const desde = ([la, lo], rumbo, mn) => [la + mn * Math.cos(rumbo) / 60, lo + mn * Math.sin(rumbo) / 60 / Math.cos(la * Math.PI / 180)];
 const hacia = (a, b) => Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]);
 
+mapa.on("zoomend", () => { if (plan) mover(); });      // los iconos van con el zoom
 function mover() {
   if (!plan) return moverDeriva();
   const t = mitad(plan.t0, plan.t1, $("#tiempo").value / 1000);
@@ -460,10 +461,10 @@ function mover() {
       }
     }
     plan.donde.push({ nombre: u.nombre, tipo: u.tipo, aerea: u.aerea, lat: aqui[0], lon: aqui[1], rumbo, barrido: u.barrido, buscando: t >= u.t0 && t <= u.t1 });
-    const e = nodo("div", null, "medio");
-    e.innerHTML = plantaUnidad(u, rumbo * 180 / Math.PI, giroRotor(t) * 180 / Math.PI);
+    const e = nodo("div", null, "medio"), z = mapa.getZoom(), lado = z >= 11 ? 40 : z >= 10 ? 32 : z >= 9 ? 24 : z >= 8 ? 17 : 13; e.style.setProperty("--lado", lado + "px");
+    if (z > LEJOS_ICONO) e.innerHTML = plantaUnidad(u, rumbo * 180 / Math.PI, giroRotor(t) * 180 / Math.PI); else e.append(iconoPlano(u));
     e.append(nodo("span", t >= u.t0 && t <= u.t1 ? `${u.nombre} · huella ${cifra(u.barrido, 2)} mn` : u.nombre));
-    L.marker(aqui, { icon: L.divIcon({ html: e, className: "", iconSize: [44, 44] }), interactive: false, zIndexOffset: 1000 }).addTo(capaMovil);
+    L.marker(aqui, { icon: L.divIcon({ html: e, className: "", iconSize: [lado, lado] }), interactive: false, zIndexOffset: 1000 }).addTo(capaMovil);
   }
   $("#estado").textContent = `${hora(t)} UTC · barrido ${cifra(area / (plan.elegida ? plan.area : plan.zona_area) * 100, 1)} % de la zona · POS acumulada ${aCien((posDeriva(t) ?? pos))}`;
   ponerCentro(t);

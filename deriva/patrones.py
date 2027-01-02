@@ -11,7 +11,7 @@ import numpy as np
 
 from .areas import Zona
 from .geo import a_geo, a_plano, desgirar, girar
-from .unidades import _tierra, distancia
+from .unidades import _libre, _tierra, distancia
 
 NOMBRES = {"PS": "Paralelos", "CS": "Barrido transversal", "SS": "Cuadro expansivo", "VS": "Sectores",
            "TSR": "Por la derrota, ida y vuelta", "TSN": "Por la derrota, solo ida", "OS": "Costeo"}
@@ -282,7 +282,7 @@ def _caja(puntos):
     return Zona(float(la), float(lo), float(largo), float(ancho), eje % 180) if largo >= ancho else Zona(float(la), float(lo), float(ancho), float(largo), (eje + 90) % 180)
 
 
-def costeo(barrido, millas, costa, varadas, aerea, desde):
+def costeo(barrido, millas, costa, varadas, aerea, desde, lejos_mas=0.0):
     """A lo largo del tramo de costa donde queda pegada más probabilidad. `costa`: posiciones de partículas varadas; `varadas`: la fracción que son de todas.
 
     La POD es la de pasar a esa distancia de quien está en la orilla, con la misma ley del cubo inverso; el manual no da tabla para la costa.
@@ -294,7 +294,7 @@ def costeo(barrido, millas, costa, varadas, aerea, desde):
     costa = np.array(costa, float)
     centro, margen = tuple(costa.mean(0)), 0.8
     x, y = a_plano(*costa.T, *centro)
-    d = A_LA_COSTA[aerea]
+    d = A_LA_COSTA[aerea] + lejos_mas
     paso = max(d / 2, max(np.ptp(x), np.ptp(y)) / 900)
     ex, ey = (np.arange(c.min() - margen, c.max() + margen + paso, paso) for c in (x, y))
     mx, my = np.meshgrid(ex, ey)
@@ -330,6 +330,8 @@ def costeo(barrido, millas, costa, varadas, aerea, desde):
     pasadas = min(max(int(millas / max(tramo, 0.1)), 1), 6)
     pod = 1 - (1 - (1 - np.exp(-(barrido / d) ** 2 / (4 * pi)))) ** pasadas
     linea = _sencilla(px, py, centro, 0.03)
+    if not aerea and not all(_libre(p, q) for p, q in zip(linea, linea[1:])):      # una embarcación, un poco más abierta hasta que no toque
+        return costeo(barrido, millas, costa, varadas, aerea, desde, lejos_mas + 0.05) if lejos_mas < 0.2 else None
     puntos = list(linea)
     for k in range(1, pasadas):
         puntos += (linea[::-1] if k % 2 else linea)[1:]

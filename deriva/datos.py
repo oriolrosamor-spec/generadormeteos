@@ -675,7 +675,7 @@ def completar(caso):
 def puntos_ruta(caso):
     """[lat, lon] de salidas, destinos y cambios de rumbo de la travesía."""
     r = caso.travesia
-    return np.array([*r.origen, *(p for d in r.destino for p in d), *(p for fila in (*r.giros, *r.otras) for g in fila for p in g or ())])
+    return np.array([*r.origen, *(p for d in r.destino for p in d), *(p for fila in (*r.giros, *r.otras) for g in fila for p in g or ()), *r.previa])
 
 
 def _de_mas(caso):

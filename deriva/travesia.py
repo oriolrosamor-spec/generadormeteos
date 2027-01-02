@@ -53,6 +53,7 @@ class Travesia:
     gobierno: str = "incierto"   # «incierto», «rumbo» (fijo, sin corregir) o «gps» (se ciñe a su ruta)
     desvio: float = 0.15     # error probable del rumbo, en fracción de lo navegado: el de la estima en el Manual SAR para embarcaciones menores
     visto: datetime | None = None    # antes de esta hora seguía navegando (o a bordo)
+    previa: tuple = ()       # ((lat, lon), …): lo navegado hasta el último contacto. Solo para dibujar viento y corriente
 
     def __post_init__(self):
         if not self.destino:

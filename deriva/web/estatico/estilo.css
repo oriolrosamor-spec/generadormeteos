@@ -476,9 +476,11 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #caja-eslora:not([hidden]) { display: flex; align-items: center; gap: 8px; margin-top: 8px; } #caja-eslora input { width: 90px; }
 .fase-sar { margin: 8px 0; } .fase-sar summary { cursor: pointer; font-weight: 600; } .fase-sar small { display: block; margin: 4px 0; }
 .tr-horas { display: grid; gap: 8px; } .tr-horas input { width: 100%; }
-.base .icono-unidad { width: 30px; } .base .icono-unidad svg { width: 29px; height: 15px; }
+.base { justify-content: center; } .base .icono-unidad { width: var(--lado, 30px); } .base .icono-unidad svg { width: calc(var(--lado, 30px) - 1px); height: calc(var(--lado, 30px) / 2); }
+.icono-plano { display: inline-flex; align-items: center; } .icono-plano svg { width: var(--lado, 12px); height: calc(var(--lado, 12px) * .75); stroke: #fff; stroke-width: 2.4; paint-order: stroke; overflow: visible; } .icono-plano svg [stroke] { stroke-width: 1.1; }
+.icono-plano b { font: 700 9px/1 var(--letra, sans-serif); text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 2px #fff; }
 .bandera { display: inline-block; vertical-align: -1px; margin-right: 4px; } .bandera svg { display: block; width: 18px; height: 12px; border-radius: 1px; box-shadow: 0 0 0 .5px #0005; } .limite .bandera { display: inline-block; }
-.medio > svg { width: 44px; height: 44px; }
+.medio > svg { width: var(--lado, 40px); height: var(--lado, 40px); }
 .paso { display: block; width: 150px; font-size: 11px; line-height: 16px; font-weight: 600; color: #0f4a96; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .pregunta { margin: 8px 0 12px; } .pregunta b, .pregunta small { display: block; } .pregunta > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .no-abarcable { border-left: 3px solid #b9832f; padding: 2px 0 2px 12px; margin: 10px 0 14px; } .no-abarcable h4 { margin: 0 0 4px; } .no-abarcable p { margin: 0 0 6px; } .no-abarcable ul { margin: 0; padding-left: 18px; }
@@ -492,3 +494,4 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #consulta th { font-weight: 500; color: var(--tinta2); padding: 4px 6px; } #consulta thead th { position: sticky; top: 0; z-index: 1; background: var(--fondo); } #consulta tbody th, #consulta thead th:first-child { text-align: left; } #consulta th.va { color: var(--tinta); font-weight: 700; }
 #consulta td { padding: 0; text-align: center; background: color-mix(in srgb, var(--accion) var(--tono, 0%), var(--fondo)); } #consulta td.va { box-shadow: inset 0 0 0 1px var(--linea); } #consulta td button { width: 100%; min-height: 30px; padding: 2px 6px; background: none; border: 0; border-radius: 0; font-weight: 400; color: var(--tinta); }
 #consulta td [aria-pressed=true] { background: #e87722; color: #1a1208; font-weight: 700; } #consulta .de-donde { margin: 0; font-size: 13px; color: var(--tinta2); }
+.bandera.chica svg { width: 11px; height: 7.5px; }

@@ -109,7 +109,7 @@ ponerCapa(marino, "marino");
    el mapa no las cierra por tierra. Las dos comparten la frontera; la argelina va a trazos para que se vean ambas. */
 const FRONTERA = [[39, 4 + 40 / 60], [38 + 20 / 60, 3.75], [36.25, -1.5], [35 + 50 / 60, -2.1]];
 const LIMITES_SAR = {
-  sar_es: { texto: "Zona SAR de España", nota: "Mediterráneo y golfo de Cádiz, según el Manual SAR", tierra: [[38, -7], [40, -6], [42.43, -1]], rotulo: "SAR ESPAÑA", color: "#b3261e", donde: [[38.62, 3.55], [36.5, -2.6]],
+  sar_es: { texto: "Zona SAR de España", nota: "Mediterráneo y golfo de Cádiz, según el Manual SAR", tierra: [[38, -7], [40, -6], [42.43, -1]], rotulo: "SAR ESPAÑA", color: "#b3261e", bandera: "espana", donde: [[38.62, 3.55], [36.5, -2.6]],
     linea: [[42.437, 3.177], [42, 4 + 40 / 60], ...FRONTERA, [35 + 50 / 60, -7.383], [35.967, -7.383], [37.17, -7.425]] },
   sar_dz: { texto: "Zona SAR de Argelia", nota: "Según el Manual SAR", tierra: [[33, 8.6], [33, -2.2]], rotulo: "SAR ARGELIA", color: "#1b6e3c", trazos: "7 7", bandera: "argelia", donde: [[37.75, 3.55], [36.35, 0.1]],
     linea: [[35.1, -2.21], ...[...FRONTERA].reverse(), [39, 8], [36.95, 8.64]] },
@@ -118,11 +118,12 @@ const LIMITES_SAR = {
     linea: [[42.437, 3.177], [42, 4 + 40 / 60], [39, 4 + 40 / 60], [39, 8], [41.2, 8], [41.3, 9], [41.35, 9.75], [43.25, 9.5], [43.79, 7.53]], mas: [["SAR ITALIA (aprox.)", "italia", [42, 10.3]]] } };
 /* Banderas dibujadas: las de texto no se ven en todos los ordenadores. */
 const BANDERAS = {
+  espana: '<path fill="#c8313e" d="M0 0h18v12H0z"/><path fill="#f4c31d" d="M0 3h18v6H0z"/>',
   francia: '<path fill="#21468b" d="M0 0h6v12H0z"/><path fill="#fff" d="M6 0h6v12H6z"/><path fill="#c8313e" d="M12 0h6v12h-6z"/>',
   italia: '<path fill="#1f8a4c" d="M0 0h6v12H0z"/><path fill="#fff" d="M6 0h6v12H6z"/><path fill="#c8313e" d="M12 0h6v12h-6z"/>',
   argelia: '<path fill="#1b6e3c" d="M0 0h9v12H0z"/><path fill="#fff" d="M9 0h9v12H9z"/><path fill="#c8313e" d="M10.9 3.3a3.3 3.3 0 1 0 0 5.4 2.7 2.7 0 1 1 0-5.4zM9.2 6l1.6-.5v-1.6l1 1.3 1.5-.5L12.4 6l.9 1.3-1.5-.5-1 1.3V6.5z"/>',
   marruecos: '<path fill="#b9252f" d="M0 0h18v12H0z"/><path fill="none" stroke="#1b6e3c" stroke-width=".8" d="M9 2.8l1.9 5.8L6 5h6L7.1 8.6z"/>' };
-function bandera(k) { const e = nodo("span", null, "bandera"); e.setAttribute("aria-hidden", "true"); e.innerHTML = `<svg viewBox="0 0 18 12">${BANDERAS[k]}</svg>`; return e; }
+function bandera(k) { const e = nodo("span", null, "bandera" + (k === "espana" ? " chica" : "")); e.setAttribute("aria-hidden", "true"); e.innerHTML = `<svg viewBox="0 0 18 12">${BANDERAS[k]}</svg>`; return e; }
 function rotuloSar(texto, cual, color, p) {
   const e = nodo("span", null, "limite"); e.style.color = color; if (BANDERAS[cual]) e.append(bandera(cual)); e.append(texto);
   return L.marker(p, { icon: L.divIcon({ html: e, className: "", iconSize: [150, 16] }), interactive: false, keyboard: false, zIndexOffset: 1200 });
@@ -162,15 +163,19 @@ async function pintarBases() {
 /** Las que se pisarían en el mapa van juntas, cada una con su icono. */
 function juntarBases() {
   capaBases.clearLayers();
-  const juntas = [];
+  const juntas = [], z = mapa.getZoom(), lejos = z <= LEJOS_ICONO, lado = z >= 11 ? 30 : z >= 10 ? 26 : z >= 9 ? 20 : z >= 8 ? 15 : z >= 7 ? 12 : 9;
   for (const u of flota.filter(u => u.operativa && sitios[u.posicion])) {
-    const p = sitios[u.posicion], q = mapa.project([p.lat, p.lon]), otra = juntas.find(j => Math.abs(j.q.x - q.x) < 15 * (j.us.length + 1) && Math.abs(j.q.y - q.y) < 17);
+    const p = sitios[u.posicion], q = mapa.project([p.lat, p.lon]), otra = juntas.find(j => Math.abs(j.q.x - q.x) < lado / 2 * (j.us.length + 1) && Math.abs(j.q.y - q.y) < lado * .6);
     otra ? otra.us.push(u) : juntas.push({ p, q, us: [u] });
   }
   for (const { p, us } of juntas) {
     const e = nodo("div", null, "ficha-boya"); e.append(...us.map(u => nodo("p", u.nombre)));
-    const caja = nodo("div", null, "base"), ancho = 30 * us.length; caja.append(...us.map(u => iconoUnidad(u)));
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ html: caja, className: "", iconSize: [ancho, 18] }), alt: us.map(u => u.nombre).join(", "), zIndexOffset: 1000, bubblingMouseEvents: false })
+    // De lejos, una silueta plana por clase, con cuántas hay; de cerca, cada unidad con su perfil.
+    const caja = nodo("div", null, "base"), clases = new Map(); caja.style.setProperty("--lado", lado + "px");
+    if (lejos) for (const u of us) { const k = planoDe(u); clases.set(k, [...(clases.get(k) ?? []), u]); }
+    caja.append(...(lejos ? [...clases.values()].map(x => iconoPlano(x[0], x.length)) : us.map(u => iconoUnidad(u))));
+    const ancho = lejos ? [...clases.values()].reduce((s, x) => s + lado + (x.length > 1 ? 7 : 1), 0) : lado * us.length;
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ html: caja, className: "", iconSize: [ancho, Math.max(lado * .6, 10)] }), alt: us.map(u => u.nombre).join(", "), zIndexOffset: 1000, bubblingMouseEvents: false })
       .bindTooltip(e).bindPopup(e.cloneNode(true)).addTo(capaBases);
   }
 }

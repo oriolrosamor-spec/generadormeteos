@@ -13,7 +13,7 @@ from .areas import Zona
 from .geo import a_geo, a_plano, desgirar, girar
 from .sol import orto_ocaso, sol
 from .tamano import optima
-from .unidades import _tierra, distancia, horizonte_mn, llegadas
+from .unidades import _libre, _tierra, distancia, horizonte_mn, llegadas, rutas_por_mar
 
 DE_NOCHE = "Parte de la búsqueda en horario nocturno"          # la pantalla lo busca en los avisos
 SOBRE_TIERRA = "Parte del área queda sobre tierra: sin hueco cercano solo de agua, ajustar manualmente"
@@ -346,9 +346,9 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
     if activas:
         _repartir(activas, *((mejor, None) if mejor else (zona, None if fija else cobertura or 1.0)))
     for b in activas:
-        _rematar(b, relieve, ideales[id(b)], dict(zip(map(id, busquedas), encargos))[id(b)].patron)
+        _rematar(b, relieve, ideales[id(b)], dict(zip(map(id, busquedas), encargos))[id(b)].patron, fija)
     for b in sueltas:
-        _repasar(b)
+        _repasar(b, fija)
         b.entera = activas[0].entera if activas else b.zona
     for a, b in comparten([b for b in busquedas if not b.aviso]):
         for x, y in ((a, b), (b, a)):
@@ -431,6 +431,9 @@ def _trazar(b, zona, relieve, mapa, ideal, fija, linea, costa, varadas, viento_d
     if dentro is not None and not bool(np.all(dentro(*np.array(z.contorno).T))):
         b.aviso = f"{patrones.NOMBRES[b.patron].lower()}: la traza sale de la zona SAR de España"
         return
+    if mar and not fija and b.patron != "OS" and (en_tierra := _sobre_tierra(z.puntos)) > SOBRA:
+        b.aviso = f"{patrones.NOMBRES[b.patron].lower()}: {en_tierra:.0%} de la traza sobre tierra".replace("%", " %")
+        return
     b.zona, b.puntos, b.separacion_mn, b.primer_giro, b.medida, b.contorno, b.visto = z.zona, z.puntos, z.separacion_mn, z.giro, z.medida, z.contorno, z.visto
     b.poc, b.pod, b.cobertura = z.poc, z.pod, b.barrido_mn / z.separacion_mn
     if b.patron == "OS":
@@ -482,7 +485,7 @@ def _repartir(activas, zona, cobertura):
         desde += trozo
 
 
-def _rematar(b, relieve, ideal, patron=None):
+def _rematar(b, relieve, ideal, patron=None, fija=False):
     """Traza de la parte de zona que le toca. Sin `patron`, paralelos, salvo que el sol obligue a girar los tramos."""
     z, medio = b.zona, b.entrada + (b.fin - b.entrada) / 2
     b.sol = [(t, *sol(t, z.lat, z.lon)) for t in (b.entrada, medio, b.fin)]
@@ -504,7 +507,7 @@ def _rematar(b, relieve, ideal, patron=None):
     b.visto = lambda la, lo: np.where(z.contiene(la, lo), b.pod, 0.0)
     b.pod = pod(b.cobertura, ideal)
     b.poc = poc_en(z, relieve) if relieve else 0.0
-    _repasar(b)
+    _repasar(b, fija)
 
 
 def _mitades(zona, relieve):
@@ -520,11 +523,63 @@ def _mas_probable(zona, relieve):
     return zona.lat + (p.lat - zona.lat) * 4, zona.lon + (p.lon - zona.lon) * 4
 
 
-def _repasar(b):
-    """Lo común a todas las trazas: el sol, la noche y los avisos."""
+SOBRA = 0.1         # lo más que puede ir sobre tierra la traza de una aeronave, o cortarla la de una embarcación antes de rodear
+
+
+def _sobre_tierra(puntos):
+    """Qué parte de la traza va sobre tierra."""
+    p = np.array(puntos, float)
+    largo = np.r_[0, np.cumsum(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 1]) * np.cos(np.radians(p[0, 0]))))]
+    s = np.linspace(0, largo[-1], min(max(int(largo[-1] * 60 / .1), 2), 4000))
+    return float(_tierra(np.interp(s, largo, p[:, 0]), np.interp(s, largo, p[:, 1])).mean())
+
+
+RODEO = 1.25        # lo más que puede alargar una traza el rodear tierra
+
+
+def _por_agua(puntos, pares):
+    """La traza de una embarcación sin pisar tierra: lo que la corta, la rodea. None si no se puede o si alarga demasiado. `pares`: se busca de dos en dos."""
+    if _tierra(*np.array(puntos).T).any() or _sobre_tierra(puntos) > SOBRA:
+        return None
+    salida = [puntos[0]]
+    for i, (a, b) in enumerate(zip(puntos, puntos[1:])):
+        medio = []
+        if not _libre(a, b):
+            r = rutas_por_mar([a], b)[0]
+            if not r or not all(_libre(p, q) for p, q in zip(r, r[1:])):
+                return None
+            medio = r[1:-1]
+        # Repetidos en los paralelos, para que los tramos sigan yendo de dos en dos.
+        salida += [q for p in medio for q in ((p, p) if pares else (p,))] + [b]
+    return salida if distancia(salida) <= RODEO * distancia(puntos) + 0.2 else None
+
+
+def _solo_agua(b, fija):
+    """Una embarcación ni busca ni pasa por tierra. En una zona puesta a mano se avisa; en las demás no se propone."""
+    if b.unidad.aerea:
+        return
+    limpia = _por_agua(b.puntos, b.patron in patrones.DE_AREA)
+    if limpia:
+        b.puntos = limpia
+    elif fija:
+        b.avisos.append("Algún tramo atraviesa tierra: ajustar manualmente")
+    else:
+        b.aviso = "su traza pisaría tierra: sin hueco solo de agua en esa zona"
+        return
+    # La ida acaba donde empieza la traza, y la vuelta sale de donde termina.
+    if len(b.ruta) > 1 and not _libre(b.ruta[-2], b.puntos[0]) and (r := rutas_por_mar([b.ruta[-2]], b.puntos[0])[0]):
+        b.ruta = [*b.ruta[:-2], *r]
+    casa = b.vuelta or b.ruta[::-1]
+    if not _libre(b.puntos[-1], casa[0]) and (r := rutas_por_mar([b.puntos[-1]], casa[-1])[0]):
+        b.vuelta = r[1:]
+
+
+def _repasar(b, fija=False):
+    """Lo común a todas las trazas: el sol, la noche, la tierra y los avisos."""
     z, medio = b.zona, b.entrada + (b.fin - b.entrada) / 2
     b.sol = b.sol or [(t, *sol(t, z.lat, z.lon)) for t in (b.entrada, medio, b.fin)]
     b.ruta = [*b.ruta[:-1], b.puntos[0]]
+    _solo_agua(b, fija)
     orto, ocaso = orto_ocaso(medio, z.lat, z.lon)
     if any(h < -0.833 for _, h, _ in b.sol):
         luz = f" (orto {orto:%H:%M}, ocaso {ocaso:%H:%M} UTC)" if orto and ocaso else ""
@@ -536,7 +591,5 @@ def _repasar(b):
         n = int(np.ceil(minima / b.separacion_mn))
         b.avisos.append(f"Tramos cada {b.separacion_mn:.3f} mn: navegación de difícil ejecución".replace(".", ",", 1)
                         + (". Con la misma cobertura total: " + f"{n} pasadas con tramos cada {b.separacion_mn * n:.2f} mn".replace(".", ",") if b.patron in patrones.DE_AREA else ", valorar una cobertura menor"))
-    if not b.unidad.aerea and _tierra(*np.array(b.puntos).T).any():
-        b.avisos.append("Algún tramo atraviesa tierra: ajustar manualmente")
     if horizonte_mn(b.unidad.altura_m) < b.barrido_mn / 2:
         b.avisos.append("El ancho de barrido supera el horizonte a esa altura: revisar")

@@ -68,12 +68,26 @@ class Preguntas(unittest.TestCase):
         from types import SimpleNamespace
         from deriva.motor import alrededor
         t0 = datetime(2026, 12, 30, 6)
-        ruta = SimpleNamespace(origen=((44.3, 8.9),), destino=(((39.3, 3.2),),), giros=(), otras=())
+        ruta = SimpleNamespace(origen=((44.3, 8.9),), destino=(((39.3, 3.2),),), giros=(), otras=(), previa=((36.1, -5.3),))
         fijo = lambda t, la, lo: (np.ones(len(la)), np.ones(len(la)))
         campo = SimpleNamespace(en=fijo, dentro=lambda la, lo: np.ones(len(la), bool))
         caso = SimpleNamespace(centro=(41.8, 6.0), travesia=ruta, t0=t0, instante=lambda h: t0 + timedelta(hours=h), viento=campo, corriente=campo)
         r = alrededor(caso, [SimpleNamespace(horas=24, instante=t0 + timedelta(hours=24))])
-        self.assertTrue(r["lats"][0] <= 38.3 and r["lats"][-1] >= 45 and r["lons"][0] <= 2.2 and r["lons"][-1] >= 9.9, (r["lats"][::99], r["lons"][::99]))
+        self.assertTrue(r["lats"][0] <= 35.1 and r["lats"][-1] >= 45 and r["lons"][0] <= -6.3 and r["lons"][-1] >= 9.9, (r["lats"][::99], r["lons"][::99]))
+
+    def test_embarcaciones_solo_por_agua(self):
+        """Lo que corta tierra, se rodea; si no se puede, esa traza no vale. Cabrera y su tierra firme, de prueba."""
+        from deriva.despliegue import _por_agua
+        from deriva.unidades import _libre
+        corta = [(39.15, 2.20), (39.15, 3.60)]                       # por encima de Cabrera
+        self.assertFalse(_libre(*corta))
+        for pares in (True, False):
+            r = _por_agua(corta, pares)
+            self.assertTrue(r and all(_libre(a, b) for a, b in zip(r, r[1:])), r)
+            self.assertEqual((r[0], r[-1]), (corta[0], corta[1]))
+            self.assertTrue(len(r) % 2 == 0 or not pares)
+        self.assertIsNone(_por_agua([(39.15, 2.20), (39.60, 2.95)], True))      # acaba en medio de Mallorca
+        self.assertIsNone(_por_agua([(39.2, 2.6), (39.9, 2.9)], True))          # habría que rodear Mallorca entera
 
     def test_pantalla_sin_nombres_repetidos(self):
         """Los guiones comparten ámbito: un `const` repetido en dos deja la página a medias."""

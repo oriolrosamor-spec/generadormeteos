@@ -47,3 +47,17 @@ function iconoUnidad(u) {
   e.innerHTML = `<svg viewBox="0 0 64 30" fill="currentColor">${(PERFILES[perfilDe(u)] ?? PERFILES.salvamar)(libreaDe(u))}</svg>`;
   return e;
 }
+/* De lejos, planos y de un solo color: casco, helicóptero o avión. */
+const LEJOS_ICONO = 9;
+const PLANOS = {
+  barco: '<path d="M1 7.500H15L12.800 11H3.500ZM5 3.500H8.500L10.500 6.700H5Z"/>',
+  helicoptero: '<path d="M6.500 4.500H10C12.500 4.500 14 6.300 14 8.300H7.500L5.500 6.800 1.500 6.300 .8 4H2L3 5.200 6 5.400Z"/><path d="M3.500 2.600H14M8.800 2.600V4.500M6.500 10H13" fill="none" stroke="currentColor" stroke-width="1.100"/>',
+  avion: '<path d="M15 6C15 5.400 14 5.200 13 5.200H9.700L6.800 .8H5.400L6.800 5.200H3.300L2 3.700H1L1.700 6 1 8.300H2L3.300 6.800H6.800L5.400 11.200H6.800L9.700 6.800H13C14 6.800 15 6.600 15 6Z"/>' };
+const COLOR_PLANO = { guardia: "#1b5a3c", aire: "#4b565f" };
+const claseDe = u => u.tipo === "helicoptero" || u.tipo === "avion" ? u.tipo : "barco", duenoDe = u => libreaDe(u) === LIBREAS.guardia ? "guardia" : libreaDe(u) === LIBREAS.aire ? "aire" : "sasemar";
+const planoDe = u => `${claseDe(u)} ${duenoDe(u)}`;
+function iconoPlano(u, cuantas = 1) {
+  const e = nodo("span", null, "icono-plano"); e.setAttribute("aria-hidden", "true"); e.style.color = COLOR_PLANO[duenoDe(u)] ?? "#dd6412";
+  e.innerHTML = `<svg viewBox="0 0 16 12" fill="currentColor">${PLANOS[claseDe(u)]}</svg>`; if (cuantas > 1) e.append(nodo("b", cuantas));
+  return e;
+}
