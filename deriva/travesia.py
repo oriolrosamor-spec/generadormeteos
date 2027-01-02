@@ -249,7 +249,9 @@ class Travesia:
         """(0 a 1, nudos): qué parte de esa ruta va con viento duro y sin tierra a barlovento, a la hora en que se pasaría por cada punto."""
         from .caso import flujo                     # caso.py importa este módulo
         camino, v = (self.medio(self.origen), *giros, b), sum(self.nudos) / 2
-        lat, lon = (np.concatenate([np.linspace(x[i], y[i], max(int(self.millas(*x, *y) / 3), 2), endpoint=False) for x, y in zip(camino, camino[1:])]) for i in (0, 1))
+        trozos = [max(int(self.millas(*x, *y) / 3), 1) for x, y in zip(camino, camino[1:])]
+        lat, lon = (np.concatenate([np.linspace(x[i], y[i], k, endpoint=False) for x, y, k in zip(camino, camino[1:], trozos)]) for i in (0, 1))
+        pesa = np.concatenate([np.full(k, self.millas(*x, *y) / k) for x, y, k in zip(camino, camino[1:], trozos)])       # un tramo corto no cuenta como uno largo
         millas = np.r_[0, np.cumsum(self.millas(lat[:-1], lon[:-1], lat[1:], lon[1:]))]
         sale, u, w = self.salida[0] + (self.salida[1] - self.salida[0]) / 2, np.zeros(len(lat)), np.zeros(len(lat))
         for h in np.unique((millas / v).astype(int)):
@@ -260,7 +262,7 @@ class Travesia:
         d = np.arange(1, self.SOCAIRE_MN + .5)[:, None]
         la, lo = a_geo(-u / np.maximum(fuerza, .1) * d, -w / np.maximum(fuerza, .1) * d, lat, lon)
         abierto = ~derrota._tierra(la.ravel(), lo.ravel()).reshape(la.shape).any(0)
-        return float((np.clip((fuerza - self.VIENTO_KT[0]) / (self.VIENTO_KT[1] - self.VIENTO_KT[0]), 0, 1) * abierto).mean()), float(fuerza.mean())
+        return float(np.average(np.clip((fuerza - self.VIENTO_KT[0]) / (self.VIENTO_KT[1] - self.VIENTO_KT[0]), 0, 1) * abierto, weights=pesa)), float(np.average(fuerza, weights=pesa))
 
     def abrigar(self, viento):
         """Con dos rutas posibles y viento, una embarcación menor tiende a la más abrigada: se le da más peso, sin quitar la otra (hasta cuatro de cada cinco)."""

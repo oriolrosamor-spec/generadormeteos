@@ -148,11 +148,20 @@ class DosRutas(unittest.TestCase):
         self.assertGreaterEqual(min(tramontana, 1 - tramontana), .2)
         t.abrigar(viento(0, -27)); self.assertIn("abrigo", t.texto())
         from deriva.caso import Serie
-        t.abrigar(Serie.constante(0, 20)); self.assertIn("20 kt de media", t.texto())       # el viento del programa va en nudos
+        t.abrigar(Serie.constante(0, 24)); self.assertIn("24 kt de media", t.texto())       # el viento del programa va en nudos
         h = t.salida[0].replace(tzinfo=timezone.utc)
-        t.abrigar(Serie(((h, 0, 20), (h + timedelta(hours=2), 0, 20)))); self.assertIn("20 kt de media", t.texto())   # serie más corta que la ruta
+        t.abrigar(Serie(((h, 0, 24), (h + timedelta(hours=2), 0, 24)))); self.assertIn("24 kt de media", t.texto())   # serie más corta que la ruta
         manual = self.viaje(); antes = manual.parte.copy(); manual.abrigar(viento(0, -27))
         self.assertTrue((manual.parte == antes).all())
+
+    def test_de_puerto_a_puerto_sin_cruzar_tierra(self):
+        from deriva import derrota, hipotesis
+        for de, a in (("Maó", "Sóller"), ("Alcúdia", "Port d'Andratx"), ("Ciutadella", "Fornells"), ("La Savina", "Sant Antoni"), ("Cabrera", "Maó"), ("Portocolom", "La Savina")):
+            p, q = (tuple(hipotesis.situar(x)[1:]) for x in (de, a))
+            for navega in ("cabotaje", ""):
+                for nombre, g in derrota.rutas(p, q, navega):
+                    camino = (p, *g, q)
+                    self.assertFalse([t for t in zip(camino, camino[1:]) if derrota.seco(*t)], (de, a, navega, nombre))
 
     def test_quitar_una(self):
         t = self.viaje()

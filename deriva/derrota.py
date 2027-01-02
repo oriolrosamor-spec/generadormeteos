@@ -27,6 +27,79 @@ def millas(a, b):
     return float(60 * np.hypot(b[0] - a[0], (b[1] - a[1]) * np.cos(np.radians((a[0] + b[0]) / 2))))
 
 
+MUELLE_MN = 0.6         # lo único que puede ir sobre tierra: del punto que se da como puerto al agua
+
+
+def seco(a, b):
+    """Si el tramo cruza tierra, sin contar lo pegado a sus dos extremos."""
+    d = millas(a, b)
+    f = np.linspace(0, 1, max(int(d / 0.08), 2) + 1)
+    f = f[(f * d > MUELLE_MN) & ((1 - f) * d > MUELLE_MN)]
+    return bool(len(f) and _tierra(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])).any())
+
+
+@lru_cache(maxsize=256)
+def _de_puerto(p, q):
+    """Por dónde se sale de `p` hasta `q`, los dos cerca: [p, …, q] por el agua, con malla fina y sin arrimarse a las piedras. None si no hay paso."""
+    from scipy.ndimage import distance_transform_edt
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    malla = 0.003
+    for margen in (0.08, 0.25):
+        lats, lons = (np.arange(min(x) - margen, max(x) + margen, malla) for x in zip(p, q))
+        la, lo = np.meshgrid(lats, lons, indexing="ij")
+        mar = ~_tierra(la.ravel(), lo.ravel()).reshape(la.shape)
+        coseno = np.cos(np.radians(lats.mean()))
+        precio = np.interp(distance_transform_edt(mar, sampling=(60 * malla, 60 * malla * coseno)), (0, .2, .5), (4, 2, 1))
+        n, (nf, nc) = np.arange(la.size).reshape(la.shape), la.shape
+        de, a_, pesos = [], [], []
+        for di, dj in ((0, 1), (1, 0), (1, 1), (1, -1)):
+            x = (slice(0, nf - di), slice(max(0, -dj), nc - max(0, dj)))
+            y = (slice(di, nf), slice(max(0, dj), nc + min(0, dj)))
+            ok = mar[x] & mar[y]
+            de.append(n[x][ok]); a_.append(n[y][ok]); pesos.append((np.hypot(di, dj * coseno) * (precio[x] + precio[y]))[ok])
+        red = coo_matrix((np.concatenate(pesos), (np.concatenate(de), np.concatenate(a_))), (la.size, la.size)).tocsr()
+        r = np.where(mar, np.hypot(la - q[0], (lo - q[1]) * coseno), np.inf)
+        dist, antes = dijkstra(red, False, int(r.argmin()), return_predecessors=True)
+        r = np.where(np.isfinite(dist).reshape(la.shape), np.hypot(la - p[0], (lo - p[1]) * coseno), np.inf)
+        k = int(r.argmin())
+        if r.min() * 60 > MUELLE_MN + .4:
+            continue
+        camino = [p]
+        while k >= 0:
+            camino.append((float(la.flat[k]), float(lo.flat[k]))); k = antes[k]
+        camino.append(q)
+        salida, k = [p], 0
+        while k < len(camino) - 1:
+            k = next((j for j in range(len(camino) - 1, k + 1, -1) if not seco(camino[k], camino[j])), k + 1)
+            salida.append(camino[k])
+        return salida
+    return None
+
+
+def _por_agua(camino):
+    """La derrota sin tramos que crucen tierra: los que salen de un puerto o entran en él se rehacen bordeando la costa."""
+    salida = [camino[0]]
+    for p, q in zip(camino, camino[1:]):
+        medio = []
+        if seco(p, q):
+            d = millas(p, q)
+            f = np.linspace(0, 1, max(int(d / 0.1), 2) + 1)
+            pisa = f[_tierra(p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1]))] * d
+            en = lambda x: tuple(float(u + (v - u) * x / d) for u, v in zip(p, q))
+            # Solo se rehace el trozo de cada extremo; el centro del tramo ya iba por mar.
+            ini, fin = pisa[pisa < d / 2], pisa[pisa >= d / 2]
+            if d < 14:
+                medio = (_de_puerto(p, q) or [p, q])[1:-1]
+            else:
+                if len(ini):
+                    medio += (_de_puerto(p, en(ini.max() + 1)) or [p])[1:]
+                if len(fin):
+                    medio += (_de_puerto(q, en(fin.min() - 1)) or [q])[:0:-1]
+        salida += [*medio, q]
+    return salida
+
+
 def libre(a, b, resguardo=True):
     """Si se puede ir derecho, sin contar lo que se tarda en salir de un puerto y entrar en el otro."""
     d = millas(a, b)
@@ -52,7 +125,7 @@ def giros(a, b, holgura=HOLGURA, cerrado=None, navega=""):
     if navega:
         return _giros_costa(a, b, holgura, cerrado, navega)
     if not cerrado and libre(a, b):
-        return ()
+        return tuple((round(x, 4), round(y, 4)) for x, y in _por_agua([a, b])[1:-1])
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     lats, lons = (np.arange(np.floor(min(x) - holgura), np.ceil(max(x) + holgura) + MALLA / 2, MALLA) for x in zip(a, b))
@@ -104,7 +177,7 @@ def giros(a, b, holgura=HOLGURA, cerrado=None, navega=""):
         while j > k + 1 and not (libre(paso[k], paso[j]) and not (cerrado and _cruza(paso[k], paso[j], *cerrado))):
             j -= 1
         salida.append(paso[j]); k = j
-    return tuple((round(x, 4), round(y, 4)) for x, y in salida[:-1])
+    return tuple((round(x, 4), round(y, 4)) for x, y in _por_agua([a, *salida])[1:-1])
 
 
 # Cómo se navega según la embarcación. Cifras propias, de partida, hasta tener trazas AIS: (millas a la costa, lo que cuesta cada milla ahí).
@@ -204,7 +277,7 @@ def _giros_costa(a, b, holgura, cerrado, navega):
         # El más lejano al que se va derecho sin que cueste más que bordear: con holgura, para que no salga un viraje por milla.
         j = next((j for j in range(len(paso) - 1, k + 1, -1) if coste(paso[k], paso[j]) <= 1.03 * (tramos[j] - tramos[k]) + 0.3), k + 1)
         salida.append(paso[j]); k = j
-    return tuple((round(x, 4), round(y, 4)) for x, y in salida[:-1])
+    return tuple((round(x, 4), round(y, 4)) for x, y in _por_agua([a, *salida])[1:-1])
 
 
 def _cruza(a, b, c, d):
