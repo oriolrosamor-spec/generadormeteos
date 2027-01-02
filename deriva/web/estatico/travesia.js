@@ -30,7 +30,6 @@ const ponerBaliza = () => ponerObjetos(CON_BALIZA[form.ba_tipo.value]);
 form.ba_tipo.addEventListener("change", () => { ponerBaliza(); notaBaliza(); });
 const notaBaliza = () => {
   const g = form.ba_por.value === "gnss"; form.ba_error.placeholder = g ? "0,24" : "2,7";
-  $("#ba-nota").textContent = { EPIRB: "De barco. ", ELT: "De aeronave. ", PLB: "Personal. " }[form.ba_tipo.value] + (g ? "La calcula la propia baliza. Mira en el mensaje si es reciente: puede ser de antes de caer al agua." : "Si el mensaje trae su error esperado, ponlo. Si trae dos posiciones, A y B, sin resolver, calcula primero la más probable y luego la otra.");
 };
 form.ba_por.addEventListener("change", notaBaliza);
 const leerBaliza = () => form.tipo_caso.value !== "baliza" ? null : { tipo: form.ba_tipo.value, por: form.ba_por.value, error95_mn: numero(form.ba_error) };
@@ -61,11 +60,11 @@ async function leerSitios() {
   for (const k of ["tr_origen", "tr_destino"]) {
     const n = $(`[data-nota=${k}]`), mal = malos[k] ?? malos[k + "2"], van = [situados[k], situados[k + "2"]].filter(Boolean);
     n.className = mal ? "mal" : "";
-    n.textContent = mal ?? (van.length ? van.map(s => s.costa ? `${s.nombre}: toda la costa por igual. Con el puerto, la zona se reduce mucho` : s.nombre ? `${s.nombre}, ${s.texto}` : s.texto).join(" a ") : "Un sitio, unas coordenadas o un toque en el mapa. Si no se sabe, los dos extremos de la costa.");
+    n.textContent = mal ?? (van.length ? van.map(s => s.costa ? `${s.nombre}: toda la costa` : s.nombre ? `${s.nombre}, ${s.texto}` : s.texto).join(" a ") : "");
   }
   const tramo = k => situados[k]?.costa ? situados[k].costa.map(s => [s.lat, s.lon]) : [situados[k], situados[k + "2"]].filter(Boolean).map(s => [s.lat, s.lon]);
   const varios = situados.tr_destino?.destinos; pintarDestinos(varios);
-  if (varios) { const n = $("[data-nota=tr_destino]"); n.className = ""; n.textContent = "Varias derrotas, a partes iguales. Quita las que no encajen."; }
+  if (varios) { const n = $("[data-nota=tr_destino]"); n.className = ""; n.textContent = ""; }
   const o = tramo("tr_origen"), d = varios ? quedan().map(x => x.puntos.map(p => [p.lat, p.lon])) : [tramo("tr_destino")].filter(x => x.length); dibujarRuta({ origen: o, destino: d });
   if (o.length && d.length) ponerGiros(o, d, turno);
   if (o.length && d.length && !resultado) mapa.fitBounds([...o, ...d.flat()], { padding: [50, 50], animate: false });
@@ -145,7 +144,7 @@ function tocarTravesia(lat, lon) {
 function notaSalida() {
   const [a, b] = [form.tr_salida, form.tr_salida2].map(c => c.value ? hora(c.value + "Z") : null);
   const local = c => new Date(c.value + "Z").toLocaleString("es-ES", { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  $("#tr-hora-nota").textContent = !a ? "Con una hora sola, es la exacta. Con dos, cualquiera entre las dos." : `Hora de Baleares: ${local(form.tr_salida)}${b ? ` a ${local(form.tr_salida2)}` : ", hora exacta"}`;
+  $("#tr-hora-nota").textContent = !a ? "" : `Hora de Baleares: ${local(form.tr_salida)}${b ? ` a ${local(form.tr_salida2)}` : ", hora exacta"}`;
 }
 for (const c of [form.tr_salida, form.tr_salida2]) c.addEventListener("input", notaSalida);
 $("#tr-atajos").addEventListener("click", e => {
@@ -157,11 +156,9 @@ $("#tr-atajos").addEventListener("click", e => {
   } else { const [a, b] = t.split(" "); pon(form.tr_salida, ahora - a * 36e5); pon(form.tr_salida2, ahora - b * 36e5); }
   notaSalida(); cambio();
 });
-const DESVIO = { incierto: 15, rumbo: 15, gps: 3 }, GOBIERNO = { gps: "Corrige y se ciñe a su ruta.", rumbo: "No corrige: la corriente y el viento también la desvían mientras navega.",
-  incierto: "Un tercio va a rumbo sin corregir, otro corrige cada varias horas y otro va a rumbo hasta ver un faro. Es un supuesto, no una medida." };
+const DESVIO = { incierto: 15, rumbo: 15, gps: 3 };
 function notaGobierno() {
   const g = form.tr_gobierno.value; form.tr_desvio.placeholder = DESVIO[g];
-  $("#tr-gobierno-nota").textContent = GOBIERNO[g];
 }
 form.tr_gobierno.addEventListener("change", notaGobierno);
 /** Lo que pide el servidor. `tope`: de ahora en adelante aún no ha podido pararse. */

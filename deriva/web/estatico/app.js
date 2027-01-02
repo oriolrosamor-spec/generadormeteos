@@ -85,7 +85,7 @@ let turnoPosicion = 0;
 async function leerPosicion(mover) {
   const nota = $("#posicion-nota"), texto = form.posicion.value.trim(), turno = ++turnoPosicion;
   nota.className = "";
-  if (!texto) { nota.textContent = "Escríbela o pulsa en el mapa."; marca?.remove(); marca = null; return; }
+  if (!texto) { nota.textContent = ""; marca?.remove(); marca = null; return; }
   const r = await fetch("api/posicion?texto=" + encodeURIComponent(texto)).catch(() => null);
   const d = await r?.json().catch(() => null);
   if (turno !== turnoPosicion || !d) return;

@@ -176,7 +176,6 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #mapa { background: #dbe7ee; cursor: crosshair; }
 #viejo { position: absolute; z-index: 1000; bottom: 28px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; margin: 0; padding: 10px 14px; border-radius: 6px; background: var(--aviso); border: 1px solid var(--linea); }
 
-#nota-datos { margin: -10px 0 14px; }
 #ambiente { margin-top: 12px; }
 #ambiente p { margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 #ambiente small { margin: 0 0 8px; min-height: 0; }
@@ -328,8 +327,8 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 #sentido button { display: flex; align-items: center; justify-content: center; border: 0; border-radius: 0; background: #fff; color: #0f4a96; font-weight: 700; font-size: 13px; min-height: 42px; padding: 4px; }
 #sentido span { display: flex; align-items: center; gap: 7px; } #sentido svg { width: 20px; height: 11px; fill: currentColor; }
 #caso[data-sentido="1"] .solo-forward { display: none; }
-#caso[data-elige=ia] .solo-manual, #caso[data-elige=manual] #nota-ia, #caso[data-elige=manual] #caja-hipotesis { display: none; }
-#nota-ia { display: block; margin-bottom: 10px; }
+#caso[data-elige=ia] .solo-manual, #caso[data-elige=manual] #caja-hipotesis { display: none; }
+#caso small:empty { display: none; }
 .consejo { display: block; margin: 3px 0 0; }
 #elegidos-lista p { margin: 0 0 8px; font-size: 15px; } #elegidos-lista small { display: block; }
 

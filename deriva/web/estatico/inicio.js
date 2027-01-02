@@ -343,7 +343,7 @@ function limpiar() {
   limpiarRespuesta();
   capaDeriva.activa = false; imagen = null; marca?.remove(); marca = null;
   form.reset(); elige("ia"); for (const m of form.querySelectorAll(".consejo")) m.remove();
-  ponerHora(0); error(); $("#posicion-nota").textContent = "Escríbela o pulsa en el mapa."; $("#posicion-nota").className = "";
+  ponerHora(0); error(); $("#posicion-nota").textContent = ""; $("#posicion-nota").className = "";
   ponerObjetos(["persona"]); objetoDeSerie = true;
   // Ni la ola, ni la visibilidad, ni las unidades marcadas de otro caso pueden colarse en este.
   for (const id of ["#plan-ola", "#plan-visibilidad", "#plan-cobertura", "#plan-aviso"]) $(id).value = "";

@@ -95,11 +95,11 @@
     <div class="campo"><label for="tr-origen">Salió de</label>
       <div class="dos"><input id="tr-origen" name="tr_origen" placeholder="Boumerdès" spellcheck="false"><input name="tr_origen2" placeholder="hasta… (si es un tramo)" aria-label="Salió de: el otro extremo del tramo de costa" spellcheck="false"></div>
       <div class="fila sitios" data-sitios="tr_origen"></div>
-      <small data-nota="tr_origen">Un sitio, unas coordenadas o un toque en el mapa. Si no se sabe, los dos extremos de la costa.</small></div>
+      <small data-nota="tr_origen"></small></div>
     <div class="campo"><label for="tr-salida">Salió a las (UTC)</label>
       <div class="horas"><input id="tr-salida" name="tr_salida" type="datetime-local"><input name="tr_salida2" type="datetime-local" aria-label="Salió, como muy tarde, a las (UTC)"></div>
       <div class="fila" id="tr-atajos"><button type="button" data-tr="anoche">Anoche</button><button type="button" data-tr="48 24">Hace 1-2 días</button><button type="button" data-tr="72 48">Hace 2-3 días</button></div>
-      <small id="tr-hora-nota">Con una hora sola, es la exacta. Con dos, cualquiera entre las dos.</small></div>
+      <small id="tr-hora-nota"></small></div>
     <div class="campo"><label for="tr-destino">Iba hacia</label>
       <div class="dos"><input id="tr-destino" name="tr_destino" placeholder="Cabrera" spellcheck="false"><input name="tr_destino2" placeholder="hasta… (si es un tramo)" aria-label="Iba hacia: el otro extremo del tramo de costa" spellcheck="false"></div>
       <div class="fila sitios" data-sitios="tr_destino"></div>
@@ -109,18 +109,17 @@
     <div class="campo tr-tres"><label>Velocidad, de<input name="tr_nudos" inputmode="decimal" placeholder="4"></label><label>a, en kt<input name="tr_nudos2" inputmode="decimal" placeholder="8"></label><label>Gobierna<select name="tr_gobierno"><option value="incierto">No se sabe</option><option value="rumbo">A rumbo</option><option value="gps">Con GPS</option></select></label></div>
     <div class="campo"><label>Distancia a la costa<select name="tr_navega"><option value="auto">Según la embarcación</option><option value="cabotaje">Cerca: embarcación menor</option><option value="altura">A más de una milla: buque</option><option value="">Sin suponer nada</option></select></label></div>
     <div class="campo tr-horas"><label>Visto por última vez (UTC)<input name="tr_visto" type="datetime-local"></label><label>Echado en falta (UTC)<input name="tr_falta" type="datetime-local"></label></div>
-    <div class="campo"><small id="tr-gobierno-nota"></small><label class="tr-desvio">Desvío de más, en %<input name="tr_desvio" inputmode="decimal" placeholder="15"></label></div>
+    <div class="campo"><label class="tr-desvio">Desvío de más, en %<input name="tr_desvio" inputmode="decimal" placeholder="15"></label></div>
   </div>
   <div id="baliza" class="campo" hidden>
     <div class="tr-tres"><label>Baliza<select name="ba_tipo"><option value="EPIRB">EPIRB</option><option value="ELT">ELT</option><option value="PLB">PLB</option></select></label>
       <label>Posición por<select name="ba_por"><option value="gnss">GNSS</option><option value="doppler">Doppler</option><option value="meosar">MEOSAR</option></select></label>
       <label>Error 95 %, mn<input name="ba_error" inputmode="decimal"></label></div>
-    <small id="ba-nota"></small>
   </div>
   <div class="campo" id="caja-posicion">
     <label for="posicion">Última posición conocida (LKP)</label>
     <input id="posicion" name="posicion" placeholder="39 10.0 N 002 20.0 E" spellcheck="false" aria-describedby="posicion-nota">
-    <small id="posicion-nota">Escríbela o pulsa en el mapa.</small>
+    <small id="posicion-nota"></small>
   </div>
 
   <div class="campo" id="caja-hora">
@@ -159,9 +158,7 @@
     <select id="fuentes"><option value="auto">Las que elija GARBÍ</option><option value="corriente">Combinar las corrientes</option><option value="todo">Combinar también los vientos</option><option value="nada">Una sola: AROME y SOCIB</option></select>
   </div>
 
-  <small id="nota-datos">Vacíos, se bajan solos. Si los escribes, valen para todo el caso.</small>
   </div>
-  <small id="nota-ia">GARBÍ baja los datos, elige los parámetros y dice por qué.</small>
 
   <button id="calcular" type="submit">Calcular zonas</button>
   <p id="error" role="alert" hidden></p>
@@ -190,7 +187,6 @@
       <label>Error de la posición, en mn<input name="a_error_posicion_mn" data-tipo="n" inputmode="decimal" placeholder="según navegación"></label>
 
       <h2>Abatimiento</h2>
-      <p>Vacío, usa la tabla del objeto. Con dos filas, hace la solución minimax.</p>
       <div class="tres"><input name="ab1_0" inputmode="decimal" aria-label="Multiplicador 1" placeholder="multiplicador"><input name="ab1_1" inputmode="decimal" aria-label="Modificador 1 en nudos" placeholder="modif. kt"><input name="ab1_2" inputmode="decimal" aria-label="Divergencia 1 en grados" placeholder="diverg. °"></div>
       <div class="tres"><input name="ab2_0" inputmode="decimal" aria-label="Multiplicador 2" placeholder="multiplicador"><input name="ab2_1" inputmode="decimal" aria-label="Modificador 2 en nudos" placeholder="modif. kt"><input name="ab2_2" inputmode="decimal" aria-label="Divergencia 2 en grados" placeholder="diverg. °"></div>
 
@@ -199,7 +195,6 @@
       <label>Búsqueda número<select name="a_num_busqueda" data-tipo="n"><option value="">1 (fs 1,1)</option><option value="2">2 (fs 1,6)</option><option value="3">3 (fs 2,0)</option><option value="4">4 (fs 2,3)</option><option value="5">5 o más (fs 2,5)</option></select></label>
       <label>Error de deriva, en %<input name="a_error_deriva" data-tipo="pct" inputmode="decimal" placeholder="12,5"></label>
       <label>Mínimo del error de deriva, en kt por hora<input name="a_minimo_deriva_kt" data-tipo="n" inputmode="decimal" placeholder="0,3"></label>
-      <p>Ese mínimo solo cuenta en el área IAMSAR con la fórmula del Manual SAR. Los tres errores que siguen a la unidad de búsqueda son de Monte Carlo.</p>
       <label>Error de la unidad de búsqueda, en mn<input name="a_error_medio_mn" data-tipo="n" inputmode="decimal" placeholder="0,1"></label>
       <label>Error del viento, en kt<input name="a_error_viento_kt" data-tipo="n" inputmode="decimal" placeholder="3,5"></label>
       <label>Memoria del error del viento, en horas (0: siempre igual)<input name="a_memoria_viento_h" data-tipo="n" inputmode="decimal" placeholder="8"></label>
