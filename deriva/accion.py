@@ -11,6 +11,7 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 
+from . import fms
 from . import supervivencia as frio_
 from .geo import a_geo, a_plano, rumbo, texto_posicion
 from .informe import HORA, _horas, _n, _pct, local
@@ -25,6 +26,7 @@ TIPO = {"helicoptero": (ROJO, "Helicopter"), "avion": (ROJO, "Aircraft"), "salva
 A4, MARGEN, BANDA = (595.28, 841.89), 45, 128
 ANCHO = A4[0] - 2 * MARGEN
 FALTA = "Por rellenar"
+VERDE = "#3df07a"           # las letras del mímico del FMS
 
 
 @dataclass(frozen=True)
@@ -673,13 +675,14 @@ def _de_unidad(caso, u, unidades):
     instrucciones = [("Waypoint de entrada", f"{texto_posicion(*u.puntos[0])}\n{_hl(u.horas[1])}"), ("Patrón", f"{NOMBRES[u.patron]} ({u.patron})\n" + (f"{n} tramos de {_n(largo)} mn" if u.patron in DE_AREA else u.medida)),
                      ("Rumbos", RUMBOS[u.patron].format(r=_grados(r), vuelta=_grados(r + 180))), ("Separación", f"{_fino(u.separacion_mn)} mn"), ("Velocidad", f"{_n(u.busqueda_kt, 0)} kt")]
     if u.aerea:
-        instrucciones.append(("Altura", altura or f"{_n(u.altura_m, 0)} m ({_n(round(u.altura_m / 30.48) * 100, 0)} ft)"))
+        altura = altura or f"{_n(u.altura_m, 0)} m ({_n(round(u.altura_m / 30.48) * 100, 0)} ft)"
+        instrucciones.append(("Altura", altura))
     if u.equipo:
         instrucciones.append(("Equipo", u.equipo))
     partes = [_fichas([(f"{local(t):%H:%M}", a, b) for t, a, b in zip(u.horas, ("Cambia de zona" if u.en_curso else "Sale de base", "Entra en zona", "Deja la zona", "En base"), ("Diverted" if u.en_curso else "Departure", "On scene", "Off scene", "Back at base"))]), *_version(caso, u.cambios),
               _titulo(1, "Entrada y traza", "Entry point and search pattern", color),
               _par(_mapa(290, 172, caso, unidades, u), _datos(instrucciones, color, ANCHO - 300, 0.4), 290)]
-    avisos = list(u.avisos)
+    avisos = [*u.avisos, *(fms.avisos(u) if fms.en_plan(u) else [])]
     if u.deriva and u.deriva[0] >= 0.05:
         avisos.append(f"Desplazamiento del centro de probabilidad durante la búsqueda: {_n(u.deriva[0])} mn hacia el {_grados(u.deriva[1])}")
     from reportlab.platypus import Spacer
@@ -700,8 +703,73 @@ def _de_unidad(caso, u, unidades):
                     [_titulo(5, "Comunicaciones", "Communications", color, media),
                      _datos([("Canal de trabajo", f("canal")), ("Alternativo", f("canal2")), ("En el lugar (OSC)", f("osc")), ("Partes", f("partes")), ("Otras unidades en zona", otras)], color, media, 0.38)], media),
                Spacer(1, 7), _par(_tarjeta("En caso de hallazgo", "IF SOMETHING IS SIGHTED", f("hallazgo"), color, media), _tarjeta("Al abandonar la zona", "BEFORE LEAVING THE AREA", f("al_salir"), color, media), media)]
+    partes += _fms(u, altura, color)
     return {"color": color, "tipo": u.tipo, "antetitulo": f"Plan de acción · {TIPOS[u.tipo]}{_v(caso)}", "titulo": u.nombre, "ingles": f"Action plan · {ingles}",
             "lema": f"Objeto: {caso.objeto}. Base {u.base}." if u.base else f"Objeto: {caso.objeto}.", "partes": partes}
+
+
+def _mcdu(pag, ancho):
+    """La pantalla del FMS con sus teclas de línea, en verde sobre negro; la que se pulsa, en naranja."""
+    from reportlab.lib.colors import HexColor
+    from reportlab.platypus import Flowable
+
+    class Pantalla(Flowable):
+        def wrap(self, *_):
+            return ancho, ancho * 0.84
+
+        def draw(self):
+            c, k = self.canv, ancho / 260
+            alto = ancho * 0.84
+            c.setFillColor(HexColor("#3a3f4a")); c.roundRect(0, 0, ancho, alto, 9 * k, 0, 1)
+            x0, x1 = 38 * k, ancho - 38 * k
+            c.setFillColor(HexColor("#0b0d12")); c.roundRect(x0, 9 * k, x1 - x0, alto - 18 * k, 7 * k, 0, 1)
+
+            def letra(x, y, t, tam, color=VERDE, fin=False, negrita=True):
+                # Las flechas no están en la letra de ancho fijo: se dibujan.
+                solo, a = t.strip("◁▷"), 0.6 * tam
+                largo = a * len(t)
+                x = x - largo if fin else x
+                c.setFillColor(HexColor(color)); c.setFont("Courier-Bold" if negrita else "Courier", tam)
+                c.drawString(x + a * t.startswith("◁"), y, solo)
+                for lado, px, s in (("◁", x, 1), ("▷", x + largo, -1)):
+                    if lado in t:
+                        f = c.beginPath(); f.moveTo(px, y + .3 * tam); f.lineTo(px + s * .45 * tam, y + .62 * tam); f.lineTo(px + s * .45 * tam, y - .02 * tam); f.close()
+                        c.setStrokeColor(HexColor(color)); c.setLineWidth(.7 * k); c.drawPath(f, 1, 0)
+            letra(ancho / 2 - 0.3 * 11.5 * k * len(pag.titulo), alto - 27 * k, pag.titulo, 11.5 * k)
+            letra(x1 - 6 * k, alto - 27 * k, "1/1", 8 * k, fin=True)
+            for i in range(6):
+                y = alto - (56 + 27.5 * i) * k
+                for lado in "LR":
+                    t, der = f"{i + 1}{lado}", lado == "R"
+                    pulsa = t == pag.elegida
+                    bx = ancho - 33 * k if der else 17 * k
+                    c.setFillColor(HexColor(NARANJA if pulsa else "#c9cdd9")); c.roundRect(bx, y - 2 * k, 16 * k, 10 * k, 2 * k, 0, 1)
+                    c.setFillColor(HexColor("#ffffff")); c.setFont("Inter-Bold", 7 * k); c.drawCentredString(ancho - 9 * k if der else 9 * k, y + .5 * k, t)
+                    if t in pag.teclas:
+                        rotulo, valor = pag.teclas[t]
+                        x = x1 - 7 * k if der else x0 + 7 * k
+                        letra(x + (-8 if der else 8) * k * bool(rotulo), y + 10.5 * k, rotulo, 7.2 * k, VERDE, der, False)
+                        if t == "2L" and rotulo == "TURN DIR":       # como en la pantalla: los dos, y en grande el que manda
+                            letra(x, y, "LEFT", 7.2 * k, negrita=False)
+                            x += 22 * k
+                        letra(x, y, valor, 10.5 * k, fin=der)
+    return Pantalla()
+
+
+def _fms(u, altura, color):
+    """La pantalla del FMS como tiene que quedar antes de activarla. La altura no está en la página del patrón: va aparte y bien visible."""
+    from reportlab.platypus import KeepTogether
+    from reportlab.lib.colors import HexColor
+    if not fms.en_plan(u):
+        return []
+    media, tecla, pag = (ANCHO - 10) / 2, fms.MENU[u.patron], fms.pagina(u)
+    n, largo, r = u.tramos
+    datos = [("Página", f"{tecla[1]} ({tecla[0]})"), ("Comienzo", texto_posicion(*u.puntos[0])), ("Rumbo inicial", f"{_grados(r)} verdadero"), ("Longitud de tramo" if u.patron in DE_AREA else "Radio", f"{_n(largo)} mn"),
+             *([("Separación", f"{_fino(u.separacion_mn)} mn"), ("Tramos", str(n))] if u.patron in DE_AREA else []), ("Velocidad", f"{_n(u.busqueda_kt, 0)} kt"), ("Tecla de cada dato", "Por confirmar con el manual del FMS")]
+    alto = _tabla([[[_p("ALTURA DE BÚSQUEDA", 8.4, 12, "#ffffff", "Inter-Bold"), _p(altura, 17, 22, MELOCOTON, "Inter-Bold"), _p("No va en la página del patrón: ponerla aparte", 7.6, 10, "#e3e6f2")]]], [media],
+                  [("BACKGROUND", (0, 0), (-1, -1), HexColor(color[0])), ("LEFTPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)])
+    return [KeepTogether([_titulo(6, "Datos para el FMS (AW139)", "FMS search pattern entry", color),
+                          _par([_mcdu(pag, media) if pag else _datos(datos, color, media, 0.4)], [alto], media)])]
 
 
 def _componer(hojas, caso, centro, ahora, titulo):

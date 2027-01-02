@@ -50,6 +50,22 @@ class Accion(unittest.TestCase):
         with self.assertRaises(ValueError):
             A.sar_action(caso(), [unidad()], T0, "Otra")
 
+    def test_fms(self):
+        from deriva import fms, patrones
+        t = patrones.cuadro(0.9, 120, (39.0, 2.95), 131)
+        ss = unidad("Helimer (AW139)", patron="SS", puntos=tuple(map(tuple, t.puntos)), vertices=tuple(map(tuple, t.contorno)), separacion_mn=t.separacion_mn, medida=t.medida)
+        v = {k: x[1] for k, x in fms.pagina(ss).teclas.items()}
+        self.assertEqual((v["1L"], v["2R"], v["3L"], v["4L"]), ("N39°00.0 E002°57.0", "131°", "1.0NM", "60"))
+        self.assertAlmostEqual(float(v["4R"][:-2]), fms._mn((t.zona.largo_mn - t.separacion_mn) / 2), places=6)     # la traza, no lo barrido
+        self.assertEqual(fms._posicion(-33.999, -112.0199), "S33°59.9 W112°01.2")
+        ps = unidad("Helimer (AW139)", separacion_mn=0.04, barrido_mn=0.04, cobertura=1)
+        self.assertIsNone(fms.pagina(ps))                       # sin ver su página, no se inventa
+        self.assertTrue(any("0,4" in a for a in fms.avisos(ps)))
+        self.assertEqual(fms.avisos(ss), [])
+        for u in (ss, ps):
+            self.assertEqual(A.sar_action(caso(), [u], T0).count(b"/Type /Page\n"), A.sar_action(caso(), [unidad("Otro", patron=u.patron, puntos=u.puntos, vertices=u.vertices, medida=u.medida)], T0).count(b"/Type /Page\n") + 1)
+        self.assertFalse(fms.lo_lleva(unidad("CN-235", "avion")) or fms.lo_lleva(unidad("Cuco")))
+
 
 if __name__ == "__main__":
     unittest.main()
