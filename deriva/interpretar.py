@@ -520,7 +520,7 @@ def interpretar(dichos, ahora=None, atras=False):
             dudas.append("Se entiende que preguntas de dónde vino. Si no, elige FORWARD")
     elif atras and not campos.get("hacia_atras"):
         if "posicion" not in campos and _ruta(plano, "patera" in objetos):
-            dudas.append("Salió y no llegó: se calcula en FORWARD. Para BACKTRACK hace falta dónde y cuándo se encontró algo")
+            dudas.append("Salió y no llegó: se calcula en FORWARD. Para BACK hace falta dónde y cuándo se encontró algo")
         else:
             campos["hacia_atras"] = True
 
