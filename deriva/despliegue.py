@@ -42,6 +42,7 @@ class Encargo:
     hasta: object = None          # cuándo tenía que dejar la zona
     patron: str | None = None     # clave de `patrones.NOMBRES`; sin él, paralelos
     se_ve: dict | None = None     # fila de las tablas del apéndice N, de `objetos.se_ve`; sin ella, persona en el agua o a mano
+    altura_auto: bool = False     # aeronave sin altura puesta a mano: se elige con `_altura`
     chaleco: bool = False         # se sabe que la persona lleva chaleco: a 150 m o menos se ve mucho más (N-5 y N-6, nota)
 
 
@@ -64,6 +65,7 @@ class Busqueda:
     ola_m: float | None = None    # altura significante, media mientras busca
     cielo: object = None          # visibilidad y techo mientras busca (`visibilidad.Cielo`)
     barrido_de: str = ""          # de dónde sale Wu
+    altura_de: str = ""           # por qué va a esa altura
     esfuerzo_mn2: float = 0
     zona: Zona | None = None
     entera: Zona | None = None    # la que se reparten entre todas
@@ -152,9 +154,31 @@ def _wu(encargo, es_persona, cielo):
     return (tabla if u.aerea else min(tabla, ejemplo)), tablas.leer()["fuente"]
 
 
+BALSAS = ("balsa4", "balsa6", "balsa8", "balsa10", "balsa15", "balsa20", "balsa25")
+ALTURAS = (150, 300, 600)        # metros, las de las tablas del apéndice N
+BAJO_NUBES_M = 30                # margen bajo el techo; valor propio
+
+
+def _altura(e, es_persona, cielo):
+    """(metros, por qué) para una aeronave: de las alturas recomendadas para ese objeto, la más baja que llega al 95 % del mejor ancho de barrido, y bajo las nubes."""
+    persona, balsa = es_persona, bool(e.se_ve and e.se_ve["aerea"] in BALSAS)
+    techo = cielo.techo_ft * 0.3048 - BAJO_NUBES_M if cielo and cielo.techo_ft else np.inf
+    opciones = (150, 120, 90, 60) if persona else tuple(a for a in ALTURAS if not balsa or a >= ALTURA_RECOMENDADA["una balsa"][0]) + (150,) * balsa
+    caben = [a for a in opciones if a <= techo]
+    que = "persona en el agua" if persona else e.se_ve["texto"].split(",")[0] if e.se_ve else "objeto sin fila en las tablas"
+    if not caben:
+        return min(opciones), f"la mínima prevista para {que}: el techo de nubes queda por debajo"
+    if persona:
+        return caben[0], f"recomendada para {que}" + (", bajada por el techo de nubes" if caben[0] < 150 else "")
+    buenas = [a for a in caben if not balsa or a >= ALTURA_RECOMENDADA["una balsa"][0]] or caben
+    w = {a: e.se_ve and tablas.barrido(replace(e.unidad, altura_m=a), e.se_ve["aerea"], cielo.mn if cielo else 10) or 0 for a in buenas}
+    a = min(a for a in buenas if w[a] >= 0.95 * max(w.values()))
+    return a, f"para {que}" + (", bajada por el techo de nubes" if balsa and a < ALTURA_RECOMENDADA["una balsa"][0] else ", la más baja con prácticamente el mejor ancho de barrido" if max(w.values()) else "")
+
+
 def _mirar_altura(b, es_persona, se_ve):
     """Aviso si la aeronave va a una altura que no es la recomendada para lo que busca."""
-    que = "una persona en el agua" if es_persona else "una balsa" if se_ve and se_ve["aerea"] in ("balsa4", "balsa6", "balsa8", "balsa10", "balsa15", "balsa20", "balsa25") else None
+    que = "una persona en el agua" if es_persona else "una balsa" if se_ve and se_ve["aerea"] in BALSAS else None
     if b.unidad.aerea and que:
         bajo, alto = ALTURA_RECOMENDADA[que]
         if not bajo <= b.unidad.altura_m <= alto:
@@ -289,6 +313,10 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
             continue
         fin = b.entrada + timedelta(hours=horas)
         b.cielo = cielo(b.entrada, fin) if cielo else None
+        if e.altura_auto and u.aerea:
+            metros, b.altura_de = _altura(e, es_persona, b.cielo)
+            b.unidad = u = replace(u, altura_m=metros)
+            e = replace(e, unidad=u)
         wu, b.barrido_de = _wu(e, es_persona, b.cielo)
         if wu == 0:
             b.aviso = f"con {_mn(b.cielo.mn)} mn de visibilidad y a {u.altura_m:.0f} m, el manual da un barrido de cero"

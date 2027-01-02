@@ -59,7 +59,7 @@ function hojasAccion() {
   const caja = nodo("div", null, "hojas"), marca = nodo("input"), l = nodo("label", "Simulación, no operativo", "linea"), d = nodo("details"), s = nodo("summary"), f = nodo("p", null, "fallo");
   const aereas = plan.van.filter(u => u.aerea);
   const contar = () => {
-    const faltan = CAMPOS_ACCION.filter(([k]) => !accion.campos[k]).length + aereas.filter(u => !accion.alturas[u.nombre]).length;
+    const faltan = CAMPOS_ACCION.filter(([k]) => !accion.campos[k]).length;
     s.textContent = "Datos para las hojas" + (faltan ? ` · ${faltan} por rellenar` : "");
   };
   const campo = (texto, valor, pista, poner, largo = 300) => {
@@ -69,7 +69,7 @@ function hojasAccion() {
   marca.type = "checkbox"; marca.checked = accion.simulacion; marca.onchange = () => { accion.simulacion = marca.checked; }; l.prepend(marca);
   f.hidden = true; f.setAttribute("role", "alert"); d.append(s);
   campo("Nombre del caso", accion.nombre, "Caso " + hora(resultado.caso.inicio), v => { accion.nombre = v; }, 60);
-  for (const u of aereas) campo(`Altura de búsqueda de ${u.nombre}`, accion.alturas[u.nombre], `el cálculo usa ${cifra(u.altura_m)} m`, v => { accion.alturas[u.nombre] = v; }, 60);
+  for (const u of aereas) campo(`Altura de búsqueda de ${u.nombre}`, accion.alturas[u.nombre], enPies(u.altura_m), v => { accion.alturas[u.nombre] = v; }, 60);
   for (const [k, texto, pista, fijo] of CAMPOS_ACCION) campo(texto, accion.campos[k], k === "mar" ? marDelPlan() : pista, v => {
     accion.campos[k] = v;
     if (fijo) ajustes.guardar("deriva-accion", Object.fromEntries(CAMPOS_ACCION.filter(c => c[3]).map(([c]) => [c, accion.campos[c] ?? ""])));

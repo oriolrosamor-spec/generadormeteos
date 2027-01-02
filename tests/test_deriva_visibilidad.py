@@ -115,6 +115,16 @@ class Barrido(unittest.TestCase):
         self.assertIsNone(tablas.barrido(HELI, "balsa", 3))
         self.assertAlmostEqual(tablas.factor_velocidad(replace(u, busqueda_kt=80), "persona"), 1.2)
 
+    def test_altura_automatica(self):
+        alta = replace(HELI, altura_m=400)
+        b = self.plan(alta, altura_auto=True)
+        self.assertEqual(b.unidad.altura_m, 150); self.assertIn("persona en el agua", b.altura_de)
+        self.assertFalse(any("Altura de búsqueda" in a for a in b.avisos))
+        self.assertEqual(self.plan(alta).unidad.altura_m, 400)          # lo puesto a mano manda
+        nubes = self.plan(alta, V.Cielo(5, "x", 450, "METAR"), altura_auto=True)          # 450 ft son 137 m, menos el margen
+        self.assertEqual(nubes.unidad.altura_m, 90); self.assertIn("techo de nubes", nubes.altura_de)
+        self.assertEqual(self.plan(LIBERTAS, altura_auto=True).unidad.altura_m, LIBERTAS.altura_m)
+
     def test_el_plan_usa_la_tabla(self):
         b = self.plan()
         self.assertAlmostEqual(b.barrido_mn, 0.3 * 1.4)

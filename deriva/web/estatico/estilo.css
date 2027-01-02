@@ -497,3 +497,5 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .bandera.chica svg { width: 11px; height: 7.5px; }
 .volver { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; font-weight: 700; color: #0f4a96; } .volver[hidden] { display: none; }
 #caja-hipotesis .dos:has(#a-claude) { grid-template-columns: 1fr 52px; } #a-claude { display: grid; place-items: center; padding: 0; } #a-claude svg { width: 24px; height: 24px; }
+
+.medidas { display: flex; flex-wrap: wrap; gap: 2px 16px; } .medidas label { flex: 0 1 auto; } .medidas input { width: 92px; }

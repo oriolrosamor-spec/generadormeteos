@@ -77,13 +77,13 @@ class EnCurso(Medio):
     def encargo(self, ahora, aviso):
         u = self.unidad()
         if self.estado == "base":
-            return Encargo(u, horas=(_utc(self.deja) - _utc(self.entra)) / HORA, barrido_mn=self.barrido_mn,
+            return Encargo(u, horas=(_utc(self.deja) - _utc(self.entra)) / HORA, barrido_mn=self.barrido_mn, altura_auto=self.altura_auto,
                            listo=max(ahora, aviso + u.respuesta(aviso)), no_antes=_utc(self.entra), patron=self.patron)
         if self.donde is None:
             raise ValueError(f"{self.nombre}: falta dónde está ahora")
         donde = leer_posicion(self.donde) if isinstance(self.donde, str) else self.donde
         queda = u.autonomia_h - max(ahora - _utc(self.sale), 0 * HORA) / HORA if self.restan_h is None else self.restan_h
-        return Encargo(u, barrido_mn=self.barrido_mn, listo=ahora, posicion=tuple(donde), restan_h=queda, hasta=_utc(self.deja), patron=self.patron)
+        return Encargo(u, barrido_mn=self.barrido_mn, altura_auto=self.altura_auto, listo=ahora, posicion=tuple(donde), restan_h=queda, hasta=_utc(self.deja), patron=self.patron)
 
 
 class Peticion(BaseModel):

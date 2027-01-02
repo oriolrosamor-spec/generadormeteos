@@ -673,7 +673,7 @@ def _de_unidad(caso, u, unidades):
     instrucciones = [("Waypoint de entrada", f"{texto_posicion(*u.puntos[0])}\n{_hl(u.horas[1])}"), ("Patrón", f"{NOMBRES[u.patron]} ({u.patron})\n" + (f"{n} tramos de {_n(largo)} mn" if u.patron in DE_AREA else u.medida)),
                      ("Rumbos", RUMBOS[u.patron].format(r=_grados(r), vuelta=_grados(r + 180))), ("Separación", f"{_fino(u.separacion_mn)} mn"), ("Velocidad", f"{_n(u.busqueda_kt, 0)} kt")]
     if u.aerea:
-        instrucciones.append(("Altura", altura or f"{FALTA} (cálculo: {_n(u.altura_m, 0)} m)"))
+        instrucciones.append(("Altura", altura or f"{_n(u.altura_m, 0)} m ({_n(round(u.altura_m / 30.48) * 100, 0)} ft)"))
     if u.equipo:
         instrucciones.append(("Equipo", u.equipo))
     partes = [_fichas([(f"{local(t):%H:%M}", a, b) for t, a, b in zip(u.horas, ("Cambia de zona" if u.en_curso else "Sale de base", "Entra en zona", "Deja la zona", "En base"), ("Diverted" if u.en_curso else "Departure", "On scene", "Off scene", "Back at base"))]), *_version(caso, u.cambios),

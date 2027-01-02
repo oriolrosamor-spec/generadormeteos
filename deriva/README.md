@@ -233,6 +233,9 @@ aguantan los datos. Son reglas fijas, no un modelo de lenguaje:
 - **Visibilidad y techo**: del METAR y el TAF del aeropuerto más próximo, si está a menos de 40 mn; se dice cuál y a qué distancia. Los partes son de AEMET
   y se leen de los servidores del servicio meteorológico de EE. UU., que los redistribuyen sin clave. «10 km o más» cuenta como 5,4 mn. Sin parte para esas horas se
   suponen 5 mn y se avisa. Lo escrito a mano manda. Avisa de los ratos malos del TAF y del techo por debajo de la altura de búsqueda. Un aeropuerto no es la mar.
+- **Altura de búsqueda**: las aeronaves no llevan una fija. Para persona en el agua, 150 m, y menos si el techo de nubes obliga (hasta 60 m). Para balsas, desde 300 m.
+  Para lo demás, la más baja de las tablas (150, 300 o 600 m) que da al menos el 95 % del mejor ancho de barrido. Altura y ancho de barrido se cambian en el despliegue, para ese
+  caso, o en los datos de la unidad, para siempre; lo escrito a mano manda. «Bajar GPX con alturas» lleva la altura en cada punto; «Bajar su SRUtxt» saca el informe con una sola unidad.
 - **Ancho de barrido**: para persona en el agua, por visibilidad, altura y velocidad según el apéndice N del IAMSAR II (ed. 2025), con dos cautelas: en
   superficie nunca más de 0,3 mn, porque la tabla es de buques mercantes; y por debajo de su primera casilla baja en proporción hasta cero. Si el
   manual da cero, la unidad no se despliega. Para los demás objetos hay que escribirlo. Es visual y de día. Tripulación fatigada: 10 % menos, como SARMAP.

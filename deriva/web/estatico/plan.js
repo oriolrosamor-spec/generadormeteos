@@ -1,15 +1,16 @@
 "use strict";
 /* Unidades, despliegue y simulación en el tiempo. La lista de unidades se guarda en este ordenador. */
 const CLAVE = "deriva-unidades", CAMPOS = { base: ["Base", "t", 1], posicion: ["Posición de la base", "t", 1],
-  velocidad_kt: ["Tránsito, kt"], busqueda_kt: ["Búsqueda, kt"], autonomia_h: ["Autonomía útil, h"], altura_m: ["Altura de vuelo u ojos, m"],
-  alistamiento_min: ["Alistamiento de 9 a 17 h, min"], alistamiento_noche_min: ["De 17 a 9 h, min", "n", 0, "el mismo"], alcance_mn: ["Alcance desde la base, mn", "n", 0, "sin límite"], horas: ["Horas en zona", "n", 0, "4"], barrido_mn: ["Ancho de barrido sin corregir, mn", "n", 1, "del manual, si es persona"],
+  velocidad_kt: ["Tránsito, kt"], busqueda_kt: ["Búsqueda, kt"], autonomia_h: ["Autonomía útil, h"], altura_m: ["Altura de vuelo u ojos, m", "n", 0, "automática"],
+  alistamiento_min: ["Alistamiento de 9 a 17 h, min"], alistamiento_noche_min: ["De 17 a 9 h, min", "n", 0, "el mismo"], alcance_mn: ["Alcance desde la base, mn", "n", 0, "sin límite"], horas: ["Horas en zona", "n", 0, "4"], barrido_mn: ["Ancho de barrido sin corregir, mn", "n", 1, "automático, del manual"],
   organismo: ["De otro organismo", "t", 1, "propia de Salvamento Marítimo"], confirmar: ["Antes de contar con ella", "t", 1, "nada que confirmar"],
   entrada: ["Entrada en zona (UTC)", "h", 1] };
 let sistemas = {}, patrones = {};
 let flota = [], inicial = [], tipos = {}, plan = null, turnoLlegada = 0, andando = null;
 const capaPlan = L.layerGroup().addTo(mapa), capaMovil = L.layerGroup().addTo(mapa);
 const hora = iso => utc(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const guardar = () => { pintarBases(); ajustes.guardar(CLAVE, flota.map(({ eta, entrada, patron, ...u }) => u)); };
+const guardar = () => { pintarBases(); ajustes.guardar(CLAVE, flota.map(({ eta, entrada, patron, altura_caso, barrido_caso, ...u }) => u)); };
+const esAerea = u => ["helicoptero", "avion"].includes(u.tipo);
 const planError = t => { $("#plan-error").textContent = t || ""; $("#plan-error").hidden = !t; };
 
 const listas = fetch("api/unidades").then(r => r.json()).then(d => {
@@ -25,6 +26,8 @@ const listas = fetch("api/unidades").then(r => r.json()).then(d => {
     if (+u.alistamiento_min === 30 && ["avion", "helicoptero"].includes(u.tipo)) u.alistamiento_min = de.alistamiento_min;
     for (const k of ["alistamiento_noche_min", "organismo", "solo_costa", "confirmar", "sistemas"]) u[k] = structuredClone(de[k]);
   }
+  // La altura de las aeronaves la pone GARBÍ según lo que se busca. Se vacía una sola vez, y solo si seguía en el valor de fábrica.
+  for (const u of flota) if (esAerea(u) && !u.altura_vista) { if ([150, 300].includes(+u.altura_m)) u.altura_m = null; u.altura_vista = puestas = true; }
   if (puestas) guardar();
   // Las que GARBÍ trae nuevas se suman a la lista guardada una sola vez: si alguien las quita, no vuelven.
   let vistas = ajustes.leer(CLAVE + "-vistas");
@@ -43,9 +46,10 @@ function medio(u) {
     if (tipo === "h") { m[k] = u[k] ? u[k] + "Z" : null; continue; }
     const t = String(u[k] ?? "").trim().replace(",", ".");
     if (t && isNaN(+t)) throw Error(`${u.nombre}: ${nombre.toLowerCase()} no es un número`);
-    if (!t && !["horas", "barrido_mn", "alcance_mn", "alistamiento_noche_min"].includes(k)) throw Error(`${u.nombre}: falta ${nombre.toLowerCase()}`);
+    if (!t && !(k === "altura_m" && esAerea(u)) && !["horas", "barrido_mn", "alcance_mn", "alistamiento_noche_min"].includes(k)) throw Error(`${u.nombre}: falta ${nombre.toLowerCase()}`);
     m[k] = t ? +t : null;
   }
+  m.altura_m = u.altura_caso ?? m.altura_m; m.barrido_mn = u.barrido_caso ?? m.barrido_mn;
   return m;
 }
 async function pedir(que, datos) {
@@ -81,8 +85,8 @@ function pintarFlota() {
     };
     campo("Nombre", entrada("nombre", "t"), 1);
     const s = nodo("select"); s.append(...Object.entries(tipos).map(([v, t]) => new Option(t, v, false, v === u.tipo)));
-    s.onchange = () => { u.tipo = s.value; guardar(); llegadas(); }; campo("Tipo", s, 1);
-    for (const [k, [t, tipo, ancho, pista]] of Object.entries(CAMPOS)) campo(t, entrada(k, tipo || "n", pista), ancho);
+    s.onchange = () => { const era = esAerea(u); u.tipo = s.value; if (esAerea(u) !== era) { u.altura_m = era ? 3 : null; u.altura_vista = true; pintarFlota(); } guardar(); llegadas(); }; campo("Tipo", s, 1);
+    for (const [k, [t, tipo, ancho, pista]] of Object.entries(CAMPOS)) campo(t, entrada(k, tipo || "n", k === "altura_m" && !esAerea(u) ? "" : pista), ancho);
     campo("Patrón de búsqueda", elegirPatron(u), 1);
     const sc = nodo("select"); sc.append(new Option("Área y costa", "", false, !u.solo_costa), new Option("Solo costeo", "1", false, !!u.solo_costa)); sc.onchange = () => { u.solo_costa = !!sc.value; guardar(); }; campo("Qué búsquedas hace", sc, 1);
     const ss = nodo("fieldset", null, "sistemas ancho"); ss.append(nodo("legend", "Sistemas a bordo"));
@@ -109,6 +113,20 @@ function elegirPatron(u, tras, puesto) {
   s.value = u.solo_costa ? "OS" : u.patron || "auto"; s.disabled = !!u.solo_costa; s.onchange = () => { u.patron = s.value; tras?.(); };
   return s;
 }
+/** Altura y ancho de barrido de este caso: vacío, los pone GARBÍ. No se guardan con la unidad. */
+function elegirMedidas(u, p, tras) {
+  const campo = (k, texto, suyo, puesto, max) => {
+    const l = nodo("label", texto), x = nodo("input"); x.inputMode = "decimal"; x.value = u[k] == null ? "" : String(u[k]).replace(".", ","); x.placeholder = puesto == null ? "automático" : `${puesto}${suyo ? "" : " (auto)"}`;
+    x.onchange = () => { const t = x.value.trim().replace(",", "."), v = +t; if (t && !(v > 0 && v <= max)) { x.setCustomValidity(`Un número mayor que cero, hasta ${max}`); return x.reportValidity(); } x.setCustomValidity(""); if (t) u[k] = v; else delete u[k]; tras(); };
+    l.append(x); return l;
+  };
+  const caja = nodo("div", null, "medidas"), bruto = p?.barrido && p.barrido / p.factores.reduce((a, b) => a * b, 1);
+  if (esAerea(u)) caja.append(campo("altura_caso", "Altura, m", u.altura_m, p?.altura_m && cifra(p.altura_m), 3000));
+  caja.append(campo("barrido_caso", "Ancho de barrido, mn", u.barrido_mn, bruto && cifra(bruto, bruto < 0.1 ? 3 : 2), 50));
+  return caja;
+}
+/** Para el plan de acción y el equipo de a bordo, que trabajan en pies. */
+const enPies = m => `${cifra(m)} m (${cifra(Math.round(m / 30.48) * 100)} ft)`;
 /** Con la lista cerrada se sigue viendo quién va. */
 function contarVan() {
   const van = flota.filter(u => u.va && u.operativa);
@@ -138,7 +156,7 @@ async function llegadas() {
     flota.sort((a, b) => (a.operativa ? a.eta ?? 1e6 : 1e7) - (b.operativa ? b.eta ?? 1e6 : 1e7));
     // Sin sugerencia aplicada: la aérea y las dos de superficie que antes llegan. En cuanto se toca, manda la persona.
     if (!aplicada && !flota.some(u => u.tocada)) {
-      const aerea = u => ["helicoptero", "avion"].includes(u.tipo), van = flota.filter(u => u.operativa && !u.solo_costa && u.eta != null);
+      const aerea = esAerea, van = flota.filter(u => u.operativa && !u.solo_costa && u.eta != null);
       const si = new Set([...van.filter(aerea).slice(0, 1), ...van.filter(u => !aerea(u)).slice(0, 2)]);
       flota.forEach(u => { u.va = si.has(u); });
     }
@@ -162,7 +180,7 @@ async function sugerirUnidades() {
   const dice = (...x) => { caja.replaceChildren(titulo, ...x); if (central) centro.dice(...x.map(y => y.cloneNode(true))); };
   dice(nodo("p", "Comparando las unidades: salida, tránsito y probabilidad que aporta cada una…"));
   try {
-    await listas; for (const u of flota) delete u.patron;
+    await listas; for (const u of flota) { delete u.patron; delete u.altura_caso; delete u.barrido_caso; }
     const d = await pedir("sugerir", { unidades: flota.filter(u => u.operativa).map(medio), aviso: $("#plan-aviso").value + "Z", objetos: r.objetos, respetar_sar: respuesta.respetar, sin_tierra: respuesta.sinTierra,
       linea: entorno(hs[0].h).es_ruta ? entorno(hs[0].h).linea : [],
       horizontes: hs.map(({ h }) => { const { costa, varadas, viento_de } = entorno(h); return { zona: h.zonas[0], instante: h.instante, viento_kt: h.viento[1], relieve: h.relieve, costa, varadas, viento_de }; }) });
@@ -260,7 +278,20 @@ $("#desplegar").onclick = async () => {
 };
 
 /** SARMAP escribe en Latin-1, no en UTF-8. */
-const bajarSru = () => bajarFichero([Uint8Array.from(plan.srutxt, c => c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63)], "text/plain", "SRUreport.txt");
+const bajarSru = (texto = plan.srutxt, nombre = "SRUreport.txt") => bajarFichero([Uint8Array.from(texto, c => c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63)], "text/plain", nombre);
+/** El mismo informe con una sola unidad: los conversores para FMS y consolas lo piden así. */
+function bajarSruDe(u) {
+  const [cabeza, ...bloques] = plan.srutxt.split(/(?=\tSRU Name: )/), suyo = bloques[plan.van.indexOf(u)];
+  if (suyo) bajarSru(cabeza + suyo, `SRUreport_${u.nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9-]+/g, "_").replace(/_$/, "")}.txt`);
+}
+
+/** Una ruta por aeronave, con la altura en cada punto: el SRUtxt de SARMAP no la lleva. */
+function bajarAlturas() {
+  const limpio = t => t.replace(/[<>&"]/g, " ");
+  const rutas = plan.van.filter(u => u.aerea).map(u => `<rte><name>${limpio(u.nombre)}</name><desc>${u.patron}, ${enPies(u.altura_m)}, ${cifra(u.busqueda_kt)} kt</desc>` +
+    u.puntos.map(([la, lo], i) => `<rtept lat="${la.toFixed(6)}" lon="${lo.toFixed(6)}"><ele>${Math.round(u.altura_m)}</ele><name>${String(i + 1).padStart(2, "0")}</name></rtept>`).join("") + "</rte>");
+  bajarFichero([`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="GARBI" xmlns="http://www.topografix.com/GPX/1/1">${rutas.join("\n")}</gpx>`], "application/gpx+xml", "busqueda_con_alturas.gpx");
+}
 
 /** Cómo busca una unidad, por qué, y al abrirlo, por qué no de otra manera. */
 function porquePatron(u) {
@@ -295,7 +326,8 @@ function pintarPlan() {
       p(`${u.ola == null ? "" : `Ola ${cifra(u.ola, 1)} m · `}viento ${cifra(resultado.horizontes[plan.horizonte].viento[1])} kt: ${u.factores[0] < 1 ? `el barrido se queda en el ${cifra(u.factores[0] * 100)} %` : "no reducen el barrido"}`.replace(/^v/, "V")),
       ...(u.visibilidad ? [p(`Visibilidad ${cifra(u.visibilidad.mn, 1)} mn${u.visibilidad.fuente ? `, ${u.visibilidad.fuente}` : ""}${u.visibilidad.techo_ft ? ` · techo ${cifra(u.visibilidad.techo_ft)} ft` : ""}`)] : []),
       p(`Barrido sin corregir: ${u.barrido_de || "manual"}`),
-      p(alto > 0 ? `Sol a media búsqueda: ${cifra(alto)}° de altura, al ${String(Math.round(az) % 360).padStart(3, "0")}°` : "Sol bajo el horizonte a media búsqueda")), botonAccion("Plan de acción (PDF)", u));
+      ...(u.aerea ? [p(`Altura de búsqueda ${enPies(u.altura_m)}: ${u.altura_de || "a mano"}`)] : []),
+      p(alto > 0 ? `Sol a media búsqueda: ${cifra(alto)}° de altura, al ${String(Math.round(az) % 360).padStart(3, "0")}°` : "Sol bajo el horizonte a media búsqueda")), ...(plan.srutxt ? [unBoton("Bajar su SRUtxt", () => bajarSruDe(u))] : []), botonAccion("Plan de acción (PDF)", u));
     return s;
   }));
   const total = nodo("section", null, "salida");
@@ -313,8 +345,9 @@ function pintarPlan() {
   if (ola?.faltan) total.append(p("⚠ Sin altura de ola para todas las unidades: ahí el barrido solo cuenta el viento. Se puede poner a mano.", "ojo"));
   if (plan.srutxt) {
     const a = nodo("button", "Bajar SRUtxt"); a.type = "button";
-    a.onclick = bajarSru;
+    a.onclick = () => bajarSru();
     total.append(a);
+    if (plan.van.some(u => u.aerea)) { const g = nodo("button", "Bajar GPX con alturas"); g.type = "button"; g.onclick = bajarAlturas; total.append(g); }
   }
   if (plan.van.length) total.append(hojasAccion(), botonRegistrar(), botonActualizar());
   caja.append(total);

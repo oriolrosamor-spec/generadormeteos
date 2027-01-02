@@ -20,12 +20,14 @@ from ..srutxt import srutxt
 from ..patrones import NOMBRES as PATRONES
 from ..sugerir import AJENA_MIN, con_patrones, elegir, en_ventana
 from ..tamano import optima, que_contenga
-from ..unidades import FLOTA, SISTEMAS, TIPOS, Unidad, distancia, horizonte_mn, llegadas
+from ..unidades import AEREAS, FLOTA, SISTEMAS, TIPOS, Unidad, distancia, horizonte_mn, llegadas
 from ..visibilidad import Automatica, Cielo
 
 ruta = APIRouter()
 # Los de menos de 10 m, para el factor meteorológico.
 PEQUENOS = ("PIW", "LIFE-RAFT", "PERSON-POWERED", "SKIFF", "OTHER-PERSON")
+
+ALTURA_AEREA = 150       # m, mientras no se sabe qué se busca: `despliegue._altura` pone la que toca
 
 
 class Medio(BaseModel):
@@ -37,7 +39,7 @@ class Medio(BaseModel):
     velocidad_kt: float
     busqueda_kt: float
     autonomia_h: float
-    altura_m: float
+    altura_m: float | None = None   # una aeronave, sin ella, a la que convenga
     alistamiento_min: float = 0
     alistamiento_noche_min: float | None = None
     alcance_mn: float | None = None
@@ -50,9 +52,15 @@ class Medio(BaseModel):
     horas: float | None = None
     entrada: datetime | None = None
 
+    @property
+    def altura_auto(self):
+        return self.altura_m is None and self.tipo in AEREAS
+
     def unidad(self):
+        if self.altura_m is None and self.tipo not in AEREAS:
+            raise ValueError(f"{self.nombre}: falta la altura de ojos")
         return Unidad(self.nombre.strip() or "Unidad", self.tipo, self.base, *leer_posicion(self.posicion), self.velocidad_kt,
-                      self.busqueda_kt, self.autonomia_h, self.altura_m, self.alistamiento_min, alcance_mn=self.alcance_mn,
+                      self.busqueda_kt, self.autonomia_h, ALTURA_AEREA if self.altura_m is None else self.altura_m, self.alistamiento_min, alcance_mn=self.alcance_mn,
                       alistamiento_noche_min=self.alistamiento_noche_min, organismo=self.organismo.strip(), solo_costa=self.solo_costa, confirmar=self.confirmar,
                       sistemas=tuple((k, v) for k, v in self.sistemas.items() if k in SISTEMAS))
 
@@ -163,7 +171,7 @@ def consultar_tablas():
 def unidades():
     return {"tipos": TIPOS, "sistemas": SISTEMAS, "patrones": PATRONES, "flota": [
         {**{k: getattr(u, k) for k in ("nombre", "tipo", "base", "velocidad_kt", "busqueda_kt", "autonomia_h", "altura_m",
-                                       "alistamiento_min", "alistamiento_noche_min", "alcance_mn", "operativa", "revisar", "organismo", "solo_costa", "confirmar")}, "sistemas": dict(u.sistemas), "posicion": texto_posicion(u.lat, u.lon)}
+                                       "alistamiento_min", "alistamiento_noche_min", "alcance_mn", "operativa", "revisar", "organismo", "solo_costa", "confirmar")}, **({"altura_m": None} if u.aerea else {}), "sistemas": dict(u.sistemas), "posicion": texto_posicion(u.lat, u.lon)}
         for u in FLOTA]}
 
 
@@ -197,7 +205,7 @@ def _leer_relieve(d):
 def _encargos(p):
     hasta, desde = _utc(getattr(p, "hasta", None)), _utc(getattr(p, "desde", None))
     _, vista, _ = _a_la_vista(p.objetos, p.eslora_m)
-    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn, patron="auto" if m.solo_costa else m.patron, se_ve=vista, chaleco=_con_chaleco(p.objetos)) for m in p.unidades]
+    encargos = [Encargo(m.unidad(), _utc(m.entrada), m.horas, m.barrido_mn, altura_auto=m.altura_auto, patron="auto" if m.solo_costa else m.patron, se_ve=vista, chaleco=_con_chaleco(p.objetos)) for m in p.unidades]
     if hasta:
         encargos = [en_ventana(e, desde or _utc(p.aviso), hasta) for e in encargos]
     if any((e.horas is not None and e.horas <= 0) or (e.barrido_mn is not None and e.barrido_mn <= 0) for e in encargos):
@@ -367,7 +375,7 @@ def _ola(ola, hechas):
 
 def _busqueda(b):
     u = b.unidad
-    comun = {"nombre": u.nombre, "tipo": u.tipo, "aerea": u.aerea, "en_curso": b.en_curso, "base": u.base, "organismo": u.organismo, "confirmar": u.confirmar, "altura_m": u.altura_m, "error": b.aviso, "avisos": b.avisos, "llegada": _iso(b.llegada)}
+    comun = {"nombre": u.nombre, "tipo": u.tipo, "aerea": u.aerea, "en_curso": b.en_curso, "base": u.base, "organismo": u.organismo, "confirmar": u.confirmar, "altura_m": u.altura_m, "altura_de": b.altura_de, "error": b.aviso, "avisos": b.avisos, "llegada": _iso(b.llegada)}
     if b.aviso:
         return comun
     return {**comun, "salida": _iso(b.salida), "entrada": _iso(b.entrada), "fin": _iso(b.fin), "regreso": _iso(b.regreso),

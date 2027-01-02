@@ -147,6 +147,10 @@ class Servidor(unittest.TestCase):
         self.assertEqual(self.web.post("/api/desplegar", json={**plan, "visibilidad_mn": 0}).status_code, 422)
         self.assertTrue(0 < r.json()["pos"] < r.json()["poc"] <= 1)
         self.assertIn("SRU Track Vertices", r.json()["srutxt"])
+        self.assertIsNone(flota[0]["altura_m"])                # las aeronaves, a la que convenga
+        self.assertEqual(r.json()["unidades"][0]["altura_m"], 150)
+        mano = self.web.post("/api/desplegar", json={**plan, "ola_m": 0, "unidades": [{**flota[0], "altura_m": 90, "barrido_mn": 0.2}]}).json()["unidades"][0]
+        self.assertEqual((mano["altura_m"], mano["barrido_de"]), (90, "a mano"))
         self.assertEqual(len(self.web.post("/api/llegadas", json={"zona": plan["zona"], "unidades": flota}).json()), len(flota))
         r = self.web.post("/api/desplegar", json={**plan, "objetos": ["contenedor"], "ola_m": 0})
         self.assertEqual(r.status_code, 200, r.text)           # nombre de un caso guardado con una versión anterior

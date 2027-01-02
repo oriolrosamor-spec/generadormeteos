@@ -349,7 +349,7 @@ function limpiar() {
   for (const id of ["#plan-ola", "#plan-visibilidad", "#plan-cobertura", "#plan-aviso"]) $(id).value = "";
   $("#capas").replaceChildren(); $("#ajuste-prob").hidden = true; $("#ajustes-vacio").hidden = false; cerrarAjustes();
   $("#plan-fatiga").value = "1"; decirRespuesta(); $("#plan").open = false; abiertos.clear(); planError();
-  for (const u of flota) { u.va = false; delete u.patron; delete u.tocada; delete u.eta; } pintarFlota();
+  for (const u of flota) { u.va = false; delete u.patron; delete u.altura_caso; delete u.barrido_caso; delete u.tocada; delete u.eta; } pintarFlota();
   $("#plan-resultado").replaceChildren(); $("#pestanas").replaceChildren();
   $("#lleno").hidden = $("#viejo").hidden = $("#boton3d").hidden = $("#aclarar").hidden = true; $("#vacio").hidden = false;
   ver3d(false);

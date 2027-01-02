@@ -77,7 +77,7 @@ const centro = (() => {
     medios.replaceChildren(nodo("p", sin ? SIN_BARRIDO : `${h.zonas[0].nombre} ${h.etiqueta} · búsqueda de ${corta(d.desde)} a ${corta(d.hasta)} UTC${soloSar() ? " · solo zona SAR de España" : ""}`),
       ...(otroLado >= 0.02 ? [nodo("p", `El ${cifra(otroLado * 100)} % de la probabilidad está fuera de la zona SAR de España: aquí no se busca.${respuesta.vecina ? " Propuesta para el MRCC vecino, en la columna derecha." : ""}`, "ojo")] : []),
       ...[sin ? null : noAbarcable()].filter(Boolean), cabeza, ...filas, ...costeo, mas, ...(noche ? [nodo("p", DE_NOCHE, "ojo")] : []));
-    const distinta = van.length !== puesta.length || van.some(u => !puesta.includes(u.nombre) || u.patron && u.patron !== "auto");
+    const distinta = van.length !== puesta.length || van.some(u => !puesta.includes(u.nombre) || u.patron && u.patron !== "auto" || u.altura_caso || u.barrido_caso);
     const acepta = unBoton(sin ? "Usar estas unidades" : "Aceptar", aceptar, "principal"); acepta.disabled = !van.length || !sin && !plan?.van.length;
     pie.replaceChildren(acepta, unBoton("Ver el mapa", recoger), ...(distinta && !sin ? [unBoton("Volver a la propuesta", volver)] : []));
   }
@@ -88,7 +88,7 @@ const centro = (() => {
     l.append(nodo("b", u.nombre), nodo("small", [horas, p?.pos != null && `POS ${aCien(p.pos)}`, u.organismo && `hay que pedirla: ${u.organismo}`].filter(Boolean).join(" · ")));
     s.append(l, q);
     if (p?.error) s.append(nodo("p", "⚠ " + p.error, "ojo"));
-    if (!propuesta.falta_barrido) { const e = nodo("label", "Patrón "); e.append(elegirPatron(u, rehacer, p?.patron_nombre)); s.append(e); }
+    if (!propuesta.falta_barrido) { const e = nodo("label", "Patrón "); e.append(elegirPatron(u, rehacer, p?.patron_nombre)); s.append(e, elegirMedidas(u, p, rehacer)); }
     if (p?.porque) s.append(nodo("p", p.porque + "."));
     if (p?.descartados?.length) { const x = nodo("details", null, "pliegue porque"); x.append(nodo("summary", "Por qué no otro patrón"), ...porqueNo(p)); s.append(x); }
     const ojo = p?.avisos?.find(a => a.startsWith("Comparte zona")); if (ojo) s.append(nodo("p", "⚠ " + ojo, "ojo"));
@@ -96,11 +96,11 @@ const centro = (() => {
     return s;
   }
   function cambiar(nombre, va) { const u = flota.find(x => x.nombre === nombre); u.va = va; u.tocada = true; pintarFlota(); rehacer(); }
-  function volver() { const si = new Set(propuesta.elegidas.map(u => u.nombre)); for (const u of flota) { u.va = u.operativa && si.has(u.nombre); delete u.patron; } pintarFlota(); rehacer(); }
+  function volver() { const si = new Set(propuesta.elegidas.map(u => u.nombre)); for (const u of flota) { u.va = u.operativa && si.has(u.nombre); delete u.patron; delete u.altura_caso; delete u.barrido_caso; } pintarFlota(); rehacer(); }
   /** Con otra unidad u otro patrón, las cifras se vuelven a calcular. */
   async function rehacer() {
     const mio = ++turno, d = propuesta; if (d.falta_barrido || !flota.some(u => u.va && u.operativa)) { if (!d.falta_barrido) quitarPlan(); return pintar(); }
-    medios.classList.add("rehaciendo"); for (const x of v.querySelectorAll("#centro-medios :is(button, select), #centro-pie .principal")) x.disabled = true;
+    medios.classList.add("rehaciendo"); for (const x of v.querySelectorAll("#centro-medios :is(button, select, input), #centro-pie .principal")) x.disabled = true;
     const bien = await $("#desplegar").onclick();
     medios.classList.remove("rehaciendo"); if (mio !== turno || propuesta !== d) return;
     pintar(); if (!bien) medios.prepend(nodo("p", $("#plan-error").textContent || "No se ha podido calcular.", "ojo"));
