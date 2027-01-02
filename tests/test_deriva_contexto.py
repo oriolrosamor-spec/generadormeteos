@@ -37,6 +37,12 @@ class Preguntas(unittest.TestCase):
         titulos = lambda *t: " ".join(h["titulo"] for h in lee(VELERO, *t)["hipotesis"])
         self.assertNotIn("balsa", titulos("Balsa: no"))
         self.assertIn("balsa", titulos("Balsa: no se sabe"))
+        self.assertIn("a la deriva, con el velero", titulos())
+        base = "Velero de 8 m con 3 personas salió de Portocolom hacia Maó hoy a las 9 y no ha llegado, "
+        for t, hay in (("sin balsa y con VHF", 0), ("sin radiobaliza ni balsa", 0), ("no llevaba balsa", 0), ("con VHF", 1), ("con balsa y VHF", 1), ("no se sabe si llevaba balsa", 1)):
+            self.assertEqual(["balsa" in h["titulo"] for h in lee(base + t)["hipotesis"]], [False, True][:1 + hay], t)
+        self.assertNotIn("alsa", str(lee(base + "sin balsa y con VHF")["hipotesis"]))
+        self.assertNotIn("si llevaba", lee(base + "con balsa y VHF")["hipotesis"][1]["porque"])
         self.assertIn("cayó al agua", titulos("Personas a bordo: 1"))
         self.assertNotIn("cayó al agua", titulos("Personas a bordo: 2"))
         self.assertEqual(lee(VELERO, "Último contacto: hoy a las 15")["hipotesis"][0]["campos"]["travesia"]["visto"], "2026-12-31T14:00")

@@ -345,8 +345,13 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
     sueltas = [b for b in activas if b.patron not in patrones.DE_AREA]
     if sueltas:
         mapa = relieve and patrones.malla(relieve)
-        for b in sueltas:
-            _trazar(b, zona, relieve, mapa, ideales[id(b)], fija, linea, costa, varadas, viento_de, dentro, mar)
+        libre, suelta = costa, varadas              # la costa que aún no recorre nadie: primero las de superficie, que son las que menos pueden elegir
+        for b in sorted(sueltas, key=lambda b: b.unidad.aerea):
+            _trazar(b, zona, relieve, mapa, ideales[id(b)], fija, linea, libre, suelta, viento_de, dentro, mar)
+            if b.patron == "OS" and b.aviso and len(libre) < len(costa):
+                b.aviso = "lo que queda de costa con probabilidad ya lo recorre otra unidad"
+            elif b.patron == "OS" and not b.aviso:
+                libre, suelta = sin_recorrer([b], libre, suelta)
         sueltas = [b for b in sueltas if not b.aviso]
         activas = [b for b in activas if b.patron in patrones.DE_AREA]
     # Las que se reparten una zona, sobre lo que dejan sin ver las otras.
@@ -381,6 +386,15 @@ def desplegar(encargos, zona, instante, aviso, relieve=None, viento_kt=0, es_per
         for x, y in ((a, b), (b, a)):
             x.avisos.append(f"Comparte zona con {y.unidad.nombre}: fijar separación vertical entre aeronaves")
     return busquedas
+
+
+def sin_recorrer(busquedas, costa, varadas):
+    """(partículas de la costa que no ve ninguna de esas búsquedas, qué fracción son de todas)."""
+    if not len(costa):
+        return costa, varadas
+    visto = np.any([b.visto(*np.array(costa, float).T) > 0 for b in busquedas], axis=0)
+    resto = [p for p, v in zip(costa, np.broadcast_to(visto, len(costa))) if not v]
+    return resto, varadas * len(resto) / len(costa)
 
 
 def separacion_minima(unidad):
@@ -464,7 +478,7 @@ def _trazar(b, zona, relieve, mapa, ideal, fija, linea, costa, varadas, viento_d
     b.zona, b.puntos, b.separacion_mn, b.primer_giro, b.medida, b.contorno, b.visto = z.zona, z.puntos, z.separacion_mn, z.giro, z.medida, z.contorno, z.visto
     b.poc, b.pod, b.cobertura = z.poc, z.pod, b.barrido_mn / z.separacion_mn
     if b.patron == "OS":
-        b.avisos.append("POD del costeo orientativa: el manual no da ancho de barrido para la costa. Confirmar sonda y resguardo")
+        b.avisos.append("POD del costeo orientativa: el manual no da ancho de barrido para la costa. Confirmar " + ("distancia y altura sobre los cortados" if u.aerea else "sonda y resguardo"))
     elif mar and _tierra(*np.array(z.contorno).T).any():
         b.avisos.append("Parte de la traza queda sobre tierra: ajustar manualmente")
 

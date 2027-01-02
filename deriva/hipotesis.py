@@ -401,6 +401,9 @@ def _sueltos(plano):
     return r
 
 
+SIN = r"\b(?:sin|ni|no (?:llev\w+|ten[ia]+|tiene|hay|habia)) (?:una |de )?"
+
+
 def _objetos(plano):
     sueltos = _sueltos(plano)
     if sueltos:
@@ -413,6 +416,8 @@ def _objetos(plano):
     for nombre, r in BARCOS:
         for m in re.finditer(r, plano):
             antes = plano[max(0, m.start() - 28):m.start()]
+            if nombre.startswith("balsa") and re.search(SIN + "$", antes):       # «sin balsa»
+                continue
             # «cayó de un velero», «tripulante del pesquero»: el barco no es lo que se busca.
             if re.search(r"\b(?:no (?:es|era)|no hay)\s+(?:un[ao]?\s+)?$", antes) or persona and agua and re.search(r"\b(?:del?|desde|bordo del?|por la borda del?)\s+(?:un[ao]?|la|el|su)?\s*$", antes):
                 continue

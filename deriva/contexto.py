@@ -5,7 +5,7 @@ Una respuesta es una frase corta, «Radiobaliza: no llevaba»: así la charla en
 """
 import re
 
-from .hipotesis import llano, normalizar
+from .hipotesis import SIN, llano, normalizar
 
 NOSE = "no se sabe"
 NO_SABE = re.compile(r"^(?:ni idea|no (?:lo )?(?:se\b|sabe\w*|consta)|(?:de momento )?sin datos|se desconoce|desconocid[oa]|ns/?nc|ns)")
@@ -47,6 +47,8 @@ def aparta(dichos):
             for patron, valor in ((_MUDA, "si, sin senal recibida"), (_NEGADA, "no llevaba")):
                 if m := patron.search(p):
                     sabe["baliza"] = valor
+                    if _de_balsa(p) == "no":        # «sin radiobaliza ni balsa»: se dice junto y se quitaría con ella
+                        sabe.setdefault("balsa", "no")
                     partes = re.split(r"(,| y | pero )", t)
                     trozos[i] = "".join(x for x in _sin_baliza(partes))
                     break
@@ -66,6 +68,12 @@ def _sin_baliza(partes):
     return salida
 
 
+def _de_balsa(plano):
+    if re.search(SIN + "balsa", plano):
+        return "no"
+    return "si" if re.search(r"(?<!se si )(?<!sabe si )\b(?:con|llev\w+|tiene|tenia) (?:una |su )?balsa", plano) else "dicho"
+
+
 def dichas(plano, sabe):
     """Lo que ya dice el texto, para no preguntarlo."""
     d = dict(sabe)
@@ -78,7 +86,7 @@ def dichas(plano, sabe):
     for k, r in (("balsa", r"\bbalsa"), ("ais", r"\bais\b"), ("contacto", r"ultim[oa] (?:contacto|comunicacion|noticia|vez|llamada|mensaje)|\bllamo\b|visto por"), ("chaleco", r"chaleco|neopreno|traje de superv"),
                  ("movil", r"\bmovil|telefono|antena"), ("motor", r"averia|sin motor|combustible|gasolina")):
         if re.search(r, plano):
-            d.setdefault(k, "no" if k == "balsa" and re.search(r"(?:sin|no (?:llev\w+|tenia|tiene)) balsa", plano) else "dicho")
+            d.setdefault(k, _de_balsa(plano) if k == "balsa" else "dicho")
     return d
 
 
@@ -112,12 +120,14 @@ def aplicar(casos, sabe):
     baliza, balsa, gente = (sabe.get(k, "") for k in ("baliza", "balsa", "personas"))
     if balsa.startswith("no") and balsa != NOSE and len(casos) > 1:
         casos = [c for c in casos if not c[0].startswith("En ba") and c[0] != "En la balsa"] or casos
+    elif balsa.startswith("si"):
+        casos = [("En balsa", "Abandono de la embarcación: llevaba balsa", c[2], ["Confirmar si llegaron a subir y cuántos"]) if c[0] == "En balsa" else c for c in casos]
     if baliza.startswith("si"):
         def con(c):
-            if c[0] == "A bordo":
+            if c[0].startswith("A la deriva"):
                 return (c[0], c[1] + ". Llevaba radiobaliza y no consta señal: apunta a que sigue a flote", c[2], [*c[3], "La falta de señal no lo demuestra: radiobaliza sin registrar, averiada, atrapada o sin cielo a la vista"])
             return (c[0], c[1] + ". Menos probable: un hundimiento suele activar la radiobaliza", c[2], c[3]) if c[0].startswith("En balsa") else c
-        casos = sorted(map(con, casos), key=lambda c: (c[0] != "A bordo", c[0].startswith("En balsa")))
+        casos = sorted(map(con, casos), key=lambda c: (not c[0].startswith("A la deriva"), c[0].startswith("En balsa")))
     elif baliza.startswith("no") and baliza != NOSE:
-        casos = [(c[0], c[1] + ". Sin radiobaliza, el silencio no aclara si se hundió", *c[2:]) if c[0] == "A bordo" else c for c in casos]
+        casos = [(c[0], c[1] + ". Sin radiobaliza, el silencio no aclara si se hundió", *c[2:]) if c[0].startswith("A la deriva") else c for c in casos]
     return casos

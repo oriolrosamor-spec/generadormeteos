@@ -124,6 +124,22 @@ class Respuesta(unittest.TestCase):
         self.assertFalse(r["costeo"])
         self.assertIn("no hace falta", r["fuera"][2])
 
+    def test_el_helicoptero_costea_lo_que_no_recorre_la_salvamar(self):
+        g = np.random.default_rng(1)
+        la, lo = g.uniform(39.55, 40.12, 400000), g.uniform(2.5, 4.35, 400000)         # el norte de Mallorca y toda Menorca
+        si = _tierra(la, lo) & ~(_tierra(la + .006, lo) & _tierra(la - .006, lo) & _tierra(la, lo + .006) & _tierra(la, lo - .006))
+        costa = list(zip(la[si], lo[si]))[:2000]
+        flota = [DE[n] for n in ("Helimer Palma (AW139)", "Salvamar Antares")]
+        H = horizontes(DIA, 39.8, 3.6, 12)
+        plan = lambda parte: elegir([Encargo(u, barrido_mn=.5) for u in flota], H, DIA, mar=True, es_persona=False, costa=[(costa, parte)] * 3)["busquedas"]
+        van = {b.unidad.nombre: b for b in plan(.6)}
+        heli, barco = (van[u.nombre] for u in flota)
+        self.assertEqual((heli.patron, barco.patron), ("OS", "OS"))
+        self.assertLess(heli.poc + barco.poc, .6001)
+        self.assertLess((heli.visto(*np.array(barco.puntos).T) > 0).mean(), .15)        # cada uno, su tramo
+        self.assertIn("cortados", " ".join(heli.avisos))
+        self.assertNotEqual({b.unidad.nombre: b.patron for b in plan(.1)}[flota[0].nombre], "OS")     # con poca en la costa, el helicóptero a la mar
+
 
 class Automatico(unittest.TestCase):
     def plan(self, patron, relieve, unidades=("Salvamar Mimosa",), **mas):

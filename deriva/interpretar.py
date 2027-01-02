@@ -482,7 +482,7 @@ def _supuestos(base, plano, objetos):
         return r
     if "travesia" in base and barcos and not personas and "patera" not in barcos:
         el = "el velero" if barcos[0].startswith("velero") else "la embarcación"
-        r = [("A bordo", f"Avería, mal tiempo o sin comunicaciones: a la deriva con {el}", barcos, [])]
+        r = [(f"A la deriva, con {el}", "Avería, mal tiempo o sin comunicaciones: sin gobierno, con la gente a bordo", barcos, [])]
         if SOLO.search(plano):
             r.append(("Cayó al agua", f"Iba una sola persona: {el} seguiría sin nadie y nadie habría avisado", PERSONAS, [f"Encontrar {el} vacío no cierra el caso: se recalcula hacia atrás desde ahí".replace("embarcación vacío", "embarcación vacía")]))
         return [*r, ("En balsa", "Abandono de la embarcación, si llevaba balsa", ["balsa con lastre"], ["Confirmar si llevaba balsa"])]

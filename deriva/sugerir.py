@@ -10,7 +10,7 @@ from datetime import timedelta
 import numpy as np
 
 from . import patrones
-from .despliegue import HORAS_EN_ZONA, FueraDeLimite, _mitades, comparten, conjunto, desplegar, separacion_minima
+from .despliegue import HORAS_EN_ZONA, FueraDeLimite, _mitades, comparten, conjunto, desplegar, separacion_minima, sin_recorrer
 from .geo import a_plano
 
 MAXIMO = 4
@@ -21,6 +21,7 @@ CASI = 0.02          # con casi la misma POS, la que antes llega
 AJENA_MIN = 15       # lo que tiene que adelantarse una unidad de otro organismo para ir antes que una propia
 UTIL_H = 1.0         # con menos de esto por delante en la ventana, mejor de relevo
 COSTA = 0.05         # parte de las partículas en la costa a partir de la que merece la pena costear
+COSTA_AIRE = 0.25   # y a partir de la que se saca de la mar a un helicóptero para costear. Cifra propia
 PARECIDA = 0.9       # un patrón que empieza por el dátum vale si da al menos esta parte de la POS de paralelos
 
 
@@ -164,10 +165,12 @@ def elegir(encargos, horizontes, aviso, costa=None, linea=None, viento_de=None, 
     indices = [i for i, _ in elegidas]
     grupo = [replace(todos[i], patron=todos[i].patron or "auto") for i in indices]
     busquedas = con_patrones(grupo, zona, instante, aviso, relieve, viento, ola=ola, cielo=cielo, **comun, **de_aqui)
-    costeo = []
+    costeo, libre = [], {}
+    if van := [b for b in busquedas if b.patron == "OS" and not b.aviso]:       # a la Cruz Roja, la costa que no recorre ya otra
+        libre = dict(zip(("costa", "varadas"), sin_recorrer(van, *({**comun, **de_aqui}[k] for k in ("costa", "varadas")))))
     for i, e in enumerate(encargos):
         if e.unidad.solo_costa:
-            b = _costea(todos[i], zona, instante, aviso, relieve, viento, ola=ola, cielo=cielo, **comun, **de_aqui)
+            b = _costea(todos[i], zona, instante, aviso, relieve, viento, ola=ola, cielo=cielo, **{**comun, **de_aqui, **libre})
             if b.aviso:
                 fuera[i] = b.aviso
             else:
@@ -181,9 +184,9 @@ def _costea(e, *caso, **comun):
     """Su búsqueda por la costa, o con `aviso` si no toca."""
     b = desplegar([replace(e, patron="OS")], *caso, **comun)[0]
     if not b.aviso and comun.get("varadas", 0) < COSTA:
-        b.aviso = f"solo costeo, y en la costa está el {_pc(comun.get('varadas', 0))} de la probabilidad: no hace falta"
+        b.aviso = f"solo costeo, y en la costa que no recorre otra unidad está el {_pc(comun.get('varadas', 0))} de la probabilidad: no hace falta"
     if not b.aviso:
-        b.porque = f"En la costa queda el {_pc(comun['varadas'])} de la probabilidad; en este tramo, el {_pc(b.poc)}"
+        b.porque = f"En la costa que no recorre otra unidad queda el {_pc(comun['varadas'])} de la probabilidad; en este tramo, el {_pc(b.poc)}"
     return b
 
 
@@ -272,6 +275,15 @@ def con_patrones(encargos, zona, instante, aviso, relieve=None, *resto, es_ruta=
             por[i] = f"En la costa queda el {_pc(costa)} de la probabilidad: POS conjunta del {_pc(pos)}; sin costear, {_pc(antes)}"
         else:
             no["OS"] = f"en la costa, el {_pc(costa)} de la probabilidad: rinde más buscar en la mar"
+    # Si en la costa hay mucha, también los helicópteros, por los tramos que no recorre nadie.
+    if costa >= COSTA_AIRE and not fija:
+        for i in sorted((i for i in libres if i not in elegido and encargos[i].unidad.tipo == "helicoptero"), key=lambda i: base[i].entrada):
+            antes, (b, pos) = total(mejor), intento(i, "OS")
+            if pos > antes * (1 + MINIMO):
+                elegido[i], mejor = "OS", b
+                por[i] = f"En la costa queda el {_pc(costa)} de la probabilidad, y en este tramo, que no recorre otra unidad, el {_pc(b[i].poc)}: POS conjunta del {_pc(pos)}; en la mar, {_pc(antes)}"
+            else:
+                no.setdefault("OS", f"POS conjunta del {_pc(pos)} costeando, frente al {_pc(antes)} en la mar" if pos else "no queda costa con probabilidad que no recorra otra unidad")
     # En la zona repartida, a lo largo o a lo ancho.
     cambia = {}
     for i in libres:
