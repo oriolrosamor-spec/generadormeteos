@@ -236,6 +236,14 @@ class Automatico(unittest.TestCase):
             self.assertTrue(.7 * b.unidad.busqueda_kt < kt < 1.02 * b.unidad.busqueda_kt, (ancho, kt))
             self.assertAlmostEqual(b.cobertura, b.barrido_mn / b.separacion_mn, delta=.25 * b.cobertura)
 
+    def test_la_pod_del_costeo_tiene_tope(self):
+        costa = [(39.128 + .0005 * k, 2.917) for k in range(40)]
+        for barrido in (.05, .1, .5, 3):
+            for aerea in (False, True):
+                t = patrones.costeo(barrido, 30, costa, .5, aerea, (39.1, 2.9))
+                self.assertTrue(0 < t.pod <= .8, (barrido, aerea, t.pod))
+                self.assertLessEqual(float(t.visto(*np.array(costa).T).max()), .8)
+
     def test_lo_varado_solo_lo_ve_quien_costea(self):
         """Con todo en la orilla, barrer la mar no encuentra nada, y costear sí."""
         costa, r = [(39.128 + .0005 * k, 2.917) for k in range(40)], nube(39.14, 2.95, 1)

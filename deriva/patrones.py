@@ -285,6 +285,9 @@ def _caja(puntos):
     return Zona(float(la), float(lo), float(largo), float(ancho), eje % 180) if largo >= ancho else Zona(float(la), float(lo), float(ancho), float(largo), (eje + 90) % 180)
 
 
+POD_COSTA = 0.8         # lo más que se da por visto costeando: el manual no trae ancho de barrido para la costa. Cifra propia, hasta tener un dato mejor
+
+
 def costeo(barrido, millas, costa, varadas, aerea, desde, lejos_mas=0.0):
     """A lo largo del tramo de costa donde queda pegada más probabilidad. `costa`: posiciones de partículas varadas; `varadas`: la fracción que son de todas.
 
@@ -332,8 +335,8 @@ def costeo(barrido, millas, costa, varadas, aerea, desde, lejos_mas=0.0):
         px, py = px[::-1], py[::-1]
     una = 1 - np.exp(-(barrido / d) ** 2 / (4 * pi))
     pasadas = min(max(int(millas / max(tramo, 0.1)), 1), 6)
-    pasadas = next((n for n in range(1, pasadas) if 1 - (1 - una) ** n >= 0.95), pasadas)        # las que aportan algo
-    pod = 1 - (1 - una) ** pasadas
+    pasadas = next((n for n in range(1, pasadas) if 1 - (1 - una) ** n >= POD_COSTA), pasadas)        # las que aportan algo
+    pod = min(1 - (1 - una) ** pasadas, POD_COSTA)
     linea = _sencilla(px, py, centro, 0.03)
     if not aerea and not all(_libre(p, q) for p, q in zip(linea, linea[1:])):      # una embarcación, un poco más abierta hasta que no toque
         return costeo(barrido, millas, costa, varadas, aerea, desde, lejos_mas + 0.05) if lejos_mas < 0.2 else None

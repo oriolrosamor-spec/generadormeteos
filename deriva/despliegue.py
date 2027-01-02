@@ -576,7 +576,7 @@ def _trazar(b, zona, relieve, mapa, ideal, fija, linea, costa, varadas, viento_d
     b.poc, b.pod, b.cobertura = z.poc, z.pod, b.barrido_mn / z.separacion_mn
     _hasta_el_final(b, millas)
     if b.patron == "OS":
-        b.avisos.append("POD del costeo orientativa: el manual no da ancho de barrido para la costa. Confirmar " + ("distancia y altura sobre los cortados" if u.aerea else "sonda y resguardo"))
+        b.avisos.append("POD del costeo orientativa, 80 % como máximo: el manual no da ancho de barrido para la costa. Confirmar " + ("distancia y altura sobre los cortados" if u.aerea else "sonda y resguardo"))
     elif mar and _tierra(*np.array(z.contorno).T).any():
         b.avisos.append("Parte de la traza queda sobre tierra: ajustar manualmente")
 
