@@ -126,7 +126,7 @@ def abierto(url, espera=2):
     """Si en esa direccion ya contesta un GARBI."""
     try:
         r = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url + "/api/objetos", timeout=espera).read()
-        return b'"tabla"' in r
+        return b'"nombres"' in r
     except (OSError, ValueError):
         return False
 

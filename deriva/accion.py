@@ -16,7 +16,7 @@ from . import supervivencia as frio_
 from .geo import a_geo, a_plano, rumbo, texto_posicion
 from .informe import HORA, _horas, _n, _pct, local
 from .patrones import DE_AREA, NOMBRES
-from .sol import orto_ocaso
+from .sol import aviso_de_frente, de_frente, orto_ocaso, sol
 from .unidades import AEREAS, TIPOS, _tierra
 
 NAVY, TEAL, MORADO, ROJO = ("#1f2a6b", "#131a4c", "#e9ebf7"), ("#17636a", "#0a393f", "#e4f1f2"), ("#4b3a86", "#2a1f55", "#ece9f6"), ("#8e2c20", "#59160e", "#fbece8")
@@ -437,6 +437,25 @@ def _mapa(ancho, alto, caso, unidades, una=None):
         for letra, v in zip("ABCD", vs if una.patron in DE_AREA | {"SS"} else ()):
             f = (v - medio) / (np.hypot(*(v - medio)) or 1) * 11
             d.add(String(v[0] + f[0], v[1] + f[1] - 3, letra, fontName="Inter-Bold", fontSize=8, fillColor=HexColor(TIPO[una.tipo][0][0]), textAnchor="middle"))
+        frente, (entra, fin) = de_frente(una.puntos, *una.horas[1:3]), una.horas[1:3]
+        for a, b, *_ in frente if aviso_de_frente(frente) else ():
+            d.add(Line(*q([a, b]), strokeColor=HexColor(NARANJA), strokeWidth=1.8))
+        # El sol en su dirección, a la hora más cercana a media búsqueda en la que no tapa un vértice ni la entrada.
+        tapa, sitios = np.vstack([vs, q([una.puntos[0]])]), []
+        for g in sorted(np.linspace(0, 1, 13), key=lambda g: abs(g - .5)):
+            hora_sol = entra + (fin - entra) * float(g)
+            alto_sol, az = sol(hora_sol, *una.puntos[0])
+            if alto_sol > 0:
+                s, k = np.sin(np.radians(az)), np.cos(np.radians(az))
+                e = min((ancho / 2 - 20) / max(abs(s), 1e-6), (alto / 2 - 24) / max(abs(k), 1e-6))
+                x, y = ancho / 2 + s * e, alto / 2 + k * e
+                sitios.append((x, y, hora_sol, np.hypot(*(tapa - (x, y - 6)).T).min()))
+        if sitios:
+            x, y, hora_sol, _ = next((p for p in sitios if p[3] > 30), sitios[0])
+            for g in np.radians(np.arange(0, 360, 45)):
+                d.add(Line(x + 6.5 * np.cos(g), y + 6.5 * np.sin(g), x + 9 * np.cos(g), y + 9 * np.sin(g), strokeColor=HexColor(NARANJA), strokeWidth=1.2))
+            d.add(Circle(x, y, 4.6, fillColor=HexColor("#ffc94d"), strokeColor=HexColor(NARANJA), strokeWidth=1))
+            texto(x, y - 17, f"{local(hora_sol):%H:%M}", "#b4470b", "middle", 6.5)
         x, y = q([una.puntos[0]])
         d.add(Circle(x, y, 4.5, fillColor=HexColor(NARANJA), strokeColor=HexColor("#ffffff"), strokeWidth=1.4))
         # Por fuera de la zona, para no tapar la traza.
@@ -594,13 +613,35 @@ def _sol(caso):
     return " · ".join(f"{n} {_hl(t)}" for n, t in (("Orto", orto), ("Ocaso", ocaso)) if t)
 
 
-def _tiempo(filas, color, ancho):
+def _luz(u):
+    """Orto y ocaso, y cuánto de la búsqueda se hace con luz y con el sol de cara."""
+    entra, fin = u.horas[1:3]
+    orto, ocaso = orto_ocaso(entra + (fin - entra) / 2, *u.puntos[0])
+    x = [" · ".join(f"{n} {_hl(t)}" for n, t in (("Orto", orto), ("Ocaso", ocaso)) if t)]
+    dura = lambda d: f"{round(d.total_seconds() / 60)} min" if d.total_seconds() < 5400 else f"{_n(d.total_seconds() / 3600)} h"
+    if orto and ocaso:
+        if entra < orto:
+            x.append("Búsqueda nocturna" if fin <= orto else f"Entrada en zona {dura(orto - entra)} antes del orto")
+        if fin > ocaso:
+            x.append("Búsqueda nocturna" if entra >= ocaso else f"Últimos {dura(fin - ocaso)} sin luz")
+        elif fin > orto:
+            x.append(f"Fin de la búsqueda {dura(ocaso - fin)} antes del ocaso")
+    if aviso_de_frente(de_frente(u.puntos, entra, fin)):
+        x.append("En naranja en el mapa, los tramos con el sol bajo de frente")
+    return ". ".join(t for t in x if t) + "."
+
+
+def _tiempo(filas, color, ancho, donde):
     if not filas:
         return _p("Sin previsión calculada a esas horas.", 8.2)
     from reportlab.lib.colors import HexColor
-    cab = [_p(x, 7, None, "#ffffff", "Inter-Bold") for x in ("LOCAL", "VIENTO, DESDE", "CORRIENTE, HACIA")]
-    return _tabla([cab, *[[_p(f"{local(t):%H:%M}", 8.2, None, color[0], "Inter-Bold"), _p(f"{_grados(vd)} · {_n(vk, 0)} kt"), _p("–" if ck is None else f"{_grados(cd)} · {_n(ck)} kt")]
-                          for t, vd, vk, cd, ck in filas]], [ancho * 0.22, ancho * 0.39, ancho * 0.39],
+    cab = [_p(x, 7, None, "#ffffff", "Inter-Bold") for x in ("LOCAL", "VIENTO DE", "CORRIENTE A", "SOL · ALTURA")]
+
+    def astro(t):
+        alto, az = sol(t, *donde)
+        return f"{_grados(az)} · {_n(alto, 0)}°" if alto > -0.833 else "Noche"
+    return _tabla([cab, *[[_p(f"{local(t):%H:%M}", 7.8, None, color[0], "Inter-Bold"), _p(f"{_grados(vd)} · {_n(vk, 0)} kt", 7.8), _p("–" if ck is None else f"{_grados(cd)} · {_n(ck)} kt", 7.8), _p(astro(t), 7.8)]
+                          for t, vd, vk, cd, ck in filas]], [ancho * 0.17, ancho * 0.27, ancho * 0.3, ancho * 0.26],
                   [("BACKGROUND", (0, 0), (-1, 0), HexColor(color[0])), ("BACKGROUND", (0, 1), (0, -1), HexColor(color[2])), ("LINEBELOW", (0, 1), (-1, -1), 0.5, HexColor(LINEA))])
 
 
@@ -651,7 +692,7 @@ def _general(caso, unidades):
                        *[("BACKGROUND", (0, i + 1), (0, i + 1), HexColor(TIPO[u.tipo][0][0])) for i, u in enumerate(unidades)]]),
                Spacer(1, 5), _crono(unidades),
                _p("Horas locales. Gris: fuera de base. Color: en búsqueda. La POS prevista considera la zona estacionaria.", 7, 9.5, GRIS, "Inter-Italic")]
-    partes += [_par([_titulo(4, "Viento y corriente", "Wind and current", NAVY, media), _tiempo(unidades[0].tiempo, NAVY, media)],
+    partes += [_par([_titulo(4, "Viento, corriente y sol", "Wind, current and sun", NAVY, media), _tiempo(unidades[0].tiempo, NAVY, media, unidades[0].puntos[0])],
                     [_titulo(5, "Coordinación y comunicaciones", "Coordination and communications", NAVY, media),
                      _datos([("Coordina", f("coordina")), ("En el lugar (OSC)", f("osc")), ("Canal de trabajo", f("canal")), ("Alternativo", f("canal2")), ("Partes", f("partes")),
                              ("Separación aérea", f("separacion"))], NAVY, media, 0.38)], media)]
@@ -698,8 +739,7 @@ def _de_unidad(caso, u, unidades):
                     [_titulo(3, "Resultado esperado", "Expected result", color, media),
                      _datos([("Superficie", f"{_n(u.area_mn2)} mn²"), ("Ancho de barrido", f"{_fino(u.barrido_mn)} mn"), ("Cobertura", _n(u.cobertura)), ("POD", _pct(u.pod)), ("POC · POS", f"{_pct(u.poc)} · {_pct(u.pos)}")], color, media, 0.42)], media)]
     otras = ", ".join(o.nombre for o in unidades if o is not u) or "Ninguna"
-    sol = f"Sol a media búsqueda: {_n(u.sol[0], 0)}° de altura, al {_grados(u.sol[1])}. " if u.sol and u.sol[0] > 0 else ""
-    partes += [_par([_titulo(4, "Viento, corriente y sol", "Wind, current and sun", color, media), _tiempo(u.tiempo, color, media), Spacer(1, 3), _p(sol + _sol(caso), 7.4, 10, GRIS)],
+    partes += [_par([_titulo(4, "Viento, corriente y sol", "Wind, current and sun", color, media), _tiempo(u.tiempo, color, media, u.puntos[0]), Spacer(1, 3), _p(_luz(u), 7.4, 10, GRIS)],
                     [_titulo(5, "Comunicaciones", "Communications", color, media),
                      _datos([("Canal de trabajo", f("canal")), ("Alternativo", f("canal2")), ("En el lugar (OSC)", f("osc")), ("Partes", f("partes")), ("Otras unidades en zona", otras)], color, media, 0.38)], media),
                Spacer(1, 7), _par(_tarjeta("En caso de hallazgo", "IF SOMETHING IS SIGHTED", f("hallazgo"), color, media), _tarjeta("Al abandonar la zona", "BEFORE LEAVING THE AREA", f("al_salir"), color, media), media)]

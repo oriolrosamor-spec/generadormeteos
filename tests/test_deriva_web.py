@@ -37,6 +37,16 @@ class Ajustes(unittest.TestCase):
         self.addCleanup(p.stop)
         self.c = TestClient(app)
 
+    def test_el_lanzador_reconoce_al_servidor(self):
+        """Si no lo reconoce, GARBI se queda en «Arrancando» y no abre el navegador."""
+        import re
+        from fastapi.testclient import TestClient
+        from deriva.empaquetar import ARRANQUE
+        from deriva.web.servidor import app
+        ruta, = re.findall(r'url \+ "(/api/\w+)"', ARRANQUE)
+        senal, = re.findall(r"return b'(.+?)' in r", ARRANQUE)
+        self.assertIn(senal, TestClient(app, base_url="http://127.0.0.1:8600").get(ruta).text)
+
     def test_se_recuerdan_entre_sesiones(self):
         self.assertEqual(self.c.get("/api/ajustes").json(), {})
         flota = [{"nombre": "Helimer", "velocidad_kt": 140}]

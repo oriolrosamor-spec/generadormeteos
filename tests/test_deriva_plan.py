@@ -142,6 +142,19 @@ class Desplegar(unittest.TestCase):
         b, = desplegar([Encargo(LIBERTAS, horas=1, barrido_mn=1)], ZONA, datetime(2026, 12, 31, 8), datetime(2026, 12, 31, 3))
         self.assertTrue(any("sol bajo de frente" in a.lower() or "evitar el sol de frente" in a.lower() for a in b.avisos), b.avisos)
 
+    def test_sol_de_frente(self):
+        from deriva.sol import aviso_de_frente, de_frente
+        # Tarde de invierno: el sol cae por el suroeste. Un tramo hacia él y otro dándole la espalda.
+        ida, t = [(39, 3), (38.9, 2.87)], datetime(2026, 12, 31, 14, 30)
+        h = timedelta(minutes=30)
+        x = de_frente(ida, t, t + h)
+        self.assertAlmostEqual(sum(m for *_, m in x), 30, places=3)
+        self.assertRegex(aviso_de_frente(x), r"al 22\d°, 30 min")
+        self.assertEqual(de_frente(ida[::-1], t, t + h), [])
+        self.assertEqual(de_frente(ida, datetime(2026, 6, 21, 12), datetime(2026, 6, 21, 13)), [])      # alto, no deslumbra
+        self.assertEqual(de_frente(ida, datetime(2026, 12, 31, 20), datetime(2026, 12, 31, 21)), [])    # de noche
+        self.assertEqual(aviso_de_frente([]), "")
+
     def test_primer_giro(self):
         z = Zona(39, 2, 8, 4, 90)
         # Desde el suroeste: primer tramo al este y se sube al norte, giro a la izquierda.

@@ -11,7 +11,7 @@ import numpy as np
 from . import patrones, tablas
 from .areas import Zona
 from .geo import a_geo, a_plano, desgirar, girar
-from .sol import orto_ocaso, sol
+from .sol import DESLUMBRA_ALTURA, DESLUMBRA_ANGULO, aviso_de_frente, de_frente, orto_ocaso, sol
 from .tamano import optima
 from .unidades import _libre, _tierra, distancia, horizonte_mn, llegadas, rutas_por_mar
 
@@ -20,7 +20,6 @@ SOBRE_TIERRA = "Parte del área queda sobre tierra: sin hueco cercano solo de ag
 UTIL = 0.85              # el resto se va en giros y en investigar avistamientos
 HORAS_EN_ZONA = 4        # por defecto; editable
 OLA_DUDA_M = 0.12        # error mediano del modelo frente a las boyas: ver validacion/README.md
-DESLUMBRA_ALTURA, DESLUMBRA_ANGULO = 30, 30
 
 
 class FueraDeLimite(ValueError):
@@ -521,13 +520,7 @@ def _rematar(b, relieve, ideal, patron=None, fija=False):
     malos = [sum(_deslumbra(h, az, e) for _, h, az in b.sol) for e in ejes]
     gira = malos[1] < malos[0] if patron is None else patron == "CS"
     eje, b.patron = ejes[gira], "CS" if gira else "PS"
-    if patron and malos[gira]:
-        b.avisos.append("Sol bajo de frente en parte de los tramos: relevar vigías o modificar la hora")
-    elif patron:
-        pass
-    elif min(malos):
-        b.avisos.append("Sol bajo de frente en parte de los tramos: relevar vigías o modificar la hora")
-    elif malos[0]:
+    if patron is None and malos[0] and not malos[1]:
         b.avisos.append("Tramos reorientados para evitar el sol de frente")
     desde = _mas_probable(z, relieve) if b.patron == "CS" and relieve else None
     b.puntos, b.separacion_mn, b.primer_giro = _tramos(z, b.barrido_mn / b.cobertura, eje, desde or b.ruta[-2])
@@ -608,6 +601,8 @@ def _repasar(b, fija=False):
     b.sol = b.sol or [(t, *sol(t, z.lat, z.lon)) for t in (b.entrada, medio, b.fin)]
     b.ruta = [*b.ruta[:-1], b.puntos[0]]
     _solo_agua(b, fija)
+    if frente := aviso_de_frente(de_frente(b.puntos, b.entrada, b.fin)):
+        b.avisos.append(frente)
     orto, ocaso = orto_ocaso(medio, z.lat, z.lon)
     if any(h < -0.833 for _, h, _ in b.sol):
         luz = f" (orto {orto:%H:%M}, ocaso {ocaso:%H:%M} UTC)" if orto and ocaso else ""
