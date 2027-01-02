@@ -39,11 +39,11 @@ function ponerInterpretacion(d, cual = 0) {
   } else van.push(nodo("p", "No he sacado ningún dato del texto."));
   if (d.amplitud) van.push(renglon("regular", d.amplitud, "duda"));
   van.push(...d.preguntas.map(t => renglon("regular", t, "duda")));
-  if (d.contexto.length) van.push(nodo("p", "Ayudaría saber", "confirmar"), ...d.contexto.map(q => {
+  if (d.contexto.length) van.push(nodo("p", d.confirmar ? "Confirma la fecha" : "Ayudaría saber", "confirmar"), ...d.contexto.map(q => {
     const s = nodo("section", null, "pregunta"), o = nodo("div");
     o.append(...q.opciones.map(t => { const x = nodo("button", t[0].toUpperCase() + t.slice(1)); x.type = "button"; x.onclick = () => interpretar([...dichos, `${q.de}: ${t}`]); return x; }));
     const otro = nodo("button", "Escribirlo"); otro.type = "button"; otro.onclick = () => { const c = $("#contestar"); c.value = `${q.de}: `; c.focus(); }; o.append(otro);
-    s.append(nodo("b", q.texto), nodo("small", q.porque), o); return s;
+    s.append(nodo("b", q.texto), ...(q.porque ? [nodo("small", q.porque)] : []), o); return s;
   }));
   if (h?.dudas.length) { const l = nodo("ul", null, "por-confirmar"); l.append(...h.dudas.map(t => nodo("li", t))); van.push(nodo("p", "Por confirmar", "confirmar"), l); }
   if (d.fase) {
@@ -59,7 +59,7 @@ function ponerInterpretacion(d, cual = 0) {
     const s = nodo("section", null, "propuesta"), u = nodo("button", "Usar esta", "usar"); u.type = "button"; u.onclick = () => ponerInterpretacion(d, i);
     s.append(nodo("h4", x.titulo), nodo("p", x.porque + "."), u); return s;
   }));
-  $("#sugerido").replaceChildren(...van); centro.listo(!h?.campos.hora); if (d.preguntas.length) c.focus({ preventScroll: true });
+  $("#sugerido").replaceChildren(...van); centro.listo(!h?.campos.hora, d.confirmar); if (d.preguntas.length) c.focus({ preventScroll: true });
 }
 
 /** Qué tablas de los manuales se usan, dónde, y cuáles no. */

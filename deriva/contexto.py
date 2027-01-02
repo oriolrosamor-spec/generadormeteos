@@ -5,13 +5,16 @@ Una respuesta es una frase corta, «Radiobaliza: no llevaba»: así la charla en
 """
 import re
 
-from .hipotesis import SIN, llano, normalizar
+from datetime import datetime, timedelta, timezone
+
+from .hipotesis import LOCAL, MESES, SIN, llano, normalizar
 
 NOSE = "no se sabe"
 NO_SABE = re.compile(r"^(?:ni idea|no (?:lo )?(?:se\b|sabe\w*|consta)|(?:de momento )?sin datos|se desconoce|desconocid[oa]|ns/?nc|ns)")
 
 # clave: (cómo empieza la respuesta, pregunta, botones, por qué importa)
 PREGUNTAS = {
+    "fecha": ("Fecha", "", (), ""),         # su pregunta la hace `fecha`
     "baliza": ("Radiobaliza", "¿Llevaba radiobaliza y se ha recibido alguna señal?", ("sí, sin señal recibida", "no llevaba"), "Si llevaba y no hay señal, es más probable que siga a flote"),
     "personas": ("Personas a bordo", "¿Cuántas personas iban a bordo?", ("1", "2", "3 o más"), "Con una sola cabe que cayera al agua y el barco siga sin nadie"),
     "balsa": ("Balsa", "¿Llevaba balsa salvavidas?", ("sí", "no"), "Una balsa deriva mucho más que una persona y distinto que el casco"),
@@ -37,6 +40,10 @@ def aparta(dichos):
         if m := _RESPUESTA.fullmatch(llano(d)):
             k, r = DE[m[1]], normalizar(m[2]).strip(" .")
             sabe[k] = NOSE if NO_SABE.match(r) else r
+            if k == "fecha":
+                if not r.startswith("si"):
+                    limpios, sabe[k] = _otra_fecha(limpios, r), ""
+                continue
             # Estas las sabe leer ya el intérprete: se le pasan como si se hubieran contado.
             if sabe[k] != NOSE and (k == "chaleco" and not r.startswith("no") or k in ("ais", "contacto", "movil", "motor") and not re.match(r"ningun|no\b", r)):
                 limpios.append({"chaleco": "con " + r.removeprefix("si, ").removeprefix("si "), "contacto": "último contacto " + d.split(":", 1)[1].strip()}.get(k, d.split(":", 1)[1].strip()))
@@ -54,6 +61,34 @@ def aparta(dichos):
                     break
         limpios.append("".join(trozos))
     return [x for x in limpios if x.strip(" .,;")] or dichos[:1], sabe
+
+
+_FECHA = re.compile(rf"\b\d{{1,2}} de (?:{'|'.join(MESES)})(?: de 20\d\d)?|\b\d{{1,2}}/\d{{1,2}}(?:/\d{{2,4}})?\b")
+
+
+def _otra_fecha(dichos, r):
+    """Lo contado con la fecha corregida: «no, de 2027» cambia solo el año; «el 3 de enero», la fecha entera."""
+    dia, ano = _FECHA.search(r), re.search(r"\b20\d\d\b", r)
+    def nueva(m):
+        return dia[0] if dia else re.sub(r" de 20\d\d$|(?<=/\d)/\d+$|(?<=/\d\d)/\d+$", "", m[0]) + (f"/{ano[0]}" if "/" in m[0] else f" de {ano[0]}")
+    return [_FECHA.sub(nueva, normalizar(llano(d))) for d in dichos] if dia or ano else dichos
+
+
+RARO_DIAS = 30          # un caso tan antiguo suele ser un año mal puesto: se pregunta antes de calcular
+
+
+def fecha(campos, sabe, ahora):
+    """La pregunta de si la fecha está bien, si es muy antigua y no se ha confirmado; None si no hace falta."""
+    t = (campos.get("travesia", {}).get("salida") or [campos.get("hora")])[0]
+    if not t or sabe.get("fecha", "").startswith("si"):
+        return None
+    t = datetime.fromisoformat(t).replace(tzinfo=timezone.utc)
+    if (dias := (ahora - t).days) <= RARO_DIAS:
+        return None
+    dia, hoy = t.astimezone(LOCAL).date(), ahora.astimezone(LOCAL).date()
+    ano = hoy.year if (dia.month, dia.day) <= (hoy.month, hoy.day) else hoy.year - 1
+    return {"clave": "fecha", "de": "Fecha", "texto": f"¿Seguro que fue el {dia.day} de {MESES[dia.month - 1]} de {dia.year}? Hace {dias} días",
+            "opciones": [f"sí, de {dia.year}", *([f"no, de {ano}"] if ano != dia.year else [])], "porque": ""}
 
 
 def _sin_baliza(partes):
@@ -112,7 +147,7 @@ def preguntas(campos, objetos, sabe, tope=3):
 
 
 def dudas(sabe):
-    return [f"{PREGUNTAS[k][0]}: no se sabe" for k, v in sabe.items() if v == NOSE]
+    return [f"{PREGUNTAS[k][0]}: no se sabe" for k, v in sabe.items() if v == NOSE and k != "fecha"]
 
 
 def aplicar(casos, sabe):

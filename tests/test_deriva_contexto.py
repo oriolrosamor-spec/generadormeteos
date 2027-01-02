@@ -108,11 +108,27 @@ class Preguntas(unittest.TestCase):
         self.assertGreater(len(vistos), 100)
 
     def test_hace_mucho(self):
-        for t, dias in (("hace un mes", 30), ("hace dos semanas", 15), ("el 1 de diciembre", 30)):
+        for t, dias in (("hace un mes", 30), ("hace dos semanas", 15)):
             d = lee(f"Patera salió de Dellys {t} hacia Mallorca, 15 personas")
             self.assertEqual(d["preguntas"], [], t)
             self.assertIn(f"{dias} días", d["amplitud"].replace("31 días", "30 días"), t)
         self.assertIsNone(lee(VELERO)["amplitud"])
+
+    def test_fecha_rara(self):
+        """Más de 30 días: antes de calcular se pregunta si la fecha está bien, y se respeta lo que se conteste."""
+        t = "Velero de 8 m con 3 personas salió de Portocolom hacia Maó el 1 de enero de 2025 a las 9 y no ha llegado"
+        salida = lambda *d: lee(t, *d)["hipotesis"][0]["campos"]["travesia"]["salida"]
+        d = lee(t)
+        self.assertTrue(d["confirmar"])
+        self.assertEqual([x["clave"] for x in d["contexto"]], ["fecha"])
+        self.assertIn("1 de enero de 2025", d["contexto"][0]["texto"])
+        self.assertEqual(d["contexto"][0]["opciones"], ["sí, de 2025", "no, de 2026"])
+        d = lee(t, "Fecha: sí, de 2025")
+        self.assertEqual((d["confirmar"], d["hipotesis"][0]["campos"]["travesia"]["salida"]), (False, ["2025-01-01T08:00"]))
+        self.assertIn("días transcurridos", d["amplitud"])
+        self.assertEqual(salida("Fecha: 30 de diciembre de 2026"), ["2026-12-30T08:00"])
+        self.assertFalse(lee(t, "Fecha: 30 de diciembre de 2026")["confirmar"])
+        self.assertFalse(lee(VELERO)["confirmar"])
 
 
 class Rutas(unittest.TestCase):

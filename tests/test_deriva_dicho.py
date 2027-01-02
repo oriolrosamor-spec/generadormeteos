@@ -115,6 +115,25 @@ class DistanciaACosta(unittest.TestCase):
             self.assertEqual(viaje(f"{frase} sale de Palma ayer a las 9 hacia Alcúdia").get("navega"), navega, frase)
 
 
+class ElAno(unittest.TestCase):
+    """Con año, el que se escribe; sin año, el que corre, o el anterior si esa fecha aún no ha llegado."""
+    def salida(self, cuando):
+        from datetime import datetime, timezone
+        from deriva.interpretar import interpretar
+        ahora = datetime(2027, 1, 2, 13, tzinfo=timezone.utc)
+        d = interpretar([f"Velero de 8 m con 3 personas salió de Portocolom hacia Maó {cuando} y no ha llegado"], ahora)
+        p = interpretar([f"Persona al agua en 39 30 N 3 50 E {cuando}"], ahora)
+        return d["hipotesis"][0]["campos"]["travesia"].get("salida"), p["hipotesis"][0]["campos"].get("hora")
+
+    def test_escrito(self):
+        for cuando in ("el 1 de enero de 2026 a las 9", "el 1 de enero  de 2026 a las 9", "el 1 de enero de 2026, a las 9", "el 1 enero 2026 a las 9", "el 1 de enero del 2026 a las 9", "el 1/1/2026 a las 9", "el 1-1-2026 a las 9", "el 01.01.26 a las 9", "el 2026-01-01 a las 9", "a las 9 del 1 de enero 2026"):
+            self.assertEqual(self.salida(cuando), (["2026-01-01T08:00"], "2026-01-01T08:00"), cuando)
+
+    def test_sin_escribir(self):
+        for cuando, t in (("el 1 de enero a las 9", "2027-01-01T08:00"), ("el 30 de diciembre a las 9", "2026-12-30T08:00"), ("el 1 de enero a las 2030", "2027-01-01T19:30")):
+            self.assertEqual(self.salida(cuando), ([t], t), cuando)
+
+
 class DosRutas(unittest.TestCase):
     def test_cuanto_pesa_la_otra(self):
         a, b = (39.0, 3.0), (39.0, 5.0)

@@ -599,12 +599,13 @@ def interpretar(dichos, ahora=None, atras=False):
                     if re.search(r, f) and (h := H._hora(re.sub(r"ech\w+ (?:\w+ )?(?:en|de) (?:falta|menos)|echad[oa]s? en falta|ausencia|la falta|prevista", "", f), ahora)[0]):
                         travesia[clave] = h["hora_hasta"] or h["hora"] if clave == "falta" else h["hora"]
         # La hora: la que va con «salió»; si solo hay una, esa, salvo que sea la de la falta o la de la llegada.
-        salida = None
+        salida, futura = None, False
         for t in dichos:
             p = H.normalizar(H.llano(t))
             con = [f for f in re.split(r"[.;\n]|,(?! ?\d)", p) if re.search(SALE, f)]
             for f in (*con, p):
                 h, _, no = H._hora(f if re.search(r"ayer|anoche|\d/\d|\bde (?:" + "|".join(H.MESES) + ")", f) or H.DIA_SUELTO.search(f) else f + " " + " ".join(re.findall(r"\b(?:anteayer|ayer)\b", p)), ahora)
+                futura = futura or "todavía no" in (no or "")
                 if h and not re.search(r"\b(?:falta|lleg\w+|esperad\w+|prevista|volver|ultim\w+)\b[^.;,]{0,25}\b(?:a|sobre|desde) las? \d", f):
                     salida = [h["hora"]] + ([h["hora_hasta"]] if h["hora_hasta"] else [])
                     break
@@ -614,7 +615,7 @@ def interpretar(dichos, ahora=None, atras=False):
         if salida:
             travesia["salida"] = salida
         else:
-            preguntas.append("Salida: ¿a qué hora salió? Vale un margen, «entre las 20 y las 23», o «anoche»")
+            preguntas.append("Salida: la fecha que has escrito todavía no ha llegado. ¿Cuándo salió?" if futura else "Salida: ¿a qué hora salió? Vale un margen, «entre las 20 y las 23», o «anoche»")
         dice = travesia["nudos"]
         if not dice:
             andar = next(((v, q) for r, v, q in ANDARES if re.search(r, plano)), (None, ""))
@@ -701,5 +702,6 @@ def interpretar(dichos, ahora=None, atras=False):
                        "dudas": [*mas, *dudas], "campos": {**campos, **({"objetos": o} if o else {}), **({"hacia_atras": True} if t == "De dónde viene" else {"hacia_atras": False} if t == "Hacia dónde va" else {})}, "entendido": suyos})
     mensaje = ("Falta esto para poder calcular." if preguntas else "Está todo: repásalo y calcula." if len(salida) == 1 else
                "Caben varios supuestos. Está puesto el primero; cada uno se calcula aparte.")
-    return {"mensaje": mensaje, "contexto": contexto.preguntas(campos, objetos, sabe) if objetos and not baliza else [], "amplitud": _amplitud(campos, ahora),
+    fecha = contexto.fecha(campos, sabe, ahora)        # mientras no se confirme, no se pregunta nada más
+    return {"mensaje": mensaje, "confirmar": bool(fecha), "contexto": [fecha] if fecha else contexto.preguntas(campos, objetos, sabe) if objetos and not baliza else [], "amplitud": None if fecha else _amplitud(campos, ahora),
             "fase": _fase(plano + unico, campos, objetos, ruta, baliza) if objetos and not set(objetos) <= set(DERIVANTES) else None, "preguntas": preguntas[:3], "hipotesis": salida if lista else []}

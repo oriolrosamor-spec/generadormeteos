@@ -102,10 +102,11 @@ FLOTA = (
     _lancha("Cruz Roja Formentera", "La Savina", 38.735, 1.418),
     _lancha("Cruz Roja Menorca", "Maó", 39.878, 4.298),
     Unidad("Cuco (Guardia Civil)", "helicoptero", "Aeropuerto de Palma", 39.5517, 2.7388, 125, 60, 2.5, 150, 15, alistamiento_noche_min=45, organismo="Guardia Civil", revisar="velocidades, autonomía y alistamiento del EC135"),
-    _avion("CN-235 (801 Escuadrón)", "Base aérea de Son Sant Joan", 39.5517, 2.7388, organismo="ARCC Palma", sistemas=(("radar", "si"), ("flir", "si"), ("df", "si"))),
+    # Los CN-235 casi nunca están disponibles: de serie, no. Se activan en Unidades.
+    _avion("CN-235 (801 Escuadrón)", "Base aérea de Son Sant Joan", 39.5517, 2.7388, organismo="ARCC Palma", operativa=False, sistemas=(("radar", "si"), ("flir", "si"), ("df", "si"))),
     _avion("SASEMAR 101 (CN-235)", "Aeropuerto de Valencia", 39.4893, -0.4816, operativa=False),
-    _avion("SASEMAR 102 (CN-235)", "Aeropuerto de Santiago", 42.8963, -8.4151),
-    _avion("SASEMAR 103 (CN-235)", "Aeropuerto de Gran Canaria", 27.9319, -15.3866),
+    _avion("SASEMAR 102 (CN-235)", "Aeropuerto de Santiago", 42.8963, -8.4151, operativa=False),
+    _avion("SASEMAR 103 (CN-235)", "Aeropuerto de Gran Canaria", 27.9319, -15.3866, operativa=False),
 )
 
 

@@ -158,10 +158,21 @@ def situar(texto):
 _HORA_ESCRITA = {"una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12}
 
 
+def _fechas(plano):
+    """Las fechas con año, se escriban como se escriban, como «1 de enero de 2026»: el año que se pone no se pierde."""
+    def escrita(d, mes, ano, todo):
+        return f"{int(d)} de {MESES[int(mes) - 1]} de {ano if len(ano) == 4 else '20' + ano}" if 1 <= int(mes) <= 12 and 1 <= int(d) <= 31 else todo
+    plano = re.sub(r"(?<![\d.,-])(20\d\d)([-/])(\d{1,2})\2(\d{1,2})(?![\d-])", lambda m: escrita(m[4], m[3], m[1], m[0]), plano)
+    plano = re.sub(r"(?<![\d.,-])(\d{1,2})([-./])(\d{1,2})\2(20\d\d)(?!\d)", lambda m: escrita(m[1], m[3], m[4], m[0]), plano)
+    plano = re.sub(r"\b((?:el|del|dia|fecha:?) )(\d{1,2})([-./])(\d{1,2})\3(\d\d)(?![\d.,]*\d)", lambda m: m[1] + escrita(m[2], m[4], m[5], m[0][len(m[1]):]), plano)
+    plano = re.sub(rf"\b(\d{{1,2}})\s+(?:de\s+)?({'|'.join(MESES)})\b,?\s+(?:del?\s+)?(?:ano\s+)?(20\d\d)\b(?!:)", r"\1 de \2 de \3", plano)
+    return re.sub(rf"(\d de (?:{'|'.join(MESES)}) de 20\d\d)\s*,\s*(?=(?:a|sobre|hacia|desde|entre|por) las? )", r"\1 ", plano)
+
+
 def normalizar(plano):
     """Las formas habituales en una guardia, puestas como las entienden las reglas de abajo. Recibe y devuelve texto llano."""
     from .dicho import horas
-    plano = horas(re.sub(r"\s*(?:→|->|=>|–|—)\s*", " - ", plano))
+    plano = horas(re.sub(r"\s*(?:→|->|=>|–|—)\s*", " - ", _fechas(plano)))
     plano = re.sub(r"(\bhora:? |\bsalida:? |, )([01]\d|2[0-3])\.([0-5]\d)(?=\s*(?:h\b|horas|hl\b|lt\b|[,;.]|$))(?!,\s*-?\d)", r"\1\2:\3", plano)     # «, 18.00»
     for de, a in ((r"\bx (?=la\b|ultim|ahi)", "por "), (r"\bx (?=manana|tarde|noche)", "por la "), (r"(?<=[a-z0-9] )q(?= )", "que"), (r"\b1 (?:pax|personas?)\b", "1 persona"), (r"\bpax\b", "personas"), (r"\b(?:tfno|tlf|movil)\b", "telefono")):
         plano = re.sub(de, a, plano)

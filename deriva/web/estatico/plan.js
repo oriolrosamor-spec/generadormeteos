@@ -28,6 +28,8 @@ const listas = fetch("api/unidades").then(r => r.json()).then(d => {
   }
   // La altura de las aeronaves la pone GARBÍ según lo que se busca. Se vacía una sola vez, y solo si seguía en el valor de fábrica.
   for (const u of flota) if (esAerea(u) && !u.altura_vista) { if ([150, 300].includes(+u.altura_m)) u.altura_m = null; u.altura_vista = puestas = true; }
+  // Los CN-235 dejan de estar disponibles de serie: en la lista guardada se cambia una sola vez, y quien los active los conserva.
+  if (!ajustes.leer(CLAVE + "-cn235")) { for (const u of flota) if (/CN-235/.test(u.nombre)) u.operativa = u.va = false; puestas = true; ajustes.guardar(CLAVE + "-cn235", true); }
   if (puestas) guardar();
   // Las que GARBÍ trae nuevas se suman a la lista guardada una sola vez: si alguien las quita, no vuelven.
   let vistas = ajustes.leer(CLAVE + "-vistas");
